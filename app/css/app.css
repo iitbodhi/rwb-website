@@ -3100,3 +3100,13 @@ html body .card.evt-hero.v2.rl1,html body .card.evt-hero.v2.rl2,html body .card.
 html body .card.evt-card.v2.past,html body .card.evt-card.v2.cancelled{box-shadow:none;border-color:color-mix(in srgb,var(--rlc) 28%,transparent)}
 /* Nov 29 2026: no top speed anywhere; RWB FAM also sees no current speed (playback: time, km, avg) */
 .tp-stats,body[data-fam] .tp-stats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+/* MotoMart Category list: group headers fold (Nov 30 2026) */
+.mm-gexp{display:flex;align-items:center;gap:8px;width:calc(100% - 8px);min-height:44px;margin:2px 4px;padding:0 0 0 6px;border:0;border-radius:10px;background:none;cursor:pointer;text-align:left;font:inherit;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mm-gexp .grow{flex:1;min-width:0}
+.mm-gexp .o-n{letter-spacing:0;font-size:.8rem;font-weight:600;text-transform:none}
+.mm-gexp svg{margin:0 13px 0 4px}
+.mm-gexp svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.mm-gexp[aria-expanded=true]{color:var(--ink)}
+.mm-gexp[aria-expanded=true] svg{transform:rotate(90deg)}
+.mm-gexp:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mm-gexp:focus-visible{outline:3px solid var(--orange);outline-offset:2px}

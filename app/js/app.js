@@ -80,7 +80,8 @@ function openSheet(title, html, bind) {
 const closeSheet = () => sheet.open && sheet.close();
 $('#sheet-close').addEventListener('click', closeSheet);
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
-sheet.addEventListener('close', () => { $('#sheet-body').innerHTML = ''; });
+let sheetClosedAt = 0;
+sheet.addEventListener('close', () => { $('#sheet-body').innerHTML = ''; sheetClosedAt = Date.now(); });
 
 /* Photos, videos and guide PDFs can't be saved: no long-press "Download image", no right-click, no dragging out,
    no download button on videos (Nov 2026). A member's OWN bills and documents (.bill-view, .doc-page) keep their
@@ -299,7 +300,7 @@ function mileageStats(allLogs, b = mainBike()) {
 const ROUTES = { calendar: viewCalendar, docs: viewDocs, home: viewHome, service: viewService, mileage: viewMileage, motomart: viewMotoMart, guides: viewGuides, gallery: viewGallery, me: viewMe, admin: viewAdmin, news: viewNews, chat: viewChat, teach: viewTeach, ride: viewRide, crew: viewCrew, members: viewMembers, events: viewEvents, terms: viewTerms, track: viewTrack };
 /* roninwb.in/app/#terms: Me screen with the Terms & Conditions open, ready to agree */
 function viewTerms() {
-    history.replaceState(null, '', '#me'); document.body.dataset.route = 'me';
+    history.replaceState(history.state, '', '#me'); document.body.dataset.route = 'me';
     tabbar.querySelectorAll('a').forEach(a => a.dataset.tab === 'me' ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     viewMe(); actions.rules?.();
 }
@@ -315,6 +316,7 @@ function render() {
 /* A screen that is still loading when the rider moves on never paints over the new one:
    its next write to the page stops it (navN changes on every navigation). */
 let navN = 0, paintN = -1, lastRoute = '', topFor = -1;
+let navReturn = false;   /* this screen change is Back/Forward to a screen seen before (keeps MotoMart's tab and filters) */
 /* Screen changes: if the next screen takes a moment, the old one gently dims (and can't be tapped) and a thin
    line at the top shows progress. Fast screens (most, they're cache-first) show neither: they just glide in. */
 /* pictures fade in once loaded (CSS hides the listed thumbnails until then; already-cached ones show at once) */
@@ -373,14 +375,14 @@ async function doRender() {
     if (gate) { tabbar.hidden = true; document.body.dataset.route = 'gate'; return gate === 'tnc' ? tncGate() : profileGate(); }
     const [name, param] = (location.hash.slice(1) || 'home').split('?')[0].split('/');
     state.param = param || null;
-    if (name === 'videos') { history.replaceState(null, '', '#guides/app'); return void render(); }   /* old How-to videos link */
+    if (name === 'videos') { history.replaceState(history.state, '', '#guides/app'); return void render(); }   /* old How-to videos link */
     if (isFam() && !FAM_ROUTES.includes(name)) { location.hash = '#home'; return; }
     const view = isFam() ? famView(name) : ROUTES[name] || viewHome;
     if (name === 'admin' && !isMod()) { location.hash = '#home'; return; }   /* coordinators get their own smaller panel */
     if (name === 'admin' && param) state.adminTab = param;
     tabbar.hidden = false;
     if (name !== 'chat') state.cameFrom = name;
-    if (name === 'motomart' && document.body.dataset.route !== 'motomart') Object.assign(mmState, { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, f: mmF0() });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
+    if (name === 'motomart' && document.body.dataset.route !== 'motomart' && !navReturn) Object.assign(mmState, { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, f: mmF0() });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
     if (name === 'guides' && document.body.dataset.route !== 'guides') Object.assign(gState, { cat: isFam() ? 'app' : 'maint', type: 'all', q: '' });   /* Guides always opens on Maintenance */
     document.body.dataset.route = name;
     tabbar.querySelectorAll('a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (name === 'members' ? 'crew' : name)));
@@ -406,6 +408,7 @@ window.addEventListener('hashchange', () => {
     navPos[navIdx] = window.scrollY;
     navN++;
     const idx = history.state?.rwbNav;
+    navReturn = idx != null;
     if (idx != null) { navIdx = idx; navScroll = navPos[idx] || 0; }       /* back / forward to a screen seen before */
     else { navIdx = ++navMax; try { history.replaceState({ ...(history.state || {}), rwbNav: navIdx }, ''); } catch { /* ignore */ } navScroll = 0; }
     closeSheet(); closeMmSearch(); gdClose(true); render();
@@ -3385,7 +3388,7 @@ const gdSection = (title, n, kind, body) => `<section class="section gd-sec"><h2
 /* ---------- the screen ---------- */
 async function viewGuides() {
     const p = state.param;
-    if (p && gdCatsFor().includes(p)) { Object.assign(gState, { cat: p, type: 'all', q: '' }); history.replaceState(null, '', '#guides'); state.param = null; }
+    if (p && gdCatsFor().includes(p)) { Object.assign(gState, { cat: p, type: 'all', q: '' }); history.replaceState(history.state, '', '#guides'); state.param = null; }
     if (!gdCatsFor().includes(gState.cat)) gState.cat = gdCatsFor()[0];
     const cats = gdCatsFor();
     app.innerHTML = top('Guides') + `
@@ -5465,8 +5468,11 @@ async function viewMotoMart() {
     const p = state.param;
     if (p === 'review') { if (isMod()) Object.assign(mmState, { review: true, mine: false }); }
     else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', sub: '', sort: p === 'new' ? 'price-asc' : 'newest', review: false, mine: false, f: mmF0() });
-    if (['review', 'new', 'used', 'merch'].includes(p)) { state.param = null; history.replaceState(null, '', '#motomart'); }
+    if (['review', 'new', 'used', 'merch'].includes(p)) { state.param = null; history.replaceState(history.state, '', '#motomart'); }
     const all = await load.listings(!mmState.local); mmState.local = false;   /* tabs, filters and sorting reuse what's loaded */
+    /* a post opened from Home or a link: show its own tab behind it, so closing it lands among the same kind of items */
+    if (p && !['review', 'new', 'used', 'merch'].includes(p) && !navReturn) { const l = all.find(x => String(x.id) === p);
+        if (l && kindOf(l) !== mmState.branch && mmState.cat === 'all') Object.assign(mmState, { branch: kindOf(l), sort: kindOf(l) === 'new' ? 'price-asc' : 'newest' }); }
     sweepSold(all);
     const mod = isMod(), waiting = mod ? all.filter(l => l.status === 'pending' && (isAdmin() || !mine(l))) : [];
     if (!mod || !waiting.length) mmState.review = false;
@@ -5532,8 +5538,11 @@ async function viewMotoMart() {
                 const open = mmState.cat === c, id = 'mm-s-' + c.replace(/\W+/g, '-');
                 return `<div class="mm-opt-row">${opt(c, c, mmState.cat === c && !mmState.sub, `<span class="o-n">${counts[c]}</span>`, catIco(c))}<button class="mm-exp" aria-expanded="${open}" aria-controls="${id}" aria-label="Types of ${esc(c)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
                     <div class="mm-subs" id="${id}"${open ? '' : ' hidden'}>${ss.map(n => `<button class="mm-opt mm-subopt" data-v="${esc(c)}" data-s="${esc(n)}" aria-pressed="${mmState.cat === c && mmState.sub === n}"><span class="grow">${esc(n)}</span><span class="o-n">${subN[c + '|' + n]}</span></button>`).join('')}</div>`; };
+            /* group headers fold too (Bodhi, Nov 30 2026): only the group holding the chosen category opens by itself */
+            const gOpen = g => mmState.gOpen?.has(g) ?? groups.find(([, cs]) => cs.includes(mmState.cat))?.[0] === g;
             pop.innerHTML = `<div class="mm-pop-in" role="group" aria-label="Category">${opt('all', 'All categories', mmState.cat === 'all', `<span class="o-n">${total}</span>`, catIco('all'))}
-                ${groups.map(([g, cs]) => `<p class="mm-pop-h">${esc(g)}</p>${cs.map(row).join('')}`).join('')}</div>`;
+                ${groups.map(([g, cs], gi) => `<button class="mm-pop-h mm-gexp" aria-expanded="${gOpen(g)}" aria-controls="mm-g-${gi}" data-g="${esc(g)}"><span class="grow">${esc(g)}</span><span class="o-n">${cs.reduce((a, c) => a + counts[c], 0)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                    <div id="mm-g-${gi}"${gOpen(g) ? '' : ' hidden'}>${cs.map(row).join('')}</div>`).join('')}</div>`;
         } else pop.innerHTML = `<div class="mm-pop-in" role="group" aria-label="Sort by">${MM_SORTS.map(([k, v]) => opt(k, v, mmState.sort === k, mmState.sort === k ? '<span class="o-tick" aria-hidden="true">✓</span>' : '')).join('')}</div>`;
         pop.hidden = false; pop.dataset.dd = which; btn.setAttribute('aria-expanded', 'true');
         $('#mm-bar').classList.add('open');
@@ -5544,11 +5553,14 @@ async function viewMotoMart() {
         $('#mm-bar')?.classList.remove('open'); document.querySelectorAll('.mm-dd[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); if (back) $(`#mm-dd-${which}`)?.focus(); };
     if (pop) {
         pop.onclick = e => {
+            const gx = e.target.closest('.mm-gexp');
+            if (gx) { const box = $('#' + gx.getAttribute('aria-controls')), op = gx.getAttribute('aria-expanded') !== 'true'; gx.setAttribute('aria-expanded', op); if (box) box.hidden = !op;
+                mmState.gOpen = new Set([...pop.querySelectorAll('.mm-gexp[aria-expanded=true]')].map(b => b.dataset.g)); return; }
             const x = e.target.closest('.mm-exp');
             if (x) { const box = $('#' + x.getAttribute('aria-controls')), op = x.getAttribute('aria-expanded') !== 'true'; x.setAttribute('aria-expanded', op); if (box) box.hidden = !op; return; }
             const o = e.target.closest('.mm-opt'); if (!o) return; const which = pop.dataset.dd; ddClose();
-            if (which === 'cat') { mmState.cat = o.dataset.v; mmState.sub = o.dataset.s || ''; } else mmState.sort = o.dataset.v; mmRedraw(); };
-        pop.onkeydown = e => { const opts = [...pop.querySelectorAll('.mm-opt, .mm-exp')].filter(b => !b.closest('[hidden]')), i = opts.indexOf(document.activeElement);
+            if (which === 'cat') { mmState.cat = o.dataset.v; mmState.sub = o.dataset.s || ''; mmState.gOpen = null; } else mmState.sort = o.dataset.v; mmRedraw(); };
+        pop.onkeydown = e => { const opts = [...pop.querySelectorAll('.mm-opt, .mm-exp, .mm-gexp')].filter(b => !b.closest('[hidden]')), i = opts.indexOf(document.activeElement);
             const xb = document.activeElement?.closest?.('.mm-opt-row')?.querySelector('.mm-exp');
             if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && xb) { e.preventDefault(); if ((xb.getAttribute('aria-expanded') === 'true') !== (e.key === 'ArrowRight')) xb.click(); return; }
             if (e.key === 'Escape') { e.preventDefault(); ddClose(true); }
@@ -5574,7 +5586,7 @@ async function viewMotoMart() {
         listing: el => listingDetail(all.find(l => String(l.id) === el.dataset.id))
     };
     /* a post opened by link (e.g. from Home or a WhatsApp share): open it once, then forget it so filters don't reopen it */
-    if (state.param) { const id = state.param; state.param = null; history.replaceState(null, '', '#motomart'); const l = all.find(x => String(x.id) === id); if (l && !expired(l)) listingDetail(l); else toast('That post is no longer available', true); }
+    if (state.param) { const id = state.param; state.param = null; history.replaceState(history.state, '', '#motomart'); const l = all.find(x => String(x.id) === id); if (l && !expired(l)) listingDetail(l); else toast('That post is no longer available', true); }
 }
 /* one listener for "tap outside closes the dropdown" (set per visit, ignored elsewhere) */
 let mmOutside = null;
@@ -6584,7 +6596,7 @@ async function boot() {
         }
         state.fam = null; delete document.body.dataset.fam;
         state.me = await api.me();
-        { const back = takeReturn(); if (back && !location.hash.startsWith(back)) history.replaceState(null, '', back); }   /* back from Android's settings */
+        { const back = takeReturn(); if (back && !location.hash.startsWith(back)) history.replaceState(history.state, '', back); }   /* back from Android's settings */
         api.settings().then(v => { state.settings = { ...(v || {}) }; if (!isAdmin()) delete state.settings.wa_group_link; }).catch(() => { state.settings = {}; });
         await load.news(true);
         await render();
@@ -7298,7 +7310,7 @@ async function viewTrack() {
 }
 function setFilter(id) {
     trk.filter = id || null; trk.fitted = false;
-    history.replaceState(null, '', id ? `#track/e${id}` : '#track');
+    history.replaceState(history.state, '', id ? `#track/e${id}` : '#track');
     refreshTrack(true);
 }
 /* full-screen map (the phone's Back button or the button again closes it) */
@@ -7778,7 +7790,7 @@ const famCodeSaved = () => { try { return localStorage.getItem(FAM_CODE_KEY) || 
 const famLink = code => `https://roninwb.in/fam/?c=${encodeURIComponent(code)}${playOnly() ? '&p=1' : ''}`;
 /* roninwb.in/app/?fam=RWB-XXXX (from the invite page): remember the code until the person signs in */
 (() => { try { const u = new URL(location.href), c = u.searchParams.get('fam'); if (!c) return;
-    localStorage.setItem(FAM_CODE_KEY, famCodeNorm(c)); u.searchParams.delete('fam'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* ignore */ } })();
+    localStorage.setItem(FAM_CODE_KEY, famCodeNorm(c)); u.searchParams.delete('fam'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* ignore */ } })();
 
 /* signed in, not a member, but in someone's RWB FAM */
 async function bootFam(f) {
@@ -8094,6 +8106,7 @@ if (NATIVE) try {
         if (document.body.classList.contains('blocked')) return App.minimizeApp();
         if (gdLayer) return gdClose();   /* a photo, video or PDF open full screen: back closes it (on Home it used to close the app) */
         if (document.querySelector('dialog#sheet[open]')) return closeSheet();
+        if (Date.now() - sheetClosedAt < 600) return;   /* the phone's Back already closed the sheet itself: don't also leave the screen */
         if (document.body.classList.contains('trk-full-on')) return trkFull(false);   /* full-screen Track map: back shrinks it */
         if (document.querySelector('.mm-search')) return closeMmSearch();   /* MotoMart search open: back closes it */
         if (document.querySelector('.sos-alarm')) return document.querySelector('.sos-alarm').remove();
@@ -8241,8 +8254,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     }
     try { api = await createApi(); }
     catch { app.innerHTML = `<section class="signin"><h1>Can't load</h1><p class="lead">Please check your internet connection.</p><button class="btn block" onclick="location.reload()">Try again</button></section>`; return; }
-    if (location.hash === '#install') { history.replaceState(null, '', location.pathname); setTimeout(installSheet, 1200); }
+    if (location.hash === '#install') { history.replaceState(history.state, '', location.pathname); setTimeout(installSheet, 1200); }
     if (api.offline) initOffline();
-    api.onAuthChange(ev => { if (ev === 'SIGNED_OUT') { trk.until = 0; trackSave(null); stopWatch(); trk.resumed = false; if (trk.svc) RwbTrack()?.stop().catch(() => {}); trk.svc = false; } chat.msgs = null; chat.left = null; Object.assign(state, { me: null, fam: null, services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); delete document.body.dataset.fam; if (ev === 'SIGNED_OUT') history.replaceState(null, '', location.pathname); boot(); });
+    api.onAuthChange(ev => { if (ev === 'SIGNED_OUT') { trk.until = 0; trackSave(null); stopWatch(); trk.resumed = false; if (trk.svc) RwbTrack()?.stop().catch(() => {}); trk.svc = false; } chat.msgs = null; chat.left = null; Object.assign(state, { me: null, fam: null, services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); delete document.body.dataset.fam; if (ev === 'SIGNED_OUT') history.replaceState(history.state, '', location.pathname); boot(); });
     boot();
 })();
