@@ -3098,3 +3098,5 @@ body:has(.mm-bar.open) .mm-fabs,body:has(.mm-bar.open) .pookie-fab{opacity:0;poi
 html body .card.evt-card.v2.rl1,html body .card.evt-card.v2.rl2,html body .card.evt-card.v2.rl3,html body .card.evt-card.v2.rl4,
 html body .card.evt-hero.v2.rl1,html body .card.evt-hero.v2.rl2,html body .card.evt-hero.v2.rl3,html body .card.evt-hero.v2.rl4{border:1.5px solid color-mix(in srgb,var(--rlc) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--rlc) 10%,transparent),0 10px 28px -16px color-mix(in srgb,var(--rlc) 85%,transparent)}
 html body .card.evt-card.v2.past,html body .card.evt-card.v2.cancelled{box-shadow:none;border-color:color-mix(in srgb,var(--rlc) 28%,transparent)}
+/* Nov 29 2026: no top speed anywhere; RWB FAM also sees no current speed (playback: time, km, avg) */
+.tp-stats,body[data-fam] .tp-stats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}

@@ -1379,10 +1379,14 @@ function clearNews(list) {
 }
 const linkifyNews = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
     .replace(/(?<![\w/])((?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5})(?!\d)/g, m => { const d = m.replace(/\D/g, '').slice(-10); return `<a href="tel:+91${d}">${m}</a> <a class="wa-mini" href="${waTo(d)}" target="_blank" rel="noopener" aria-label="WhatsApp ${d}">WhatsApp</a>`; });
+/* tapping a notification always opens it in full first (Bodhi, Nov 29 2026: long ones were cut off, and some screens, like an email
+   change, don't show the details anywhere else); "Open" then goes to its screen */
 function newsSheet(n) {
+    const go = n.url && n.url.startsWith('#') && !/^#(news|home)?$/.test(n.url);
     openSheet(n.title, `<p class="small muted" style="margin-bottom:12px"><span class="inl-ico">${KIND_ICON[n.kind] || ICON.mega}</span> ${timeAgo(n.created_at)}${n.audience === 'admins' ? ' · admins only' : n.audience === 'moderators' ? ' · team only' : ''}</p>
         <div class="news-full">${n.body ? linkifyNews(n.body) : '<span class="muted">No details.</span>'}</div>
-        <button class="btn ghost block" data-x="share" style="margin-top:16px">Share on WhatsApp</button>`, body => {
+        ${go ? '<button class="btn primary block" data-x="go" style="margin-top:16px">Open</button>' : ''}<button class="btn ghost block" data-x="share" style="margin-top:${go ? 10 : 16}px">Share on WhatsApp</button>`, body => {
+        const g = body.querySelector('[data-x=go]'); if (g) g.onclick = () => { closeSheet(); location.hash = n.url; };
         body.querySelector('[data-x=share]').onclick = () => openWA(waShare(`📣 *${n.title}*${n.body ? '\n\n' + n.body : ''}\n\n– RWB App: ${getLink()}`));
     });
 }
@@ -1390,10 +1394,9 @@ function newsRow(n, del = false, compact = false) {
     NEWS_MAP.set(String(n.id), n);
     const sw = ` data-swipe="${n.id}"`;
     const href = n.url && n.url.startsWith('#') ? n.url : '#news';
-    const own = !n.url || /^#(news|home)?$/.test(n.url);
     const hello = n.kind === 'member' && /say hello to (.+?)!?$/i.exec(n.body || '');
     if (hello && !del) return newsRow({ ...n, kind: 'member' }, true, compact).replace('<a class="news-row', `<a data-act="hello" data-name="${esc(hello[1])}" class="news-row`).replace(/<button class="icon-btn del"[^]*?<\/button>/, ICON.chev);
-    const openAttr = own ? ` data-act="news-open" data-nid="${n.id}"` : '';
+    const openAttr = ` data-act="news-open" data-nid="${n.id}"`;
     if (compact) return `<a class="news-row mini ${n.kind}" href="${esc(href)}"${openAttr}${sw}><span class="news-ico" aria-hidden="true">${KIND_ICON[n.kind] || ICON.mega}</span>
         <span class="grow"><b>${esc(n.title)}</b><span class="news-line">${n.body ? esc(n.body) + ' · ' : ''}${shortAgo(n.created_at)}${n.audience === 'admins' ? ' · admins' : n.audience === 'moderators' ? ' · team' : ''}</span></span>${ICON.chev}</a>`;
     return `<a class="news-row ${n.kind}" href="${esc(href)}"${openAttr}${sw}><span class="news-ico" aria-hidden="true">${KIND_ICON[n.kind] || ICON.mega}</span>
@@ -7240,7 +7243,7 @@ function riderIcon(L, r, sos = false, dim = false) {
     const st = sos ? { k: 'sos' } : rState(r), pic = r.avatar ? `<img src="${esc(r.avatar)}" alt="" onerror="this.remove()">` : '';
     const arrow = st.k === 'move' && r.hdg != null ? `<b class="trk-hdg" style="--h:${Math.round(r.hdg)}deg"></b>` : '';
     const label = sos ? 'SOS' : esc(rName(r));
-    const html = `<div class="trk-pin ${st.k}${r.me ? ' me' : ''}${sos ? ' sos' : ''}${dim ? ' dim' : ''}"><span class="trk-ring">${arrow}<span class="trk-face">${pic}<i>${esc(initials({ full_name: r.name }))}</i></span></span><em>${label}${st.k === 'move' ? `<small>${st.kmh}</small>` : ''}</em></div>`;
+    const html = `<div class="trk-pin ${st.k}${r.me ? ' me' : ''}${sos ? ' sos' : ''}${dim ? ' dim' : ''}"><span class="trk-ring">${arrow}<span class="trk-face">${pic}<i>${esc(initials({ full_name: r.name }))}</i></span></span><em>${label}${st.k === 'move' && !isFam() ? `<small>${st.kmh}</small>` : ''}</em></div>`;
     return { html, icon: () => L.divIcon({ className: 'trk-pin-wrap', iconSize: [56, 62], iconAnchor: [28, 26], html }) };
 }
 async function viewTrack() {
@@ -7343,10 +7346,10 @@ function hud() {
     const el = $('#trk-hud'); if (!el) return;
     const p = trk.vfix, fresh = p && Date.now() - p.t < 30000;
     if (!fresh || isFam()) { el.hidden = true; return; }
-    const mine = trk.data?.riders.find(r => r.me), top = Math.round(Math.max(mine?.top_spd ? mine.top_spd * 3.6 : 0, trk.myTop || 0));
+    const mine = trk.data?.riders.find(r => r.me);
     el.hidden = false;
     el.innerHTML = `<span class="hud-spd"><b>${p.kmh == null ? '–' : Math.round(p.kmh)}</b><small>km/h</small></span><span class="hud-sub">${sharing()
-        ? `<span class="dot"></span>${mine && rideKm(mine) ? `${rideKm(mine)} this ride` : 'Live'}${avgKmh(mine) ? ` · avg ${avgKmh(mine)}` : ''}${top ? ` · top ${top}` : ''}`
+        ? `<span class="dot"></span>${mine && rideKm(mine) ? `${rideKm(mine)} this ride` : 'Live'}${avgKmh(mine) ? ` · avg ${avgKmh(mine)}` : ''}`
         : 'Your speed'}${p.acc > 60 ? ' · weak GPS' : ''}</span>`;
 }
 async function centreMe() {
@@ -7405,8 +7408,8 @@ async function refreshTrack(redraw, light) {
         return `<button class="trk-row ${st.k}${f && !r.sos && !onEv(r) ? ' dim' : ''}" data-act="trk-rider" data-k="${r.k}"><span class="tr-face">${face({ full_name: r.name, avatar_url: r.avatar }, 'avatar sm')}</span>
         <span class="grow"><b class="tr-name">${r.sos ? '🆘 ' : ''}${esc(rName(r))}${r.me ? ' <span class="muted">(you)</span>' : r.mine ? ' <span class="muted">(your rider)</span>' : ''}</b>
             ${en ? `<span class="tr-ev">🏍️ ${esc(en)}</span>` : ''}${r.note && !r.sos ? `<span class="trk-note-txt">“${esc(r.note)}”</span>` : ''}
-            <span class="tr-meta">${r.sos ? 'SOS ' + timeAgo(r.at) : [st.k === 'move' ? '' : st.txt, here && !r.me ? distTxt(near(r)) + ' away' : '', km ? km + ' ridden' + (avgKmh(r) ? ` · avg ${avgKmh(r)} km/h` : '') : ''].filter(Boolean).join(' · ') || 'Live'}</span></span>
-        ${st.k === 'move' ? `<span class="tr-spd"><b>${st.kmh}</b><small>km/h</small></span>` : '<span class="chev">›</span>'}</button>`; };
+            <span class="tr-meta">${r.sos ? 'SOS ' + timeAgo(r.at) : [st.k === 'move' ? (isFam() ? 'Moving' : '') : st.txt, here && !r.me ? distTxt(near(r)) + ' away' : '', km ? km + ' ridden' + (avgKmh(r) ? ` · avg ${avgKmh(r)} km/h` : '') : ''].filter(Boolean).join(' · ') || 'Live'}</span></span>
+        ${st.k === 'move' && !isFam() ? `<span class="tr-spd"><b>${st.kmh}</b><small>km/h</small></span>` : '<span class="chev">›</span>'}</button>`; };
     const sosRows = d.sos.map(s => row({ ...s, k: 's' + s.id, sos: true })).join('');
     const mainRows = sorted.filter(r => !f || r.me || onEv(r)).map(r => row({ ...r, k: 'r' + r.id })).join('');
     const otherRows = f ? sorted.filter(r => !r.me && !onEv(r)).map(r => row({ ...r, k: 'r' + r.id })).join('') : '';
@@ -7522,7 +7525,7 @@ const savedRidePut = rec => ridesTx('readwrite', st => st.put(rec, rideOwner() +
 const savedRideDel = key => ridesTx('readwrite', st => st.delete(rideOwner() + key));
 const savedRideAll = () => ridesTx('readonly', st => st.getAll(IDBKeyRange.bound(rideOwner(), rideOwner() + '\uffff')))
     .then(a => (a || []).sort((x, y) => Date.parse(y.ended_at) - Date.parse(x.ended_at))).catch(() => []);
-const topKmh = r => isFam() ? 0 : Math.round(Math.max(r?.top_spd ? r.top_spd * 3.6 : 0, ...(r?.pts || []).map(p => p[3] || 0)));
+const topKmh = () => 0;   /* top speed is never shown (Bodhi, Nov 29 2026: it demotivated riders); avgKmh still uses top_spd to drop impossible averages */
 const LINE_COLORS = ['#f57d43', '#3b82f6', '#22c55e', '#e11d48', '#a855f7', '#eab308', '#06b6d4', '#ec4899', '#84cc16', '#6366f1', '#14b8a6', '#f43f5e'];
 const hmTxt = t => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const clockTxt = t => { const d = new Date(t), y = new Date(); y.setDate(y.getDate() - 1);
@@ -7537,7 +7540,7 @@ async function loadRides(force) {
     drawRides();
 }
 const rideMeta = (r, when) => [rideKm({ ride_km: r.km }), avgKmh({ ride_km: r.km, move_s: r.move_s, top_spd: r.top_spd }) ? `avg ${avgKmh({ ride_km: r.km, move_s: r.move_s, top_spd: r.top_spd })}` : '',
-    topKmh(r) ? `top ${topKmh(r)} km/h` : '', when].filter(Boolean).join(' · ');
+    when].filter(Boolean).join(' · ');
 const dayTxt = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 function drawRides() {
     const box = $('#trk-rides'); if (!box) return;
@@ -7553,7 +7556,7 @@ function drawRides() {
             <span class="grow"><b class="tr-name">🏍️ ${esc(g.title || 'Event ride')}</b><span class="tr-meta">${n} ${n === 1 ? 'rider' : 'riders'} · ${hmTxt(t)}</span></span>
             <span class="tr-play">${PLAY_I}</span></button>` }); });
     items.sort((a, b) => b.t - a.t);
-    /* 7 days of rides (file 89): grouped by day, 8 at a time */
+    /* 48 hours of rides (file 110): grouped by day, 8 at a time */
     const show = items.slice(0, trk.ridesN || 8), day = t => { const d = new Date(t), y = new Date(); y.setDate(y.getDate() - 1);
         return d.toDateString() === new Date().toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
     let last = '', html = '';
@@ -7595,7 +7598,7 @@ async function ridePlay(rid, eid, skey) {
     const SPEEDS = [30, 60, 120, 300, 600];
     const st = { t: T0, play: false, speed: SPEEDS.find(s => span / s <= 90000) || 600, focus: R.length === 1 ? R[0] : null, raf: null, last: 0, drawAt: 0 };
     const mine = R.find(r => r.me), canDel = live && !isFam() && (mine || (isAdmin() && R.length === 1));
-    /* Save to phone: a copy of this ride on this phone (no server, never deleted after 7 days) */
+    /* Save to phone: a copy of this ride on this phone (no server, never deleted after 48 hours) */
     const saveBox = el.querySelector('.tp-save');
     let isKept = !!kept;
     const saveBtn = () => { saveBox.innerHTML = `<button type="button" class="tf${isKept ? ' on' : ''}" data-x="save" aria-label="${isKept ? 'Saved on this phone' : 'Save to phone'}">${isKept ? SAVED_I : SAVE_I}</button>`;
@@ -7614,7 +7617,8 @@ async function ridePlay(rid, eid, skey) {
             saveBtn(); trk.saved = await savedRideAll(); drawRides();
         } catch (er) { toast(er.message || 'Could not save on this phone', true); }
     };
-    saveBtn();
+    /* Save to phone: only your own ride, or an event ride you were on (with everyone on it); RWB FAM: what they can play (their rider's) (Bodhi, Nov 29 2026) */
+    if (isKept || isFam() || mine) saveBtn();
     if (canDel) el.querySelector('.tp-del').innerHTML = `<button type="button" class="tf" data-x="del" aria-label="Delete ride">${TRASH_I}</button>`;
     const map = L.map(el.querySelector('.tp-map'), { zoomControl: false, attributionControl: true, zoomSnap: 0.5 });
     map.attributionControl.setPrefix(false); const tl = { tiles: [] }; trkTiles(L, map, tl);
@@ -7639,7 +7643,7 @@ async function ridePlay(rid, eid, skey) {
         const f = (t - r.ts[lo]) / Math.max(1, r.ts[hi] - r.ts[lo]), a = r.ll[lo], b = r.ll[hi];
         return { i: lo, f, pos: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], kmh: r.pts[hi][3], km: (r.cum[lo] + (r.cum[hi] - r.cum[lo]) * f) / 1000, on: true };
     };
-    const tile = (v, l, c) => `<span class="ts${c ? ' ' + c : ''}"><b>${v}</b><small>${l}</small></span>`, groupTop = Math.max(0, ...R.map(topKmh));
+    const tile = (v, l, c) => `<span class="ts${c ? ' ' + c : ''}"><b>${v}</b><small>${l}</small></span>`;
     const draw = full => {
         const t = st.t, now = performance.now(), lines2 = now - st.drawAt > 150 || full; if (lines2) st.drawAt = now;
         const P = R.map(r => { const p = at(r, t); r.mk.setLatLng(p.pos); r.mk.getElement()?.classList.toggle('off', !p.on); r.mk.getElement()?.classList.toggle('done', !!p.done);
@@ -7647,14 +7651,14 @@ async function ridePlay(rid, eid, skey) {
             const dim = st.focus && st.focus !== r; r.mk.setZIndexOffset(st.focus === r ? 1000 : 0); r.base.setStyle({ opacity: dim ? 0.12 : 0.3 }); r.prog.setStyle({ opacity: dim ? 0.3 : 0.95 });
             return p; });
         range.value = Math.round((t - T0) / span * 1000);
-        if (R.length > 1) panel.querySelectorAll('.tp-chip').forEach((c, i) => { c.classList.toggle('on', st.focus === R[i]); c.querySelector('small').textContent = P[i].on && !P[i].done && P[i].kmh ? P[i].kmh + ' km/h' : P[i].done ? '🏁' : ''; });
+        if (R.length > 1) panel.querySelectorAll('.tp-chip').forEach((c, i) => { c.classList.toggle('on', st.focus === R[i]); c.querySelector('small').textContent = P[i].on && !P[i].done && P[i].kmh && !isFam() ? P[i].kmh + ' km/h' : P[i].done ? '🏁' : ''; });
         const f = st.focus, fp = f && P[R.indexOf(f)];
         let spread = 0; const onRoad = R.map((r, i) => ({ r, p: P[i] })).filter(x => x.p.on && !x.p.done);
         if (!f) onRoad.forEach((a, i) => onRoad.slice(i + 1).forEach(b => { spread = Math.max(spread, distM({ lat: a.p.pos[0], lng: a.p.pos[1] }, { lat: b.p.pos[0], lng: b.p.pos[1] })); }));
         const hm = new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).split(' ');
         panel.querySelector('.tp-stats').innerHTML = tile(hm[0], hm[1] || 'time') + (f
-            ? tile(fp.on && !fp.done ? fp.kmh : 0, 'km/h') + tile(fp.km.toFixed(1), `of ${Number(f.km).toFixed(1)} km`) + tile(avgKmh({ ride_km: f.km, move_s: f.move_s, top_spd: f.top_spd }) || '–', 'avg km/h') + (isFam() ? '' : tile(topKmh(f) || '–', 'top km/h', 'ts-top'))
-            : tile(onRoad.length, 'on the road') + tile(onRoad.length > 1 ? distTxt(spread) : '–', 'group spread') + tile(R.length, 'riders') + (isFam() ? '' : tile(groupTop || '–', 'top km/h', 'ts-top')));
+            ? (isFam() ? '' : tile(fp.on && !fp.done ? fp.kmh : 0, 'km/h')) + tile(fp.km.toFixed(1), `of ${Number(f.km).toFixed(1)} km`) + tile(avgKmh({ ride_km: f.km, move_s: f.move_s, top_spd: f.top_spd }) || '–', 'avg km/h')
+            : tile(onRoad.length, 'on the road') + tile(onRoad.length > 1 ? distTxt(spread) : '–', 'group spread') + tile(R.length, 'riders'));
     };
     const loop = ts => {
         st.raf = null; if (!st.play || gdLayer !== lay) return;
@@ -7694,12 +7698,11 @@ function openRider(k) {
     if (!sos && !mine) { trk.focus = r.id; trackSignal(); }
     trk.map?.setView([r.lat, r.lng], Math.max(trk.map.getZoom(), 15));
     const stat = (v, l) => `<span class="rs"><b>${v}</b><small>${l}</small></span>`;
-    const top = r.top_spd ? Math.round(r.top_spd * 3.6) : 0;
     openSheet(sos ? '🆘 SOS' : rName(r), `<div class="vc-who" style="margin-bottom:12px">${face({ full_name: r.name, avatar_url: r.avatar }, 'avatar')}<span class="grow"><b>${esc(rName(r))}</b>${isMod() && r.name && r.name !== rName(r) ? ` <span class="muted">${esc(r.name)}</span>` : ''}
         <span class="small muted">${sos ? 'Sent SOS ' + timeAgo(r.at) : `<span class="rs-state ${st.k}">${st.k === 'move' ? 'Moving' : st.k === 'stop' ? st.txt : 'Signal lost'}</span> · updated ${timeAgo(r.at)}${r.acc ? ' · ±' + Math.round(r.acc) + ' m' : ''}`}</span></span></div>
         ${en ? `<a class="rs-ev" href="#events/${r.event_id}">🏍️ <span class="grow"><small>Riding</small><b>${esc(en)}</b></span>›</a>` : ''}
         ${r.note && !sos ? `<p class="trk-note-txt big">“${esc(r.note)}”</p>` : ''}
-        ${sos ? '' : `<div class="rs-grid">${stat(st.k === 'move' ? st.kmh : 0, 'km/h now')}${stat(avgKmh(r) || '–', 'avg km/h')}${isFam() ? '' : stat(top || '–', 'top km/h')}
+        ${sos ? '' : `<div class="rs-grid">${isFam() ? '' : stat(st.k === 'move' ? st.kmh : 0, 'km/h now')}${stat(avgKmh(r) || '–', 'avg km/h')}
             ${stat(rideKm(r) || '0 km', 'this ride')}${stat(r.since ? durTxt(Date.now() - Date.parse(r.since)).replace(' h', 'h').replace(' min', 'm') : '–', r.until && Date.parse(r.until) - Date.now() <= 11 * 36e5 ? 'till ' + new Date(r.until).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'sharing for')}${stat(here && !mine ? distTxt(distM(here, r)) : '–', mine ? 'that’s you' : 'from you')}</div>`}
         <div class="btns rs-btns">${r.phone ? `<a class="btn" href="tel:+91${esc(r.phone)}">📞 Call</a>` : ''}<a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}" target="_blank" rel="noopener">🧭 Directions</a>${!sos && !mine ? `<button class="btn ghost" data-x="follow">${trk.follow === r.id ? '✓ Following' : '🎯 Follow'}</button>` : ''}</div>
         ${sos && (mine || d.staff) ? `<button class="btn ${mine ? '' : 'ghost'} block" data-x="safe" style="margin-top:12px">${mine ? "✅ I'm safe now" : '✅ Mark as resolved'}</button>` : ''}`, body => {
