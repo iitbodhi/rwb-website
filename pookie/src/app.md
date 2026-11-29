@@ -216,7 +216,7 @@ Pre-owned = members selling their own gear: tap an item for photos and price, th
 k: sell gear, post item, list item, sell helmet, sell accessory, mark sold, delete post
 b: app
 Tap "Sell gear" on Home or "+ Sell something" in MotoMart. Add clear photos, the name, category, condition and price, then "Send for approval". An admin or coordinator checks it (usually within a day); an admin's own post goes live at once.
-Limits: 8 active posts and 5 new posts a day. When it's sold, mark it sold (it greys out and is deleted 15 days later). WhatsApp shares of a post hide your name and number; buyers contact you from inside the app.
+Limits for members: 8 active posts and 5 new posts a day (admins and coordinators have no limit). When it's sold, mark it sold (it greys out and is deleted 15 days later). WhatsApp shares of a post hide your name and number; buyers contact you from inside the app.
 
 ## Guides: maintenance PDFs, riding tips and app how-to videos
 k: guides, help, question mark button, maintenance guide, pdf, how to videos, tutorials
@@ -279,7 +279,7 @@ iPhone: open roninwb.in/app in Safari → Share → Add to Home Screen.
 k: admin panel, coordinator panel, approvals, team tools, moderator
 b: app
 Admins get an Admin panel (Home → Admin → Open): Approvals (new join requests: New / On hold / Rejected), MotoMart (approve posts), Duplicates, Members (edit details, message), Birthdays, Reports, Pookie (check Teach Pookie answers, learn from Guides PDFs) and Guides.
-Coordinators get a Coordinator panel: MotoMart, Pookie answers, Reports and Guides. Nobody approves their own MotoMart post except admins.
+Coordinators get a Coordinator panel: MotoMart, Pookie answers, Reports and Guides. New accessories from admins and coordinators go live at once (no approval). For other posts, nobody approves their own MotoMart post except admins.
 
 ## Rate the RWB app
 k: rate us, review, play store rating

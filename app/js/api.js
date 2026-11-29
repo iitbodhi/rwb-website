@@ -932,7 +932,7 @@ function demoApi() {
         async saveListing(rec, newFiles = [], removed = []) {
             const added = await Promise.all(newFiles.map(f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r('demo:' + fr.result); fr.readAsDataURL(f); })));
             const photos = [...(rec.photos || []).filter(p => !removed.includes(p)), ...added];
-            const live = ['admin', 'superadmin'].includes(me().role), now = new Date().toISOString();   /* admins: live at once; members and coordinators: approval */
+            const live = ['admin', 'superadmin'].includes(me().role) || (me().role === 'coordinator' && rec.kind === 'new'), now = new Date().toISOString();   /* admins, and coordinators' accessories: live at once; the rest: approval */
             if (rec.id) { const l = db.listings.find(x => x.id === rec.id); Object.assign(l, rec, { photos, kind: l.kind || 'used' }); if (l.status === 'rejected') l.status = 'pending'; }
             else db.listings.push({ ...rec, kind: rec.kind || 'used', photos, id: nid(), user_id: 'me', status: live ? 'live' : 'pending', created_at: now, published_at: live ? now : null });
             save(); return wait(rec);

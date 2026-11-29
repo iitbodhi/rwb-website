@@ -5627,11 +5627,12 @@ function teamForm(l = null, kind = 'new') {
         const setKind = nk => {
             k = nk;
             body.querySelectorAll('.seg [data-k]').forEach(b => b.setAttribute('aria-selected', b.dataset.k === k));
-            const when = isAdmin() ? 'It goes live at once' : 'An admin or another coordinator approves it, then it goes live';
+            const when = isAdmin() || k === 'new' ? 'It goes live at once' : 'An admin or another coordinator approves it, then it goes live';   /* accessories need no approval (file 105) */
             body.querySelector('#tf-help').textContent = k === 'new' ? `A new accessory from a store. ${when} on the app and roninwb.in. Members tap “Check product” to open the store page.`
                 : `RWB merch. ${when} on the app and roninwb.in, and members get a notification.`;
             body.querySelector('#link-l').innerHTML = k === 'new' ? 'Product link <span class="hint">the store page</span>' : 'Order link <span class="hint">optional · Google Form or any website. “Get now” opens it; with no link it opens RWB’s Instagram DM</span>';
             link.required = k === 'new';
+            if (!l) f.querySelector('button.btn.block').textContent = isAdmin() || k === 'new' ? 'Publish' : 'Send for approval';
             freeUI();
             const cur = l?.category || ''; const list = k === 'merch' ? MERCH_CATS : MM_CATS;
             body.querySelector('#tf-cat').innerHTML = catField(list, l ? catGroup({ ...l, kind: k }) : '');
@@ -5658,7 +5659,7 @@ function teamForm(l = null, kind = 'new') {
                 await load.listings(true); closeSheet();
                 mmState.branch = k; mmState.cat = 'all';
                 if (location.hash.startsWith('#motomart')) render(); else location.hash = '#motomart';
-                toast(l ? 'Saved' : isAdmin() ? `Live on MotoMart${k === 'merch' ? ' · members are notified' : ''} 👍` : 'Sent for approval 👍');
+                toast(l ? 'Saved' : isAdmin() || k === 'new' ? `Live on MotoMart${k === 'merch' ? ' · members are notified' : ''} 👍` : 'Sent for approval 👍');
             });
         };
     });
