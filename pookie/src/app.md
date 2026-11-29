@@ -222,7 +222,7 @@ The Accessories tab (it used to be called New) is RWB's curated store: for every
 k: sell gear, post item, list item, sell helmet, sell accessory, mark sold, delete post
 b: app
 Tap "Sell gear" on Home or "+ Sell something" in MotoMart. Add clear photos, the name, category (and its type, e.g. Mesh for a jacket), condition and price, then "Send for approval". An admin or coordinator checks it (usually within a day); an admin's own post goes live at once.
-Limits for members: 8 active posts and 5 new posts a day (admins and coordinators have no limit). When it's sold, mark it sold (it greys out and is deleted 15 days later). WhatsApp shares of a post hide your name and number; buyers contact you from inside the app.
+Limits for members: 8 active posts and 5 new posts a day (admins and coordinators have no limit). When it's sold, mark it sold (it greys out and is deleted 7 days later). WhatsApp shares of a post hide your name and number; buyers contact you from inside the app.
 
 ## Guides: maintenance PDFs, riding tips and app how-to videos
 k: guides, help, question mark button, maintenance guide, pdf, how to videos, tutorials

@@ -5144,7 +5144,7 @@ const ICON_CLEAR = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" 
    - used:  members sell their own gear; an admin or coordinator approves it; buyers WhatsApp the seller
    - new:   new accessories listed by admins/coordinators with a link to the store ("Check product")
    - merch: RWB merch listed by admins/coordinators
-   Sold used posts are greyed out and deleted (with photos) 15 days later. roninwb.in shows new accessories and merch. */
+   Sold used posts are greyed out and deleted (with photos) 7 days later. roninwb.in shows new accessories and merch. */
 const CONDITIONS = ['Brand new (unused)', 'Like new', 'Good', 'Fair', 'Needs repair'];
 /* MotoMart categories (Nov 21 2026): one fixed list in groups, each with its own icon. No "Other": every post picks one of these.
    [name, short name for the round tiles (blank = the part before " and " or ","), icon] */
@@ -5257,7 +5257,7 @@ const MM_CATS = MM_GROUPS.flatMap(([, items]) => items.map(i => i[0]));
 const MERCH_CATS = MERCH_GROUP.map(i => i[0]);
 const MM_SHORT = Object.fromEntries([...MM_GROUPS.flatMap(([, items]) => items), ...MERCH_GROUP].map(([n, s]) => [n, s || n.split(/ and |, /)[0]]));
 const MM_KIND = { used: 'Pre-owned', new: 'Accessories', merch: 'RWB Merch' };   /* kind 'new' stays in the database; shown as Accessories (Bodhi, Nov 29 2026) */
-const SOLD_DAYS = 15;
+const SOLD_DAYS = 7;   /* was 15 until Nov 29 2026 (Bodhi: keep Supabase storage low) */
 const mmState = { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, swept: false };
 const price = n => Number(n) === 0 ? 'Free' : '₹' + Number(n).toLocaleString('en-IN');
 /* a "Coming soon" merch post has no price yet: it shows "Coming soon" and can't be ordered */
@@ -5326,7 +5326,7 @@ function mmSort(list) {
 }
 const mmText = l => [l.product_name, l.category, catGroup(l), subOf(l), MM_KIND[kindOf(l)], l.details, l.condition, hostOf(l.link)].filter(Boolean).join(' ');
 
-/* sold used posts are removed for good after 15 days: the team (or the seller) deletes them, with their photos, when they open MotoMart */
+/* sold used posts are removed for good after SOLD_DAYS (7) days: the team (or the seller) deletes them, with their photos, when they open MotoMart */
 async function sweepSold(all) {
     if (mmState.swept) return; mmState.swept = true;
     const old = all.filter(l => expired(l) && (isMod() || mine(l)));
@@ -5733,7 +5733,7 @@ function listingForm(l = null) {
     const kept = [...(r.photos || [])], removed = [], added = [];
     const MAX = 4, cur = l ? catGroup(l.category) : '';
     openSheet(l ? 'Edit post' : 'Sell on MotoMart', `<form id="lf">
-        ${l ? '' : `<p class="small muted">${isAdmin() ? 'As an admin, your post goes live at once.' : 'Your post goes live after an admin or coordinator approves it, usually within 24 hours.'} Members can then message you on WhatsApp. Once you mark it sold, it’s removed after 15 days.</p>`}
+        ${l ? '' : `<p class="small muted">${isAdmin() ? 'As an admin, your post goes live at once.' : 'Your post goes live after an admin or coordinator approves it, usually within 24 hours.'} Members can then message you on WhatsApp. Once you mark it sold, it’s removed after ${SOLD_DAYS} days.</p>`}
         <fieldset><legend>Photos <span class="hint muted small">(1 to ${MAX}, clear and well lit · JPG, PNG or HEIC)</span></legend>
             <div class="thumbs" id="thumbs"></div>
             <label class="file-pick"><input type="file" accept="${MM_ACCEPT}" multiple id="pics"><span>📷 Add photos</span></label></fieldset>
