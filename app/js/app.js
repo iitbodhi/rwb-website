@@ -1442,7 +1442,7 @@ async function viewHome() {
         <section class="section"><h2>Explore</h2><div class="group">
             <a href="#teach"><span class="g-ico">${ICON.chat}</span><span class="grow"><b>Teach Pookie</b><span class="small muted" id="teach-sub">Answer Pookie's Ronin questions, earn XP and help every rider</span></span>${ICON.chev}</a>
             <a href="#guides/maint"><span class="g-ico">${ICON.book}</span><span class="grow"><b>Maintenance guides</b><span class="small muted">Short videos, PDFs and pictures from the RWB team</span></span>${ICON.chev}</a>
-            <a href="#motomart/new"><span class="g-ico">${ICON.helmet}</span><span class="grow"><b>New accessories</b><span class="small muted">Picked by the RWB team, in MotoMart</span></span>${ICON.chev}</a>
+            <a href="#motomart/new"><span class="g-ico">${ICON.helmet}</span><span class="grow"><b>Accessories</b><span class="small muted">Picked by the RWB team, in MotoMart</span></span>${ICON.chev}</a>
             <a href="https://roninwb.in" target="_blank" rel="noopener"><span class="g-ico">${ICON.globe}</span><span class="grow"><b>roninwb.in</b><span class="small muted">Rides, events, gallery and the team</span></span>${ICON.out}</a>
         </div></section>`;
     swipeToDismiss(app, () => { if (!app.querySelector('.news-mini [data-swipe]')) render(); });
@@ -3376,7 +3376,7 @@ function drawGuides(fade = false) {
         ${types.length > 2 ? `<div class="gd-types" role="tablist">${types.map(k => `<button class="gd-type" role="tab" aria-selected="${t === k}" data-act="gtype" data-t="${k}">${GD_ICO[k]}<span>${k === 'all' ? 'All' : GD_KIND[k]}</span><i>${k === 'all' ? list.length : by(k).length}</i></button>`).join('')}</div>` : ''}
         ${q ? `<div class="mm-qbar"><span>${list.length} result${list.length === 1 ? '' : 's'} for <b>“${esc(q)}”</b></span><button class="linkish" data-act="gq-clear">Clear ✕</button></div>` : ''}
         ${body}${setupNote}
-        ${cat === 'maint' ? `<a class="card tap row gd-link" href="#motomart/new"><span class="ai-badge sm">${ICON.helmet}</span><div class="grow"><h3>Looking for accessories?</h3><p class="small muted">They’re in MotoMart → New</p></div><span class="kmpl">›</span></a>` : ''}
+        ${cat === 'maint' ? `<a class="card tap row gd-link" href="#motomart/new"><span class="ai-badge sm">${ICON.helmet}</span><div class="grow"><h3>Looking for accessories?</h3><p class="small muted">They’re in MotoMart → Accessories</p></div><span class="kmpl">›</span></a>` : ''}
         ${isFam() ? '' : `<a class="card tap row ai-card gd-link" href="#chat"><span class="ai-badge sm">${AI_ICON}</span><div class="grow"><h3>Can't find it?</h3><p class="small muted">Ask Pookie: it reads these guides too</p></div><span class="kmpl">›</span></a>`}
         </div>`;
     /* the add button sits outside the animated list, so it stays pinned above the tab bar */
@@ -5256,7 +5256,7 @@ function subOf(l) {
 const MM_CATS = MM_GROUPS.flatMap(([, items]) => items.map(i => i[0]));
 const MERCH_CATS = MERCH_GROUP.map(i => i[0]);
 const MM_SHORT = Object.fromEntries([...MM_GROUPS.flatMap(([, items]) => items), ...MERCH_GROUP].map(([n, s]) => [n, s || n.split(/ and |, /)[0]]));
-const MM_KIND = { used: 'Pre-owned', new: 'New', merch: 'RWB Merch' };
+const MM_KIND = { used: 'Pre-owned', new: 'Accessories', merch: 'RWB Merch' };   /* kind 'new' stays in the database; shown as Accessories (Bodhi, Nov 29 2026) */
 const SOLD_DAYS = 15;
 const mmState = { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, swept: false };
 const price = n => Number(n) === 0 ? 'Free' : '₹' + Number(n).toLocaleString('en-IN');
@@ -5382,7 +5382,7 @@ async function viewMotoMart() {
     state.myId ??= await api.myId();
     const p = state.param;
     if (p === 'review') { if (isMod()) Object.assign(mmState, { review: true, mine: false }); }
-    else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', sub: '', review: false, mine: false, f: mmF0() });
+    else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', sub: '', sort: p === 'new' ? 'price-asc' : 'newest', review: false, mine: false, f: mmF0() });
     if (['review', 'new', 'used', 'merch'].includes(p)) { state.param = null; history.replaceState(null, '', '#motomart'); }
     const all = await load.listings(!mmState.local); mmState.local = false;   /* tabs, filters and sorting reuse what's loaded */
     sweepSold(all);
@@ -5408,7 +5408,7 @@ async function viewMotoMart() {
     const myN = mf ? pool.filter(l => fitsOf(l) === mf && inCatSub(l)).length : 0;
     app.innerHTML = top('MotoMart') + `
         <div class="mm-head">
-            <div class="mm-branches" role="tablist" aria-label="Shop">${branchBtn('all', 'All')}${branchBtn('new', 'New')}${branchBtn('used', 'Pre-owned')}${branchBtn('merch', 'RWB Merch')}</div>
+            <div class="mm-branches" role="tablist" aria-label="Shop">${branchBtn('all', 'All')}${branchBtn('new', 'Accessories')}${branchBtn('used', 'Pre-owned')}${branchBtn('merch', 'RWB Merch')}</div>
         </div>
         <button class="mm-searchbox" data-act="search" aria-label="Search MotoMart">${SEARCH_ICO}<span>${q ? esc(q) : 'Search helmets, guards, bags…'}</span></button>
         ${mmState.review ? '' : `<div class="mm-bar" id="mm-bar">
@@ -5476,7 +5476,7 @@ async function viewMotoMart() {
         mmOutside = e => { if (!pop.hidden && !e.target.closest('#mm-bar')) ddClose(); };
     }
     actions = {
-        branch: el => { mmState.branch = el.dataset.b; mmState.cat = 'all'; mmState.sub = ''; mmState.review = false; mmState.f = mmF0(); mmRedraw(); },
+        branch: el => { mmState.branch = el.dataset.b; mmState.sort = el.dataset.b === 'new' ? 'price-asc' : 'newest'; /* Accessories open cheapest first (Bodhi, Nov 29 2026) */ mmState.cat = 'all'; mmState.sub = ''; mmState.review = false; mmState.f = mmF0(); mmRedraw(); },
         sub: el => { mmState.sub = el.dataset.s; mmRedraw(); },
         dd: el => ddOpen(el.dataset.dd),
         mybike: () => { mmState.f.fit = mf; mmRedraw(); },
@@ -5580,7 +5580,7 @@ const maskName = n => String(n || '').trim().split(/\s+/).filter(Boolean).map(w 
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 2)}••••••${d.slice(-2)}` : '–'; };
 function sellPostText(l) {
     const url = `https://roninwb.in/app/#motomart/${l.id}`, k = kindOf(l);
-    if (k === 'new') return `🆕 *RWB MOTOMART · New accessory*\n\n${l.product_name}\nCategory: ${catGroup(l)}\nPrice: ${lprice(l)}${l.details ? `\n\n${l.details}` : ''}\n\n👉 See it and open the store page in the RWB App: ${url}`;
+    if (k === 'new') return `🛠️ *RWB MOTOMART · Accessories*\n\n${l.product_name}\nCategory: ${catGroup(l)}\nPrice: ${lprice(l)}${l.details ? `\n\n${l.details}` : ''}\n\n👉 See it and open the store page in the RWB App: ${url}`;
     if (k === 'merch') return `🔥 *RWB MERCH*\n\n${l.product_name}\nPrice: ${lprice(l)}${l.details ? `\n${l.details}` : ''}\n\n👉 Order in the RWB App: ${url}`;
     return `📌 *RWB MOTOMART · Pre-owned*\n\nProduct Name: ${l.product_name}\nSize: ${l.size || '–'}\nCategory: ${l.category}\nAge: ${l.age || '–'}\nCondition: ${l.condition || '–'}\nReason for Selling: ${l.reason || '–'}\nSelling Price: ${lprice(l)}\nSeller: ${maskName(l.seller_name)} · ${maskPhone(l.seller_phone)}${l.details ? `\n\n${l.details}` : ''}\n\n🔒 The seller's contact is in the RWB App only.\n👉 Photos & contact: ${url}`;
 }
@@ -5600,7 +5600,7 @@ async function listingCard1080(l) {
         x.fillStyle = 'rgba(255,255,255,.9)'; x.textAlign = 'center'; x.font = `800 96px ${D}`; x.fillText('RWB MOTOMART', W / 2, PH / 2 + 30); x.textAlign = 'left'; }
     const fade = x.createLinearGradient(0, PH - 200, 0, PH + 2); fade.addColorStop(0, 'rgba(15,11,9,0)'); fade.addColorStop(1, '#0f0b09'); x.fillStyle = fade; x.fillRect(0, PH - 200, W, 202);
     /* kind badge on the photo */
-    const kt = { used: 'PRE-OWNED', new: 'NEW', merch: 'RWB MERCH' }[k]; x.font = `700 28px ${F}`; const kw = x.measureText(kt).width + 48;
+    const kt = { used: 'PRE-OWNED', new: 'ACCESSORIES', merch: 'RWB MERCH' }[k]; x.font = `700 28px ${F}`; const kw = x.measureText(kt).width + 48;
     x.fillStyle = k === 'merch' ? '#f0712f' : 'rgba(15,11,9,.72)'; x.beginPath(); x.roundRect(L, 48, kw, 56, 28); x.fill(); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(kt, L + 24, 78);
     /* name, price, details */
     x.textBaseline = 'alphabetic'; let y = PH + 14;
@@ -5791,7 +5791,7 @@ function teamForm(l = null, kind = 'new') {
     let k = l ? kindOf(l) : kind, image_url = l?.image_url || '', pv = 0;
     const kept = [...(l?.photos || [])], removed = [], added = [];
     openSheet(l ? 'Edit listing' : 'List on MotoMart', `<form id="tf">
-        ${l ? '' : `<div class="seg" role="tablist"><button type="button" role="tab" data-k="new" aria-selected="${k === 'new'}">New accessory</button><button type="button" role="tab" data-k="merch" aria-selected="${k === 'merch'}">RWB Merch</button></div>`}
+        ${l ? '' : `<div class="seg" role="tablist"><button type="button" role="tab" data-k="new" aria-selected="${k === 'new'}">Accessory</button><button type="button" role="tab" data-k="merch" aria-selected="${k === 'merch'}">RWB Merch</button></div>`}
         <p class="small muted" id="tf-help"></p>
         <label><span id="link-l"></span><input name="link" type="url" inputmode="url" maxlength="1000" placeholder="https://…" value="${esc(l?.link || '')}"></label>
         <div class="tf-pv" id="tf-pv" hidden></div>
@@ -5836,7 +5836,7 @@ function teamForm(l = null, kind = 'new') {
             k = nk;
             body.querySelectorAll('.seg [data-k]').forEach(b => b.setAttribute('aria-selected', b.dataset.k === k));
             const when = isAdmin() || k === 'new' ? 'It goes live at once' : 'An admin or another coordinator approves it, then it goes live';   /* accessories need no approval (file 105) */
-            body.querySelector('#tf-help').textContent = k === 'new' ? `A new accessory from a store. ${when} on the app and roninwb.in. Members tap “Check product” to open the store page.`
+            body.querySelector('#tf-help').textContent = k === 'new' ? `An accessory from a store. ${when} on the app and roninwb.in. Members tap “Check product” to open the store page.`
                 : `RWB merch. ${when} on the app and roninwb.in, and members get a notification.`;
             body.querySelector('#link-l').innerHTML = k === 'new' ? 'Product link <span class="hint">the store page</span>' : 'Order link <span class="hint">optional · Google Form or any website. “Get now” opens it; with no link it opens RWB’s Instagram DM</span>';
             link.required = k === 'new';

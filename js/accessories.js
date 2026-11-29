@@ -1,5 +1,5 @@
 /* RWB — Ronin Accessories page.
-   Listed by admins and coordinators in the RWB App (MotoMart → New). */
+   Listed by admins and coordinators in the RWB App (MotoMart → Accessories). */
 const list = $('#acc-list'), toolbar = $('#acc-toolbar'), countEl = $('#acc-count');
 let items = [];
 const view = { category: 'all', sort: 'price-asc' };

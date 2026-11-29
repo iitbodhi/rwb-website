@@ -87,7 +87,7 @@ An RWB FAM member must sign in with the same Google account they used when joini
 k: home page, dashboard, odometer dial, ride health, shortcuts, quick buttons
 b: app
 Home shows your bike at a glance: the odometer dial (tap it to type the km your bike shows; the ring fills as the next service comes closer), km/l average, fuel cost per km and service spend this year.
-Below: My Ride (part wear), quick buttons (Add fuel, Log service, FAM, Sell gear, Documents), the next RWB event, birthdays, the VRN check, Latest from RWB, Fresh on MotoMart, the RWB Gallery strip and Explore (Teach Pookie, Maintenance guides, New accessories, roninwb.in).
+Below: My Ride (part wear), quick buttons (Add fuel, Log service, FAM, Sell gear, Documents), the next RWB event, birthdays, the VRN check, Latest from RWB, Fresh on MotoMart, the RWB Gallery strip and Explore (Teach Pookie, Maintenance guides, Accessories, roninwb.in).
 Admins and coordinators also get their panel shortcuts on Home.
 
 ## How to update my odometer km in the app
@@ -210,13 +210,13 @@ Me → Appearance → Light, Dark or Auto (follows your phone).
 k: motomart, buy, sell, marketplace, used parts, pre-owned, second hand gear, shop
 b: app
 MotoMart (bottom bar) has tabs All, New, Pre-owned and RWB Merch and a search box. Under it: Category (a dropdown list grouped like a shop, with item counts and types under each category, see below). Filters (made for Ronin or any bike, price range, genuine or aftermarket, store, condition, hide sold; it shows how many items match before you tap Show) and Sort (newest, price low to high, high to low, A to Z). Applied filters show as chips with ✕; Clear all removes them. "Parts for my Ronin" shows parts made for the bike in your profile. Cards say which bike a part fits and which store sells it.
-Pre-owned = members selling their own gear: tap an item for photos and price, then message the seller on WhatsApp. New = new accessories picked by the RWB team ("Check product" opens the store; RWB doesn't sell them). RWB Merch = official RWB jerseys, stickers etc.: "Get now" opens the order form or link, else RWB's Instagram DM. "Coming Soon" items can't be ordered yet.
+Pre-owned = members selling their own gear: tap an item for photos and price, then message the seller on WhatsApp. Accessories (the tab used to be called New) = accessories and gear picked by the RWB team, shown cheapest first ("Check product" opens the store; RWB doesn't sell them). RWB Merch = official RWB jerseys, stickers etc.: "Get now" opens the order form or link, else RWB's Instagram DM. "Coming Soon" items can't be ordered yet.
 
 ## MotoMart categories, types and Ronin parts
 k: motomart category, sub category, types, mesh jacket, waterproof jacket, modular helmet, flip up helmet, half face, leather gloves, front tyre, rear tyre, ronin parts, genuine parts, engine oil
 b: app
 In MotoMart, Category → tap ▸ next to a category to see its types, or pick the category and tap a type button under the bar. Examples: Riding jackets → Mesh, Waterproof, Leather, Urban and casual, Touring. Helmets → Full face, Modular (flip-up), Open face and half face, Off-road and dual sport. Riding gloves → Waterproof and winter, Mesh, Leather and racing, Off-road, Short and urban, Touring. Riding boots → Riding shoes, Off-road, Short and ankle, Touring. Tyres → Front, Rear, Front and rear sets, Tubes. Also bags, armour, brake pads, oil and filters, cleaning, tools and phone mounts have types.
-The New tab is RWB's curated store: for every type of gear (helmets, jackets, gloves, boots, rain gear, armour, intercoms, bags…) the team picked about 5–6 of the best options at each budget, from about ₹250 to premium, so any rider finds the best for their budget. Bike parts there are TVS Ronin only (genuine TVS and aftermarket: guards, racks, seat covers, levers, foot pegs, chain kits, air filter, cables, tyres in the Ronin's 110/70-17 front and 130/70-17 rear sizes, 10W-30 JASO MA2 engine oils) plus riding gear and touring kit that suits any bike.
+The Accessories tab (it used to be called New) is RWB's curated store: for every type of gear (helmets, jackets, gloves, boots, rain gear, armour, intercoms, bags…) the team picked about 5–6 of the best options at each budget, from about ₹250 to premium, so any rider finds the best for their budget. Bike parts there are TVS Ronin only (genuine TVS and aftermarket: guards, racks, seat covers, levers, foot pegs, chain kits, air filter, cables, tyres in the Ronin's 110/70-17 front and 130/70-17 rear sizes, 10W-30 JASO MA2 engine oils) plus riding gear and touring kit that suits any bike.
 
 ## How to sell something on MotoMart
 k: sell gear, post item, list item, sell helmet, sell accessory, mark sold, delete post
@@ -285,7 +285,7 @@ iPhone: open roninwb.in/app in Safari → Share → Add to Home Screen.
 k: admin panel, coordinator panel, approvals, team tools, moderator
 b: app
 Admins get an Admin panel (Home → Admin → Open): Approvals (new join requests: New / On hold / Rejected), MotoMart (approve posts), Duplicates, Members (edit details, message), Birthdays, Reports, Pookie (check Teach Pookie answers, learn from Guides PDFs) and Guides.
-Coordinators get a Coordinator panel: MotoMart, Pookie answers, Reports and Guides. New accessories from admins and coordinators go live at once (no approval). For other posts, nobody approves their own MotoMart post except admins.
+Coordinators get a Coordinator panel: MotoMart, Pookie answers, Reports and Guides. Accessories from admins and coordinators go live at once (no approval). For other posts, nobody approves their own MotoMart post except admins.
 
 ## Rate the RWB app
 k: rate us, review, play store rating
