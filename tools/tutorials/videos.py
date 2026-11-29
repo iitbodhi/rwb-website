@@ -282,8 +282,56 @@ async def fam_invite(r):
     r.save('Invite your family')
 
 
+async def levels(r):
+    """Warrior Levels + Ride Levels (Nov 29 2026): the member part as Rohan (Level 1), then the team part as Bodhi (super admin)."""
+    p = r.p
+    async def data(patch):
+        await p.evaluate("location.hash = '#events'"); await p.wait_for_timeout(1500)
+        await p.evaluate("""(patch) => { const k = 'rwb-app-demo-v2', d = JSON.parse(localStorage.getItem(k)); (0, eval)(patch)(d); localStorage.setItem(k, JSON.stringify(d)); }""", patch)
+        await p.reload(); await p.wait_for_selector('#boot', state='detached', timeout=30000); await p.wait_for_timeout(1200)
+    LV = """d => { (d.events || []).forEach(e => { e.ride_level = { 501: 1, 502: 3, 503: 2 }[e.id] || 1; });
+        d.members.forEach(m => { if (m.id === 2) m.warrior_level = 2; if (m.id === 5) m.warrior_level = 3; if (m.id === 1) m.warrior_level = %s; }); }"""
+    await data(LV % '1')
+    r.scene('Warrior Levels', ['R W B now has Warrior Levels, from one to four.', 'Your level is the colour ring around your photo.'])
+    await G(r, 'me'); await p.wait_for_timeout(1300)
+    await r.tap('.lv-wrap .lv-ring', click=False, hold=2.4)
+    r.scene('Four colours', ['Bronze is Level one. Then silver, gold, and ember for Level four.', 'Tap the little i to learn more.'])
+    await r.tap('.lv-i', wait=1000); await r.shot(hold=2.4, focus=520)
+    r.scene('Level up by riding', ['Ride with R W B. Every ride the team marks you on counts.', 'Five rides take you to Level two.'])
+    await p.evaluate("document.querySelector('.lvi-list')?.scrollIntoView({block:'center'})"); await p.wait_for_timeout(400)
+    await r.shot(hold=2.6, focus=640)
+    await r.back(600)
+    r.scene('Everyone can see it', ["Every rider's level shows in the members list, and on event lists."])
+    await G(r, 'members'); await p.wait_for_timeout(1500); await r.shot(hold=2.4, focus=430)
+    r.scene('Ride Levels', ['Every R W B ride now has a Ride Level.', 'You can join any ride up to your own level.'])
+    await G(r, 'events'); await p.wait_for_timeout(1300)
+    await r.tap('.evt-card .rl-chip >> nth=0', click=False, hold=2.2)
+    r.scene('Ride above your level?', ['If a ride is above your level, tap Message admin to join.', 'Sayantan will help you from there.'])
+    await G(r, 'events/502'); await p.wait_for_timeout(1300)
+    await r.tap('[data-act=rl-ask]', click=False, hold=2.8)
+    # the team part
+    await p.evaluate("""() => { const k = 'rwb-app-demo-v2', d = JSON.parse(localStorage.getItem(k)); const m = d.members[0]; m.role = 'superadmin'; m.nickname = 'Bodhi'; m.full_name = 'Bodhi'; m.warrior_level = 4; localStorage.setItem(k, JSON.stringify(d)); }""")
+    await p.reload(); await p.wait_for_selector('#boot', state='detached', timeout=30000); await p.wait_for_timeout(1200)
+    r.scene('For the R W B team', ['Now, for admins and coordinators.', 'When you create a ride, pick its Ride Level.'])
+    await G(r, 'events'); await p.wait_for_timeout(1300)
+    await r.tap('[data-act=evt-new]', wait=1100)
+    await r.tap('#sheet .rl-opt.rl3', wait=600); await r.shot(hold=1.8)
+    await r.back(600)
+    r.scene('After the ride', ['After the ride, open it, and tap Mark attendance.'])
+    await G(r, 'events/503'); await p.wait_for_timeout(1500)
+    await r.tap('[data-act=att]', wait=1300)
+    r.scene('Tick who came', ['Tick everyone who came.', 'Each ride counts towards their next level.'])
+    await r.tap('#sheet .att-row >> nth=1', wait=900); await r.shot(hold=1.6)
+    await r.back(600)
+    r.scene('Move a rider up or down', ["Admins can also change any rider's level, in their profile.", 'When someone moves up, all of R W B gets a notification.'])
+    await G(r, 'members'); await p.wait_for_timeout(1600)
+    await r.tap('[data-act=member]:has-text("Arjun")', wait=1100)
+    await r.tap('#sheet .lv-opt.lv3', click=False, hold=3.0)
+    r.save('Warrior Levels')
+
+
 VIDEOS = {'home': home, 'track': track, 'service': service, 'mileage': mileage, 'motomart': motomart, 'guides': guides, 'events': events,
-          'warriorboards': warriorboards, 'me': me, 'calendar': calendar, 'coordinators-and-admins': team, 'fam-app': fam, 'fam-invite': fam_invite}
+          'warriorboards': warriorboards, 'me': me, 'calendar': calendar, 'coordinators-and-admins': team, 'fam-app': fam, 'fam-invite': fam_invite, 'levels': levels}
 ROLES = {'coordinators-and-admins': 'superadmin', 'fam-app': 'fam'}
 if __name__ == '__main__':
     asyncio.run(run(VIDEOS, ROLES, sys.argv[1:] or list(VIDEOS)))

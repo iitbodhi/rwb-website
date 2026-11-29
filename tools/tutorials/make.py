@@ -19,8 +19,9 @@ CFG = {
     'coordinators-and-admins': ('Team tools', 'For coordinators and admins', '🛡️'),
     'fam-app': ('RWB FAM', 'For a rider\'s family', '👨‍👩‍👧'),
     'fam-invite': ('Invite your family', 'Add family to RWB FAM, and how they join', '👨‍👩‍👧'),
+    'levels': ('Warrior Levels', 'Ride Levels, and how to level up', '🏅'),
 }
-INTRO = {'coordinators-and-admins': 'Team tools, for coordinators and admins.', 'fam-app': 'R W B FAM. The app for a rider\'s family.', 'fam-invite': 'How to invite your family to R W B FAM, and how they join.',
+INTRO = {'levels': 'Warrior Levels, and Ride Levels. What is new in the R W B app.', 'coordinators-and-admins': 'Team tools, for coordinators and admins.', 'fam-app': 'R W B FAM. The app for a rider\'s family.', 'fam-invite': 'How to invite your family to R W B FAM, and how they join.',
          'guides': 'Guides and Pookie.', 'calendar': 'Calendar, and your bike papers.', 'home': 'Home, and My Ride.', 'track': 'Track, and S O S.'}
 LEAD, GAP, TAIL, OUTRO = .35, .35, .55, 2.2
 FPS = 30
@@ -56,7 +57,7 @@ def main(name, preview):
     data = json.load(open(f'{S}/data/{name}.json'))
     for ls in (1.0, .96, .92, .88):
         scenes = plan(name, data, ls); tot = sum(s['dur'] for s in scenes)
-        if tot <= 59: break
+        if tot <= (100 if name == 'levels' else 59): break
     print(f'{name}: {tot:.1f}s voice speed {ls} |', ' '.join(f"{s['dur']:.1f}" for s in scenes))
     title, tag, icon = CFG[name]
     shots = [{'cap': s['cap'], 'beats': [{**b, 'img': f"file://{S}/{b['img']}"} for b in s['beats']]} for s in data['scenes']]
