@@ -103,7 +103,11 @@ function loadMotomart(kind) {
         .then(d => ({ used: d.used_count || 0, items: (d.items || []).map(i => ({ ...i,
             /* the small preview copy (~25 KB, Nov 2026); full: the original, used if a post has no preview yet */
             image: i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${String(i.photo).replace(/\.jpe?g$/i, '')}-t.jpg` : i.image_url || '',
-            full: i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${i.photo}` : '' })) }));
+            full: i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${i.photo}` : '' })) }))
+        /* the RWB curated store (static file, Nov 29 2026) joins the full list, not the merch-only one */
+        .then(d => kind ? d : fetch('/app/data/store.json').then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] }))
+            .then(s => ({ ...d, items: [...d.items, ...(s.items || []).map(x => ({ id: 'c' + x.i, kind: 'new', name: x.n, category: x.c, subcat: x.s || null, price: x.p,
+                description: x.d || '', link: x.l, image_url: x.m || '', photo: null, status: 'live', soon: false, image: x.m || '', full: '' }))].sort((a, b) => a.price - b.price) })));
 }
 const inr = n => '₹' + Number(n).toLocaleString('en-IN');
 

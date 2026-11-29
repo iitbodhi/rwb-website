@@ -20,6 +20,22 @@ async function thumbJpeg(file, w = 400) {
     return new File([b], 'thumb.jpg', { type: 'image/jpeg' });
 }
 
+/* The RWB curated store (Nov 29 2026): the team's hand-picked accessories and gear live in a static file on roninwb.in
+   (app/data/store.json, GitHub Pages), not in Supabase, so the big list costs no Supabase egress. Read-only in the app;
+   items get ids 'c<n>' and static: true. Posts the team adds in the app still go to Supabase and show alongside. */
+let storeJob = null, storeAt = 0;
+export function storeItems() {
+    if (!storeJob || Date.now() - storeAt > 30 * 60e3) {
+        storeAt = Date.now();
+        storeJob = fetch(new URL('data/store.json', document.baseURI || location.href).href).then(r => { if (!r.ok) throw new Error('store'); return r.json(); })
+            .then(d => (d.items || []).map(x => ({ id: 'c' + x.i, kind: 'new', status: 'live', static: true, user_id: null, photos: [], product_name: x.n, category: x.c, subcat: x.s || null,
+                price: x.p, details: x.d || null, link: x.l, image_url: x.m || null, published_at: x.t, created_at: x.t })))
+            .catch(() => { storeJob = null; return []; });
+    }
+    return storeJob;
+}
+const byNewest = (a, b) => String(b.published_at || '9').localeCompare(String(a.published_at || '9'));
+
 export async function createApi() {
     const c = typeof APP_CONFIG !== 'undefined' ? APP_CONFIG : {};
     if (c.SUPABASE_URL && c.SUPABASE_ANON_KEY) return withOffline(await supabaseApi(c.SUPABASE_URL, c.SUPABASE_ANON_KEY));   /* works without internet: offline.js */
@@ -337,13 +353,17 @@ async function supabaseApi(url, key) {
 
         /* ---- MotoMart ---- */
         myId: uid,
-        listings: async () => must(await sb.from('listings').select('*').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false })),
+        listings: async () => {
+            const [rows, store] = await Promise.all([sb.from('listings').select('*').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }), storeItems()]);
+            return [...must(rows), ...store].sort(byNewest);
+        },
         /* Home only needs a few posts: all Pre-owned + merch (few) and the 10 newest accessories, not the whole shop (egress, Nov 2026) */
         homeListings: async () => {
             const [a, b] = await Promise.all([
                 sb.from('listings').select('*').neq('kind', 'new').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }),
                 sb.from('listings').select('*').eq('kind', 'new').eq('status', 'live').order('published_at', { ascending: false }).limit(10)]);
-            return [...must(a), ...must(b)];
+            const store = (await storeItems()).slice().sort(byNewest).slice(0, 10);
+            return [...must(a), ...[...must(b), ...store].sort(byNewest).slice(0, 10)];
         },
         photoUrl: path => sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl,
         /* small preview copy (400 px) for grids and strips; the full photo only loads when a post is opened (Nov 2026) */
@@ -933,7 +953,7 @@ function demoApi() {
         async deleteFuel(rec) { db.fuel = db.fuel.filter(s => s.id !== rec.id); save(); },
 
         myId: async () => 'me',
-        listings: () => wait([...db.listings].filter(l => ['live', 'sold'].includes(l.status) || l.user_id === 'me' || ['coordinator', 'admin', 'superadmin'].includes(me().role)).sort((a, b) => String(b.published_at || '9').localeCompare(String(a.published_at || '9')))),
+        listings: async () => [...await wait([...db.listings].filter(l => ['live', 'sold'].includes(l.status) || l.user_id === 'me' || ['coordinator', 'admin', 'superadmin'].includes(me().role))), ...await storeItems()].sort(byNewest),
         homeListings() { return this.listings(); },
         photoUrl: path => path.startsWith('demo:') ? path.slice(5) : path,
         thumbUrl: path => path.startsWith('demo:') ? path.slice(5) : path,

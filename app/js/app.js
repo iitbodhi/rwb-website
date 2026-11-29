@@ -5223,7 +5223,7 @@ const MERCH_GROUP = [
 const SUBCATS = {
     'Helmets': [['Modular (flip-up)', /modular|flip/], ['Off-road and dual sport', /off.?road|motocross|\bmx\b|dual.?sport|enduro|\badv/], ['Open face and half face', /open.?face|half.?face|\bjet\b|\bhf\b|3\/4/], ['Full face', null]],
     'Visors, pinlocks and helmet parts': [['Pinlocks and anti-fog', /pinlock|anti.?fog/], ['Visors', /visor|shield|lens/], ['Helmet parts', null]],
-    'Riding jackets': [['Mesh', /mesh|summer|\bair|vent/], ['Waterproof', /waterproof|h2o|\brain|all.?weather|laminat|drystar|gore/], ['Leather', /leather/], ['Urban and casual', /urban|city|casual|hoodie|denim|cafe|street|flannel|shirt/], ['Touring', null]],
+    'Riding jackets': [['Mesh', /mesh|summer|\bair|\bvent/], ['Waterproof', /waterproof|h2o|\brain|all.?weather|laminat|drystar|gore/], ['Leather', /leather/], ['Urban and casual', /urban|city|casual|hoodie|denim|cafe|street|flannel|shirt/], ['Touring', null]],
     'Riding pants': [['Riding jeans', /jean|denim/], ['Mesh', /mesh|summer|\bair/], ['Off-road', /off.?road|motocross|\bmx\b|enduro/], ['Touring', null]],
     'Riding gloves': [['Waterproof and winter', /waterproof|winter|h2o|thermal|cold/], ['Mesh', /mesh|summer|\bair/], ['Leather and racing', /leather|race|racing|track/], ['Off-road and dual sport', /off.?road|motocross|\bmx\b|dual.?sport|enduro|trail/], ['Short and urban', /short|urban|city|fingerless|commut/], ['Touring', null]],
     'Riding boots': [['Riding shoes', /shoe|sneaker|trainer|urban/], ['Off-road', /off.?road|motocross|\bmx\b|enduro/], ['Short and ankle', /short|ankle|\bmid\b/], ['Touring', null]],
@@ -5655,9 +5655,9 @@ function listingDetail(l) {
             ${k === 'used' && !own && l.status === 'live' ? `<a class="btn wa block" href="${waTo(l.seller_phone, contact)}" target="_blank" rel="noopener">Message seller on WhatsApp</a>` : ''}
             ${judge && l.status === 'pending' ? `<div class="btns"><button class="btn ghost" data-x="reject">Reject</button><button class="btn" data-x="approve">Approve</button></div>` : ''}
             ${(own && k === 'used' || adm && k === 'merch') && ['live', 'sold'].includes(l.status) ? `<button class="btn ${l.status === 'live' ? '' : 'ghost'} block" data-x="toggle">${l.status === 'live' ? (team ? 'Mark as sold out' : 'Mark as sold') : (team ? 'Back in stock' : 'Put back on sale')}</button>` : ''}
-            ${own && k === 'used' || adm && team ? '<button class="btn ghost block" data-x="edit">Edit</button>' : ''}
+            ${own && k === 'used' || adm && team && !l.static ? '<button class="btn ghost block" data-x="edit">Edit</button>' : ''}
             ${!own && k === 'used' && l.status === 'live' ? `<button class="linkish" data-report="listing" data-ref="${l.id}" data-label="${esc(l.product_name + ' · ' + (l.seller_name || ''))}" style="margin:6px auto 0;display:block;color:var(--muted)">🚩 Report this post</button>` : ''}
-            ${own || adm ? '<button class="btn danger block" data-x="del">Delete</button>' : ''}
+            ${(own || adm) && !l.static ? '<button class="btn danger block" data-x="del">Delete</button>' : ''}
         </div></div>`, body => {
         const ph = body.querySelector('.mm-gal-ph[data-link]'); if (ph) accObs.observe(ph);
         const on = (x, fn) => { const b = body.querySelector(`[data-x=${x}]`); if (b) b.onclick = () => fn(b); };
