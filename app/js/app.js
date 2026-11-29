@@ -380,7 +380,7 @@ async function doRender() {
     if (name === 'admin' && param) state.adminTab = param;
     tabbar.hidden = false;
     if (name !== 'chat') state.cameFrom = name;
-    if (name === 'motomart' && document.body.dataset.route !== 'motomart') Object.assign(mmState, { branch: 'used', cat: 'all', sort: 'newest', q: '', mine: false, review: false });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
+    if (name === 'motomart' && document.body.dataset.route !== 'motomart') Object.assign(mmState, { branch: 'used', cat: 'all', sort: 'newest', q: '', mine: false, review: false, f: mmF0() });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
     if (name === 'guides' && document.body.dataset.route !== 'guides') Object.assign(gState, { cat: isFam() ? 'app' : 'maint', type: 'all', q: '' });   /* Guides always opens on Maintenance */
     document.body.dataset.route = name;
     tabbar.querySelectorAll('a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (name === 'members' ? 'crew' : name)));
@@ -5270,7 +5270,8 @@ const SEARCH_ICO = S('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/
 function listingCard(l) {
     const img = photo(l), k = kindOf(l), sold = l.status === 'sold';
     const cs = MM_SHORT[catGroup(l)] || catGroup(l);
-    const sub = k === 'new' ? [cs, hostOf(l.link)].filter(Boolean).join(' · ') : k === 'merch' ? cs : [l.condition, l.size && 'Size ' + l.size].filter(Boolean).join(' · ') || cs;
+    const fit = k === 'new' ? fitsOf(l) : 'any';
+    const sub = k === 'new' ? [fit !== 'any' ? 'For ' + FIT_SHORT[fit] : cs, storeOf(l)].filter(Boolean).join(' · ') : k === 'merch' ? cs : [l.condition, l.size && 'Size ' + l.size].filter(Boolean).join(' · ') || cs;
     const flag = { pending: 'Waiting for approval', rejected: 'Not approved' }[l.status];
     return `<button class="mm-card tap${sold ? ' is-sold' : ''}" data-act="listing" data-id="${l.id}">
         <div class="mm-img"${!img && l.link ? ` data-link="${esc(safeUrl(l.link))}"` : ''}>${thumbImg(l)}<span class="mm-ph">${catIco(catGroup(l))}</span>
@@ -5284,7 +5285,7 @@ function mmVisible(all) {
     return all.filter(l => !expired(l) && (['live', 'sold'].includes(l.status) || mine(l)));
 }
 function mmSort(list) {
-    const by = { 'price-asc': (a, b) => a.price - b.price, 'price-desc': (a, b) => b.price - a.price,
+    const by = { 'price-asc': (a, b) => a.price - b.price, 'price-desc': (a, b) => b.price - a.price, name: (a, b) => String(a.product_name).localeCompare(String(b.product_name)),
         newest: (a, b) => String(b.published_at || b.created_at).localeCompare(String(a.published_at || a.created_at)) }[mmState.sort];
     return [...list].sort((a, b) => (a.status === 'sold') - (b.status === 'sold') || by(a, b));   /* sold always last */
 }
@@ -5298,44 +5299,133 @@ async function sweepSold(all) {
     if (old.length) state.listings = state.homeListings = null;
 }
 
+/* ---- Shop bar (Nov 29 2026, Bodhi: like shopping sites, dropdowns instead of the sideways category roll) ----
+   Category and Sort drop down under the bar; Filters opens a sheet (made for: bike, price, genuine/aftermarket,
+   store, condition, hide sold) that shows the live result count before applying; applied filters show as chips
+   that remove with one tap. Counts in the category list follow the other filters. */
+const FITS = { ronin: 'TVS Ronin', xsr: 'Yamaha XSR 155', him450: 'Himalayan 450', any: 'Any bike (gear & tech)' };
+const FIT_SHORT = { ronin: 'Ronin', xsr: 'XSR 155', him450: 'Himalayan 450' };
+const fitsOf = l => { const t = `${l.product_name || ''} ${l.details || ''}`;
+    return /ronin/i.test(t) ? 'ronin' : /xsr/i.test(t) ? 'xsr' : /himalayan\W{0,3}450|\bhim(alayan)? ?450/i.test(t) ? 'him450' : 'any'; };
+const myFit = () => { const m = bikeList().map(b => b.ronin || /ronin/i.test(b.model) ? 'ronin' : /xsr/i.test(b.model) ? 'xsr' : /himalayan/i.test(b.model) && /450/.test(b.model) ? 'him450' : '').find(Boolean); return m || ''; };
+const PRICE_BANDS = [['Under ₹1,000', 0, 999], ['₹1,000 – ₹5,000', 1000, 5000], ['₹5,000 – ₹15,000', 5001, 15000], ['Over ₹15,000', 15001, null]];
+const srcOf = l => kindOf(l) !== 'new' ? '' : /genuine/i.test(l.details || '') ? 'genuine' : 'aftermarket';
+const STORE_NAMES = { 'shop.tvsmotor.com': 'TVS Motor', 'rynoxgears.com': 'Rynox', 'viaterragear.com': 'ViaTerra', 'bikesterglobal.com': 'Bikester', 'thebluarmor.com': 'BluArmor',
+    'nhkindia.com': 'NHK India', 'mototorque.in': 'Moto Torque', 'axorhelmets.com': 'Axor', 'carbonracing.in': 'Carbon Racing', 'cramster.in': 'Cramster', 'grandpitstop.com': 'Grand Pitstop',
+    'kriega.in': 'Kriega India', 'ls2helmetsindia.com': 'LS2 India', 'amzn.in': 'Amazon', 'amazon.in': 'Amazon', 'flipkart.com': 'Flipkart' };
+const storeOf = l => { if (kindOf(l) !== 'new' || !l.link) return ''; const h = hostOf(l.link); return STORE_NAMES[h] || h; };
+const MM_SORTS = [['newest', 'Newest first'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['name', 'Name: A to Z']];
+const mmF0 = () => ({ fit: '', min: null, max: null, src: '', store: '', cond: '', hideSold: false });
+mmState.f = mmF0();
+const inrN = n => '₹' + Number(n).toLocaleString('en-IN');
+const priceLabel = f => f.min != null && f.max != null ? `${inrN(f.min)} – ${inrN(f.max)}` : f.min != null ? `${inrN(f.min)} and up` : f.max != null ? `Up to ${inrN(f.max)}` : '';
+function mmFilter(list, f = mmState.f) {
+    return list.filter(l => (!f.fit || fitsOf(l) === f.fit) && (f.min == null || l.price >= f.min) && (f.max == null || l.price <= f.max)
+        && (!f.src || srcOf(l) === f.src) && (!f.store || storeOf(l) === f.store) && (!f.cond || l.condition === f.cond) && (!f.hideSold || l.status !== 'sold'));
+}
+/* the applied filters as removable chips: [label, key to clear] */
+function mmApplied(f = mmState.f) {
+    const out = [];
+    if (mmState.cat !== 'all') out.push([MM_SHORT[mmState.cat] || mmState.cat, 'cat']);
+    if (f.fit) out.push([f.fit === 'any' ? 'Any bike' : 'For ' + FITS[f.fit], 'fit']);
+    if (f.min != null || f.max != null) out.push([priceLabel(f), 'price']);
+    if (f.src) out.push([f.src === 'genuine' ? 'Genuine' : 'Aftermarket', 'src']);
+    if (f.store) out.push([f.store, 'store']);
+    if (f.cond) out.push([f.cond, 'cond']);
+    if (f.hideSold) out.push(['Hide sold', 'hideSold']);
+    return out;
+}
+const nFilters = (f = mmState.f) => mmApplied(f).filter(([, k]) => k !== 'cat').length;
+const CHEV = '<svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const FILTER_ICO = S('<path d="M4 6h16M7 12h10M10 18h4"/>');
+const SORT_ICO = S('<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/>');
+
 /* redraw MotoMart in place: keep the scroll position, no entrance animation, no new download */
 function mmRedraw() { const y = scrollY; mmState.local = true; viewMotoMart().then(() => scrollTo(0, y)).catch(() => {}); }
 async function viewMotoMart() {
     state.myId ??= await api.myId();
     const p = state.param;
     if (p === 'review') { if (isMod()) Object.assign(mmState, { review: true, mine: false }); }
-    else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', review: false, mine: false });
+    else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', review: false, mine: false, f: mmF0() });
     if (['review', 'new', 'used', 'merch'].includes(p)) { state.param = null; history.replaceState(null, '', '#motomart'); }
     const all = await load.listings(!mmState.local); mmState.local = false;   /* tabs, filters and sorting reuse what's loaded */
     sweepSold(all);
     const mod = isMod(), waiting = mod ? all.filter(l => l.status === 'pending' && (isAdmin() || !mine(l))) : [];
     if (!mod || !waiting.length) mmState.review = false;
     const base = mmVisible(all).filter(l => mmState.branch === 'all' || kindOf(l) === mmState.branch);
-    const cats = [...new Set(base.filter(l => l.status !== 'pending' && l.status !== 'rejected').map(catGroup))]
-        .sort((a, b) => (MM_CATS.concat(MERCH_CATS).indexOf(a) + 1 || 99) - (MM_CATS.concat(MERCH_CATS).indexOf(b) + 1 || 99) || a.localeCompare(b));
-    if (mmState.cat !== 'all' && !cats.includes(mmState.cat)) mmState.cat = 'all';
     const q = mmState.q.trim();
-    const shown = mmState.review ? waiting : mmSort(base.filter(l => (!mmState.mine || mine(l)) && (mmState.cat === 'all' || catGroup(l) === mmState.cat) && searchMatch(q, mmText(l))));
+    const pool = base.filter(l => (!mmState.mine || mine(l)) && searchMatch(q, mmText(l)));
+    const filtered = mmFilter(pool);
+    /* category counts follow every other filter */
+    const counts = {}; for (const l of filtered) if (l.status !== 'pending' && l.status !== 'rejected') { const c = catGroup(l); counts[c] = (counts[c] || 0) + 1; }
+    if (mmState.cat !== 'all' && !counts[mmState.cat]) mmState.cat = 'all';
+    const shown = mmState.review ? waiting : mmSort(filtered.filter(l => mmState.cat === 'all' || catGroup(l) === mmState.cat));
     const branchBtn = (k, label) => `<button role="tab" aria-selected="${mmState.branch === k}" data-act="branch" data-b="${k}">${label}</button>`;
     const fabLabel = mmState.branch === 'merch' ? 'List merch' : 'List accessory';
+    const nf = nFilters(), applied = mmApplied(); const mf = myFit();
+    const catName = mmState.cat === 'all' ? 'All' : (MM_SHORT[mmState.cat] || mmState.cat);
     app.innerHTML = top('MotoMart') + `
         <div class="mm-head">
             <div class="mm-branches" role="tablist" aria-label="Shop">${branchBtn('all', 'All')}${branchBtn('new', 'New')}${branchBtn('used', 'Pre-owned')}${branchBtn('merch', 'RWB Merch')}</div>
-            <button class="mm-search-btn" data-act="search" aria-label="Search MotoMart">${SEARCH_ICO}</button>
         </div>
-        ${cats.length > 1 && !mmState.review ? `<div class="mm-cats" role="list">${['all', ...cats].map(c => `<button class="mm-cat" role="listitem" data-act="cat" data-cat="${esc(c)}" aria-pressed="${mmState.cat === c}"><span class="mm-cat-ico">${catIco(c)}</span><span>${c === 'all' ? 'All' : esc(MM_SHORT[c] || c)}</span></button>`).join('')}</div>` : ''}
-        ${q ? `<div class="mm-qbar"><span>${shown.length} result${shown.length === 1 ? '' : 's'} for <b>“${esc(q)}”</b></span><button class="linkish" data-act="q-clear">Clear ✕</button></div>` : ''}
-        <div class="mm-tools">
-            ${mmState.review ? '' : `<label class="mm-sort"><span class="sr-only">Sort</span><select id="mms">${[['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['newest', 'Newest first']].map(([k, v]) => `<option value="${k}"${mmState.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`}
-            <button class="chip" data-act="mine" aria-pressed="${mmState.mine}">My posts</button>${waiting.length ? `<button class="chip warn-chip" data-act="review" aria-pressed="${mmState.review}">To approve (${waiting.length})</button>` : ''}
+        <button class="mm-searchbox" data-act="search" aria-label="Search MotoMart">${SEARCH_ICO}<span>${q ? esc(q) : 'Search helmets, guards, bags…'}</span></button>
+        ${mmState.review ? '' : `<div class="mm-bar" id="mm-bar">
+            <button class="mm-dd${mmState.cat !== 'all' ? ' on' : ''}" id="mm-dd-cat" data-act="dd" data-dd="cat" aria-haspopup="true" aria-expanded="false" aria-controls="mm-pop">
+                <span class="dd-ico">${catIco(mmState.cat)}</span><span class="dd-txt"><small>Category</small><b>${esc(catName)}</b></span>${CHEV}</button>
+            <button class="mm-dd${nf ? ' on' : ''}" data-act="filters" aria-haspopup="dialog">
+                <span class="dd-ico">${FILTER_ICO}</span><span class="dd-txt"><small>Filters</small><b>${nf ? nf + ' on' : 'None'}</b></span></button>
+            <button class="mm-dd${mmState.sort !== 'newest' ? ' on' : ''}" id="mm-dd-sort" data-act="dd" data-dd="sort" aria-haspopup="true" aria-expanded="false" aria-controls="mm-pop">
+                <span class="dd-ico">${SORT_ICO}</span><span class="dd-txt"><small>Sort</small><b>${({ newest: 'Newest', 'price-asc': 'Price ↑', 'price-desc': 'Price ↓', name: 'A to Z' })[mmState.sort] || 'Newest'}</b></span>${CHEV}</button>
+            <div class="mm-pop" id="mm-pop" hidden></div>
+        </div>`}
+        <div class="mm-applied">
+            ${!mmState.review && mf && !mmState.f.fit && pool.some(l => fitsOf(l) === mf) ? `<button class="mm-mybike" data-act="mybike">${catIco('Crash guards')}<span>Parts for my <b>${esc(FIT_SHORT[mf])}</b></span><span class="o-n">${pool.filter(l => fitsOf(l) === mf).length}</span></button>` : ''}
+            <p class="mm-count" aria-live="polite"><b>${shown.length}</b> ${shown.length === 1 ? 'item' : 'items'}${q ? ` for “${esc(q)}”` : ''}</p>
+            ${applied.length || q ? `<div class="mm-chips">${q ? `<button class="mm-chip" data-act="q-clear" aria-label="Remove search ${esc(q)}">“${esc(q)}”<span aria-hidden="true">✕</span></button>` : ''}${applied.map(([t, k]) => `<button class="mm-chip" data-act="unf" data-k="${k}" aria-label="Remove filter ${esc(t)}">${esc(t)}<span aria-hidden="true">✕</span></button>`).join('')}${applied.length + (q ? 1 : 0) > 1 ? '<button class="linkish mm-clear" data-act="clear-all">Clear all</button>' : ''}</div>` : ''}
         </div>
+        ${mod || all.some(mine) ? `<div class="mm-tools"><button class="chip" data-act="mine" aria-pressed="${mmState.mine}">My posts</button>${waiting.length ? `<button class="chip warn-chip" data-act="review" aria-pressed="${mmState.review}">To approve (${waiting.length})</button>` : ''}</div>` : ''}
         ${mmState.review ? '<p class="small muted" style="margin:-2px 0 12px">Check photos, price and details, then approve or reject. Members are notified when a post goes live.</p>' : ''}
-        ${shown.length ? `<div class="mm-grid">${shown.map(listingCard).join('')}</div>` : `<div class="card empty"><b>${base.length ? 'Nothing matches' : mmState.branch === 'merch' ? 'No merch yet' : mmState.branch === 'new' ? 'No accessories yet' : 'Nothing for sale yet'}</b>${mmState.mine ? 'You haven’t posted anything yet.' : q ? 'Try another word, or clear the search.' : mmState.branch === 'used' || mmState.branch === 'all' ? 'Selling old gear? Be the first to post it.' : 'The RWB team will add them here soon.'}</div>`}
+        ${shown.length ? `<div class="mm-grid">${shown.map(listingCard).join('')}</div>` : `<div class="card empty"><b>${base.length ? 'Nothing matches' : mmState.branch === 'merch' ? 'No merch yet' : mmState.branch === 'new' ? 'No accessories yet' : 'Nothing for sale yet'}</b>${mmState.mine ? 'You haven’t posted anything yet.' : base.length ? (applied.length || q ? 'Try removing a filter.' : '') : mmState.branch === 'used' || mmState.branch === 'all' ? 'Selling old gear? Be the first to post it.' : 'The RWB team will add them here soon.'}${base.length && (applied.length || q) ? '<br><button class="btn ghost" data-act="clear-all" style="margin-top:10px">Clear filters</button>' : ''}</div>`}
         <div class="mm-fabs">${mod ? `<button class="btn fab-2" data-act="list">＋ ${fabLabel}</button>` : ''}<button class="btn fab-1" data-act="sell">＋ Sell something</button></div>`;
     watchPreviews(app);
+    const pop = $('#mm-pop');
+    /* Category and Sort lists drop down under the bar (disclosure pattern: Esc or tapping outside closes, focus returns) */
+    const ddOpen = which => {
+        const btn = $(`#mm-dd-${which}`), was = btn.getAttribute('aria-expanded') === 'true';
+        ddClose(); if (was) return;
+        const opt = (k, label, cur, extra = '', ico = '') => `<button class="mm-opt" data-v="${esc(k)}" aria-pressed="${cur}">${ico ? `<span class="o-ico">${ico}</span>` : ''}<span class="grow">${esc(label)}</span>${extra}</button>`;
+        if (which === 'cat') {
+            const total = Object.values(counts).reduce((a, b) => a + b, 0);
+            const groups = [...MM_GROUPS, ['RWB Merch', MERCH_GROUP]].map(([g, items]) => [g, items.map(i => i[0]).filter(c => counts[c])]).filter(([, cs]) => cs.length);
+            const extra = Object.keys(counts).filter(c => !groups.some(([, cs]) => cs.includes(c)));
+            if (extra.length) groups.push(['More', extra]);
+            pop.innerHTML = `<div class="mm-pop-in" role="group" aria-label="Category">${opt('all', 'All categories', mmState.cat === 'all', `<span class="o-n">${total}</span>`, catIco('all'))}
+                ${groups.map(([g, cs]) => `<p class="mm-pop-h">${esc(g)}</p>${cs.map(c => opt(c, c, mmState.cat === c, `<span class="o-n">${counts[c]}</span>`, catIco(c))).join('')}`).join('')}</div>`;
+        } else pop.innerHTML = `<div class="mm-pop-in" role="group" aria-label="Sort by">${MM_SORTS.map(([k, v]) => opt(k, v, mmState.sort === k, mmState.sort === k ? '<span class="o-tick" aria-hidden="true">✓</span>' : '')).join('')}</div>`;
+        pop.hidden = false; pop.dataset.dd = which; btn.setAttribute('aria-expanded', 'true');
+        $('#mm-bar').classList.add('open');
+        (pop.querySelector('[aria-pressed=true]') || pop.querySelector('.mm-opt'))?.focus({ preventScroll: true });
+        pop.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+    };
+    const ddClose = (back) => { if (!pop || pop.hidden) return; const which = pop.dataset.dd; pop.hidden = true; pop.innerHTML = '';
+        $('#mm-bar')?.classList.remove('open'); document.querySelectorAll('.mm-dd[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); if (back) $(`#mm-dd-${which}`)?.focus(); };
+    if (pop) {
+        pop.onclick = e => { const o = e.target.closest('.mm-opt'); if (!o) return; const which = pop.dataset.dd; ddClose();
+            if (which === 'cat') mmState.cat = o.dataset.v; else mmState.sort = o.dataset.v; mmRedraw(); };
+        pop.onkeydown = e => { const opts = [...pop.querySelectorAll('.mm-opt')], i = opts.indexOf(document.activeElement);
+            if (e.key === 'Escape') { e.preventDefault(); ddClose(true); }
+            else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus(); }
+            else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); opts[e.key === 'Home' ? 0 : opts.length - 1]?.focus(); }
+            else if (e.key === 'Tab') ddClose(); };
+        mmOutside = e => { if (!pop.hidden && !e.target.closest('#mm-bar')) ddClose(); };
+    }
     actions = {
-        branch: el => { mmState.branch = el.dataset.b; mmState.cat = 'all'; mmState.review = false; mmRedraw(); },
-        cat: el => { mmState.cat = el.dataset.cat; mmRedraw(); },
+        branch: el => { mmState.branch = el.dataset.b; mmState.cat = 'all'; mmState.review = false; mmState.f = mmF0(); mmRedraw(); },
+        dd: el => ddOpen(el.dataset.dd),
+        mybike: () => { mmState.f.fit = mf; mmRedraw(); },
+        filters: () => mmFilterSheet(pool),
+        unf: el => { const k = el.dataset.k; if (k === 'cat') mmState.cat = 'all'; else if (k === 'price') Object.assign(mmState.f, { min: null, max: null }); else mmState.f[k] = mmF0()[k]; mmRedraw(); },
+        'clear-all': () => { mmState.cat = 'all'; mmState.f = mmF0(); mmState.q = ''; mmRedraw(); },
         mine: () => { mmState.mine = !mmState.mine; mmState.review = false; mmRedraw(); },
         review: () => { mmState.review = !mmState.review; mmState.mine = false; mmRedraw(); },
         search: () => mmSearch(mmVisible(all)),
@@ -5344,9 +5434,56 @@ async function viewMotoMart() {
         list: () => teamForm(null, mmState.branch === 'merch' ? 'merch' : 'new'),
         listing: el => listingDetail(all.find(l => String(l.id) === el.dataset.id))
     };
-    const s = $('#mms'); if (s) s.onchange = e => { mmState.sort = e.target.value; mmRedraw(); };
     /* a post opened by link (e.g. from Home or a WhatsApp share): open it once, then forget it so filters don't reopen it */
     if (state.param) { const id = state.param; state.param = null; history.replaceState(null, '', '#motomart'); const l = all.find(x => String(x.id) === id); if (l && !expired(l)) listingDetail(l); else toast('That post is no longer available', true); }
+}
+/* one listener for "tap outside closes the dropdown" (set per visit, ignored elsewhere) */
+let mmOutside = null;
+document.addEventListener('pointerdown', e => mmOutside?.(e), true);
+addEventListener('hashchange', () => { mmOutside = null; });
+
+/* Filters sheet: choose, see how many items match, then Show. Nothing changes until Show is tapped. */
+function mmFilterSheet(pool) {
+    const f = { ...mmState.f }, mf = myFit();
+    const inCat = l => mmState.cat === 'all' || catGroup(l) === mmState.cat;
+    const has = { fit: pool.some(l => fitsOf(l) !== 'any'), src: pool.some(l => srcOf(l)), store: pool.some(l => storeOf(l)), cond: pool.some(l => l.condition) };
+    const stores = () => { const c = {}; for (const l of mmFilter(pool, { ...f, store: '' }).filter(inCat)) { const s = storeOf(l); if (s) c[s] = (c[s] || 0) + 1; } return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
+    const conds = [...new Set(pool.map(l => l.condition).filter(Boolean))];
+    const radio = (name, v, label, cur, note = '') => `<button type="button" class="fchip" role="radio" aria-checked="${cur}" data-f="${name}" data-v="${esc(v)}">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+    const sec = (title, body, id) => `<fieldset class="fsec"${id ? ` id="${id}"` : ''}><legend>${title}</legend>${body}</fieldset>`;
+    const draw = body => {
+        const n = mmFilter(pool, f).filter(inCat).length, st = stores();
+        body.innerHTML = `<div class="fsheet">
+            ${has.fit ? sec('Made for', `<div class="fchips" role="radiogroup" aria-label="Made for">${radio('fit', '', 'All', !f.fit)}${['ronin', 'xsr', 'him450'].filter(k => pool.some(l => fitsOf(l) === k)).map(k => radio('fit', k, FITS[k], f.fit === k, k === mf ? 'My bike' : '')).join('')}${radio('fit', 'any', 'Any bike (gear & tech)', f.fit === 'any')}</div>`) : ''}
+            ${sec('Price', `<div class="fchips" role="radiogroup" aria-label="Price range">${PRICE_BANDS.map(([t, a, b]) => radio('band', `${a}-${b ?? ''}`, t, f.min === a && f.max === b)).join('')}</div>
+                <div class="frange"><label>Min ₹<input type="number" inputmode="numeric" min="0" step="100" id="f-min" value="${f.min ?? ''}" placeholder="0"></label><span aria-hidden="true">–</span><label>Max ₹<input type="number" inputmode="numeric" min="0" step="100" id="f-max" value="${f.max ?? ''}" placeholder="Any"></label></div>`)}
+            ${has.src ? sec('Type', `<div class="fchips" role="radiogroup" aria-label="Type">${radio('src', '', 'All', !f.src)}${radio('src', 'genuine', 'Genuine (company-made)', f.src === 'genuine')}${radio('src', 'aftermarket', 'Aftermarket', f.src === 'aftermarket')}</div>`) : ''}
+            ${has.store && st.length ? sec('Sold by', `<div class="fchips" role="radiogroup" aria-label="Sold by">${radio('store', '', 'All stores', !f.store)}${st.map(([s, c]) => radio('store', s, s, f.store === s, String(c))).join('')}</div>`) : ''}
+            ${has.cond && conds.length ? sec('Condition', `<div class="fchips" role="radiogroup" aria-label="Condition">${radio('cond', '', 'Any', !f.cond)}${conds.map(c => radio('cond', c, c, f.cond === c)).join('')}</div>`) : ''}
+            ${sec('Availability', `<label class="switch"><span>Hide sold items</span><input type="checkbox" id="f-sold"${f.hideSold ? ' checked' : ''}></label>`)}
+            <div class="fsheet-foot"><button type="button" class="btn ghost" data-x="reset">Clear all</button><button type="button" class="btn" data-x="apply">${n ? `Show ${n} ${n === 1 ? 'item' : 'items'}` : 'No items match'}</button></div></div>`;
+    };
+    openSheet('Filters', '', body => {
+        draw(body);
+        const num = v => v === '' || v == null ? null : Math.max(0, Math.round(Number(v)));
+        body.onclick = e => {
+            const r = e.target.closest('[data-f]');
+            if (r) { const k = r.dataset.f, v = r.dataset.v;
+                if (k === 'band') { const [a, b] = v.split('-'); const same = f.min === num(a) && f.max === num(b); f.min = same ? null : num(a); f.max = same ? null : num(b); }
+                else f[k] = v;
+                draw(body); body.querySelector(`[data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); return; }
+            if (e.target.closest('[data-x=reset]')) { Object.assign(f, mmF0()); draw(body); return; }
+            if (e.target.closest('[data-x=apply]')) { mmState.f = f; closeSheet(); mmRedraw(); }
+        };
+        body.onchange = e => {
+            if (e.target.id === 'f-min' || e.target.id === 'f-max') { f.min = num(body.querySelector('#f-min').value); f.max = num(body.querySelector('#f-max').value);
+                if (f.min != null && f.max != null && f.min > f.max) [f.min, f.max] = [f.max, f.min]; const id = e.target.id; draw(body); body.querySelector('#' + id)?.focus(); }
+            if (e.target.id === 'f-sold') { f.hideSold = e.target.checked; draw(body); body.querySelector('#f-sold')?.focus(); }
+        };
+        /* arrow keys move between options in a group (radio group pattern) */
+        body.onkeydown = e => { const r = e.target.closest('[role=radio]'); if (!r || !/Arrow(Left|Right|Up|Down)/.test(e.key)) return; e.preventDefault();
+            const opts = [...r.parentElement.querySelectorAll('[role=radio]')], i = opts.indexOf(r); opts[(i + (/Right|Down/.test(e.key) ? 1 : -1) + opts.length) % opts.length].focus(); };
+    });
 }
 
 /* Search: a small bar that drops down over the shop, with live matches as you type.
