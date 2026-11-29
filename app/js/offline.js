@@ -50,7 +50,7 @@ export const savedSet = (k, v) => kvSet('keep|' + k, v).catch(() => {});
 /* ---- what can be read offline (the saved copy) ---- */
 const READS = ['linkAccount', 'settings', 'myPrefill', 'myChanges', 'me', 'birthdays', 'directory', 'rwbAdmins', 'joinHelpAdmins', 'famMe', 'myFam',
     'gpsBoard', 'pookieBoard', 'warriorPeriod', 'myBikes', 'leaderboard', 'boards', 'centres', 'services', 'events', 'eventCounts', 'myRsvps', 'eventPeople', 'expenses',
-    'docs', 'myReminders', 'rideParts', 'rideName', 'fuel', 'myId', 'listings', 'news', 'guideItems', 'guideCats', 'chatNotes', 'adminFamList', 'joinForm'];
+    'docs', 'myReminders', 'rideParts', 'rideName', 'fuel', 'myId', 'listings', 'homeListings', 'news', 'guideItems', 'guideCats', 'chatNotes', 'adminFamList', 'joinForm'];
 const ADMIN_READS = ['stats', 'members', 'appCopies', 'sheetSyncStatus', 'joinList', 'requests', 'changes', 'incomplete', 'dupes', 'reports', 'teachQueue', 'pookiePending', 'pookieKnowledge'];
 
 /* ---- what can be saved offline: the outbox, and how each change shows up in the saved lists until it's sent ---- */

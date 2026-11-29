@@ -338,6 +338,13 @@ async function supabaseApi(url, key) {
         /* ---- MotoMart ---- */
         myId: uid,
         listings: async () => must(await sb.from('listings').select('*').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false })),
+        /* Home only needs a few posts: all Pre-owned + merch (few) and the 10 newest accessories, not the whole shop (egress, Nov 2026) */
+        homeListings: async () => {
+            const [a, b] = await Promise.all([
+                sb.from('listings').select('*').neq('kind', 'new').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }),
+                sb.from('listings').select('*').eq('kind', 'new').eq('status', 'live').order('published_at', { ascending: false }).limit(10)]);
+            return [...must(a), ...must(b)];
+        },
         photoUrl: path => sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl,
         /* small preview copy (400 px) for grids and strips; the full photo only loads when a post is opened (Nov 2026) */
         thumbUrl: path => sb.storage.from(PHOTO_BUCKET).getPublicUrl(thumbPath(path)).data.publicUrl,
@@ -927,6 +934,7 @@ function demoApi() {
 
         myId: async () => 'me',
         listings: () => wait([...db.listings].filter(l => ['live', 'sold'].includes(l.status) || l.user_id === 'me' || ['coordinator', 'admin', 'superadmin'].includes(me().role)).sort((a, b) => String(b.published_at || '9').localeCompare(String(a.published_at || '9')))),
+        homeListings() { return this.listings(); },
         photoUrl: path => path.startsWith('demo:') ? path.slice(5) : path,
         thumbUrl: path => path.startsWith('demo:') ? path.slice(5) : path,
         async saveListing(rec, newFiles = [], removed = []) {

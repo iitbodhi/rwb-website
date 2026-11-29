@@ -165,7 +165,8 @@ const load = {
     services: async (force) => (state.services = !force && state.services || await api.services()),
     fuel: async (force) => (state.fuel = !force && state.fuel || await api.fuel()),
     bdays: async () => (state.bdays ??= isMod() ? await api.birthdays(isAdmin() ? 7 : 0).catch(() => []) : []),   /* birthdays: admins and coordinators only */
-    listings: async (force) => (state.listings = !force && state.listings || await api.listings()),
+    listings: async (force) => { if (force) state.homeListings = null; return (state.listings = !force && state.listings || await api.listings()); },
+    homeListings: async (force) => (state.homeListings = !force && state.homeListings || await api.homeListings()),   /* Home: a few posts, not the whole shop */
     news: async (force) => (state.news = !force && state.news || (await api.news().catch(() => [])).filter(n => !isFam() || n.kind === 'announcement')),   /* RWB FAM: admin announcements only */
     docs: async (force) => (state.docs = !force && state.docs || await api.docs().catch(() => [])),
     reminders: async () => state.reminders !== undefined ? state.reminders : (state.reminders = await api.myReminders().catch(() => [])),   /* null: setup file 62 not run yet */
@@ -439,7 +440,7 @@ app.addEventListener('click', e => {
 });
 const globalActions = {
     'fam-menu': () => famMenu(),
-    'reset-demo': () => { if (confirmBox('Reset the demo data?')) { api.resetDemo(); Object.assign(state, { services: null, fuel: null, bdays: null, adminMembers: null, listings: null, news: null, board: null, dir: null }); boot(); } },
+    'reset-demo': () => { if (confirmBox('Reset the demo data?')) { api.resetDemo(); Object.assign(state, { services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); boot(); } },
     'add-service': () => serviceForm(),
     'add-fuel': () => fuelForm(),
     'chat-close': () => { if (history.length > 1 && state.cameFrom) history.back(); else location.hash = '#home'; },
@@ -1387,7 +1388,7 @@ function profileTodo(m) {
     return `<a class="banner todo" href="#me"><span class="b-ico">${rules ? ICON.terms : ICON.profile}</span><span class="grow"><b>${rules ? 'Please agree to the RWB Terms & Conditions' : 'Complete your profile'}</b><span class="small muted">${rules && rest.length ? 'And add your ' + rest.join(', ') : rules ? 'Me → Terms & Conditions → Read & agree' : 'Add your ' + rest.join(', ')}</span></span>${ICON.chev}</a>`;
 }
 async function viewHome() {
-    const [services, fuel, bdays, news, listings, docs, evd, ride] = await Promise.all([load.services(), load.fuel(), load.bdays(), load.news(), load.listings().catch(() => []), load.docs(), loadEvents().catch(() => null), load.ride().catch(() => ({ parts: null, name: '' }))]);
+    const [services, fuel, bdays, news, listings, docs, evd, ride] = await Promise.all([load.services(), load.fuel(), load.bdays(), load.news(), load.homeListings().catch(() => []), load.docs(), loadEvents().catch(() => null), load.ride().catch(() => ({ parts: null, name: '' }))]);
     const nextEvt = evd ? evd.events.filter(e => e.status === 'live' && !evtPast(e) && new Date(e.starts_at) - Date.now() < 14 * 864e5)[0] : null;
     const docWarn = docs.map(d => ({ d, st: docStatus(d) })).filter(x => x.st.level === 'bad' || x.st.level === 'warn').sort((a, b) => a.st.days - b.st.days)[0];
     syncKmpl(fuel); whenIdle(() => syncReminders(services, fuel, ride));
@@ -5294,7 +5295,7 @@ async function sweepSold(all) {
     if (mmState.swept) return; mmState.swept = true;
     const old = all.filter(l => expired(l) && (isMod() || mine(l)));
     for (const l of old) { try { await api.deleteListing(l); } catch { /* try again next time */ } }
-    if (old.length) state.listings = null;
+    if (old.length) state.listings = state.homeListings = null;
 }
 
 /* redraw MotoMart in place: keep the scroll position, no entrance animation, no new download */
@@ -6253,7 +6254,7 @@ function initOffline() {
 /* Fast start (Nov 28 2026): the first boot shows the data saved on the phone at once (offline.js) and checks the
    internet behind it; if anything changed, the screen is redrawn once with the new answers (no second download). */
 let firstBoot = true, bootRoute = '';
-const FRESH_KEYS = { services: null, fuel: null, bdays: null, listings: null, news: null, docs: null, reminders: undefined, myBikes: null, ride: null, evd: null, board: null, dir: null, gps: null, pookieBoard: null };
+const FRESH_KEYS = { services: null, fuel: null, bdays: null, listings: null, homeListings: null, news: null, docs: null, reminders: undefined, myBikes: null, ride: null, evd: null, board: null, dir: null, gps: null, pookieBoard: null };
 window.addEventListener('rwb-fresh', e => {
     const names = e.detail?.names || [];
     const still = !$('dialog#sheet[open]') && location.hash === bootRoute && (window.scrollY || 0) < 80 && !document.body.classList.contains('blocked');
@@ -7951,6 +7952,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     catch { app.innerHTML = `<section class="signin"><h1>Can't load</h1><p class="lead">Please check your internet connection.</p><button class="btn block" onclick="location.reload()">Try again</button></section>`; return; }
     if (location.hash === '#install') { history.replaceState(null, '', location.pathname); setTimeout(installSheet, 1200); }
     if (api.offline) initOffline();
-    api.onAuthChange(ev => { if (ev === 'SIGNED_OUT') { trk.until = 0; trackSave(null); stopWatch(); trk.resumed = false; if (trk.svc) RwbTrack()?.stop().catch(() => {}); trk.svc = false; } chat.msgs = null; chat.left = null; Object.assign(state, { me: null, fam: null, services: null, fuel: null, bdays: null, adminMembers: null, listings: null, news: null, board: null, dir: null }); delete document.body.dataset.fam; if (ev === 'SIGNED_OUT') history.replaceState(null, '', location.pathname); boot(); });
+    api.onAuthChange(ev => { if (ev === 'SIGNED_OUT') { trk.until = 0; trackSave(null); stopWatch(); trk.resumed = false; if (trk.svc) RwbTrack()?.stop().catch(() => {}); trk.svc = false; } chat.msgs = null; chat.left = null; Object.assign(state, { me: null, fam: null, services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); delete document.body.dataset.fam; if (ev === 'SIGNED_OUT') history.replaceState(null, '', location.pathname); boot(); });
     boot();
 })();
