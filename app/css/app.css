@@ -3010,3 +3010,19 @@ body:has(.mm-bar.open) .mm-fabs,body:has(.mm-bar.open) .pookie-fab{opacity:0;poi
 .mm-mybike span:first-of-type{flex:1}
 .mm-mybike .o-n{font-size:.8rem;font-weight:700;color:var(--orange)}
 .mm-mybike:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+
+/* MotoMart sub-categories (Nov 29 2026): types under a category, in the dropdown and as wrapping chips under the bar (no sideways roll) */
+.mm-opt-row{display:flex;align-items:center;gap:2px}
+.mm-opt-row>.mm-opt{flex:1;min-width:0}
+.mm-exp{flex:none;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.mm-exp svg{width:18px;height:18px;transition:transform .15s}
+.mm-exp[aria-expanded=true] svg{transform:rotate(90deg)}
+.mm-exp:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mm-exp:focus-visible,.mm-subc:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.mm-subs{margin:0 0 4px 50px;border-left:2px solid color-mix(in srgb,var(--orange) 30%,transparent);padding-left:6px}
+.mm-subopt{min-height:44px;font-size:.88rem}
+.mm-subs-row{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
+.mm-subc{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 .85rem var(--body);cursor:pointer}
+.mm-subc .o-n{font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.mm-subc[aria-checked=true]{background:var(--orange);border-color:var(--orange);color:#fff}
+.mm-subc[aria-checked=true] .o-n{color:rgba(255,255,255,.85)}

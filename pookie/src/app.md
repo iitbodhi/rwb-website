@@ -209,13 +209,19 @@ Me → Appearance → Light, Dark or Auto (follows your phone).
 ## MotoMart: buy and sell bike gear, accessories and RWB merch
 k: motomart, buy, sell, marketplace, used parts, pre-owned, second hand gear, shop
 b: app
-MotoMart (bottom bar) has tabs All, New, Pre-owned and RWB Merch and a search box. Under it: Category (a dropdown list grouped like a shop, with item counts), Filters (made for Ronin / XSR 155 / Himalayan 450 / any bike, price range, genuine or aftermarket, store, condition, hide sold; it shows how many items match before you tap Show) and Sort (newest, price low to high, high to low, A to Z). Applied filters show as chips with ✕; Clear all removes them. "Parts for my Ronin" shows parts made for the bike in your profile. Cards say which bike a part fits and which store sells it.
+MotoMart (bottom bar) has tabs All, New, Pre-owned and RWB Merch and a search box. Under it: Category (a dropdown list grouped like a shop, with item counts and types under each category, see below). Filters (made for Ronin or any bike, price range, genuine or aftermarket, store, condition, hide sold; it shows how many items match before you tap Show) and Sort (newest, price low to high, high to low, A to Z). Applied filters show as chips with ✕; Clear all removes them. "Parts for my Ronin" shows parts made for the bike in your profile. Cards say which bike a part fits and which store sells it.
 Pre-owned = members selling their own gear: tap an item for photos and price, then message the seller on WhatsApp. New = new accessories picked by the RWB team ("Check product" opens the store; RWB doesn't sell them). RWB Merch = official RWB jerseys, stickers etc.: "Get now" opens the order form or link, else RWB's Instagram DM. "Coming Soon" items can't be ordered yet.
+
+## MotoMart categories, types and Ronin parts
+k: motomart category, sub category, types, mesh jacket, waterproof jacket, modular helmet, flip up helmet, half face, leather gloves, front tyre, rear tyre, ronin parts, genuine parts, engine oil
+b: app
+In MotoMart, Category → tap ▸ next to a category to see its types, or pick the category and tap a type button under the bar. Examples: Riding jackets → Mesh, Waterproof, Leather, Urban and casual, Touring. Helmets → Full face, Modular (flip-up), Open face and half face, Off-road and dual sport. Riding gloves → Waterproof and winter, Mesh, Leather and racing, Off-road, Short and urban, Touring. Riding boots → Riding shoes, Off-road, Short and ankle, Touring. Tyres → Front, Rear, Front and rear sets, Tubes. Also bags, armour, brake pads, oil and filters, cleaning, tools and phone mounts have types.
+The New tab has TVS Ronin parts only (genuine TVS and aftermarket: guards, racks, seat covers, levers, foot pegs, chain kits, air filter, cables, tyres in the Ronin's 110/70-17 front and 130/70-17 rear sizes, 10W-30 JASO MA2 engine oils) plus riding gear and touring kit that suits any bike.
 
 ## How to sell something on MotoMart
 k: sell gear, post item, list item, sell helmet, sell accessory, mark sold, delete post
 b: app
-Tap "Sell gear" on Home or "+ Sell something" in MotoMart. Add clear photos, the name, category, condition and price, then "Send for approval". An admin or coordinator checks it (usually within a day); an admin's own post goes live at once.
+Tap "Sell gear" on Home or "+ Sell something" in MotoMart. Add clear photos, the name, category (and its type, e.g. Mesh for a jacket), condition and price, then "Send for approval". An admin or coordinator checks it (usually within a day); an admin's own post goes live at once.
 Limits for members: 8 active posts and 5 new posts a day (admins and coordinators have no limit). When it's sold, mark it sold (it greys out and is deleted 15 days later). WhatsApp shares of a post hide your name and number; buyers contact you from inside the app.
 
 ## Guides: maintenance PDFs, riding tips and app how-to videos

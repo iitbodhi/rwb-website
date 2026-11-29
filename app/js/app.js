@@ -380,7 +380,7 @@ async function doRender() {
     if (name === 'admin' && param) state.adminTab = param;
     tabbar.hidden = false;
     if (name !== 'chat') state.cameFrom = name;
-    if (name === 'motomart' && document.body.dataset.route !== 'motomart') Object.assign(mmState, { branch: 'used', cat: 'all', sort: 'newest', q: '', mine: false, review: false, f: mmF0() });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
+    if (name === 'motomart' && document.body.dataset.route !== 'motomart') Object.assign(mmState, { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, f: mmF0() });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
     if (name === 'guides' && document.body.dataset.route !== 'guides') Object.assign(gState, { cat: isFam() ? 'app' : 'maint', type: 'all', q: '' });   /* Guides always opens on Maintenance */
     document.body.dataset.route = name;
     tabbar.querySelectorAll('a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (name === 'members' ? 'crew' : name)));
@@ -5218,12 +5218,47 @@ const MERCH_GROUP = [
     ['Stickers', '', '<path d="M20 12.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h7.5z"/><path d="M12.5 20c0-4.1 3.4-7.5 7.5-7.5"/>'],
     ['Keychains and patches', '', '<circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 19 4M16 7l2 2M14 9l1.5 1.5"/>'],
     ['Accessories', '', '<path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1l8.9 8.9-8.1 8.1z"/><circle cx="8" cy="8" r="1.5"/>']];
+/* Sub-categories (Nov 29 2026, Bodhi: "Riding jackets → Mesh, Waterproof, Touring…"). [name, rule on the product name].
+   A post's saved `subcat` wins (file 107); otherwise the first rule that matches its name; a rule of null is the fallback. */
+const SUBCATS = {
+    'Helmets': [['Modular (flip-up)', /modular|flip/], ['Off-road and dual sport', /off.?road|motocross|\bmx\b|dual.?sport|enduro|\badv/], ['Open face and half face', /open.?face|half.?face|\bjet\b|\bhf\b|3\/4/], ['Full face', null]],
+    'Visors, pinlocks and helmet parts': [['Pinlocks and anti-fog', /pinlock|anti.?fog/], ['Visors', /visor|shield|lens/], ['Helmet parts', null]],
+    'Riding jackets': [['Mesh', /mesh|summer|\bair|vent/], ['Waterproof', /waterproof|h2o|\brain|all.?weather|laminat|drystar|gore/], ['Leather', /leather/], ['Urban and casual', /urban|city|casual|hoodie|denim|cafe|street|flannel|shirt/], ['Touring', null]],
+    'Riding pants': [['Riding jeans', /jean|denim/], ['Mesh', /mesh|summer|\bair/], ['Off-road', /off.?road|motocross|\bmx\b|enduro/], ['Touring', null]],
+    'Riding gloves': [['Waterproof and winter', /waterproof|winter|h2o|thermal|cold/], ['Mesh', /mesh|summer|\bair/], ['Leather and racing', /leather|race|racing|track/], ['Off-road and dual sport', /off.?road|motocross|\bmx\b|dual.?sport|enduro|trail/], ['Short and urban', /short|urban|city|fingerless|commut/], ['Touring', null]],
+    'Riding boots': [['Riding shoes', /shoe|sneaker|trainer|urban/], ['Off-road', /off.?road|motocross|\bmx\b|enduro/], ['Short and ankle', /short|ankle|\bmid\b/], ['Touring', null]],
+    'Rain gear': [['Boot and glove covers', /boot|glove|shoe|overshoe/], ['Rain suits', /suit|set|combo|jacket.*(pant|trouser)/], ['Rain pants', /pant|trouser/], ['Rain jackets', null]],
+    'Base layers and balaclavas': [['Socks', /sock/], ['Balaclavas and neck warmers', /balaclava|neck|buff|bandana|gaiter|face/], ['Base layers', null]],
+    'Body armour and knee guards': [['Knee guards', /knee|leg|shin/], ['Elbow and shoulder', /elbow|shoulder|\barm\b/], ['Back and chest', null]],
+    'Phone mounts': [['With charger', /charg|wireless|usb/], ['Waterproof cases', /waterproof|pouch|case/], ['Handlebar and mirror mounts', null]],
+    'Crash guards': [['Small part guards', /reservoir|caliper|master|cylinder|lever guard|tank guard|screen guard|display/], ['Engine guards', /engine guard|engine protect/], ['Crash bars', null]],
+    'Radiator and headlight grills': [['Headlight grills', /head ?light|head ?lamp/], ['Radiator guards', null]],
+    'Saddle bags and saddle stays': [['Saddle stays', /stay|bracket|mount/], ['Hard panniers', /hard|alumin|box/], ['Soft saddle bags', null]],
+    'Top boxes and top racks': [['Backrests', /back ?rest/], ['Top racks and carriers', /rack|carrier|touring kit|downtown kit/], ['Top boxes', null]],
+    'Tank and handlebar bags': [['Magnetic tank bags', /magnet/], ['Handlebar bags', /handlebar|bar bag/], ['Strap-on tank bags', null]],
+    'Backpacks and hydration packs': [['Hydration packs', /hydration|bladder/], ['Waist, sling and thigh bags', /waist|thigh|\bleg\b|belt|sling/], ['Backpacks', null]],
+    'Seats and seat covers': [['Seat covers', /cover/], ['Seats and cushions', null]],
+    'Footpegs and foot rests': [['Pillion foot rests', /pillion|passenger|lady|ladies|rear/], ['Rider footpegs', null]],
+    'Mirrors': [['Bar-end mirrors', /bar.?end/], ['Standard mirrors', null]],
+    'Tyres and tubes': [['Front and rear sets', /front ?(&|and) ?rear|front\s*&\s*rear|\bpair\b/], ['Tubes and valves', /\btubes?\b|valve/], ['Rear tyres', /rear|130\/70|140\/70|150\/60/], ['Front tyres', null]],
+    'Chain and sprockets': [['Chain and sprocket kits', /kit/], ['Sprockets', /sprocket/], ['Chains', null]],
+    'Brake pads and discs': [['Discs and brake fluid', /rotor|fluid|dot ?[345]|brake disc\b/], ['Front and rear pad sets', /front ?(&|and) ?rear|both/], ['Rear pads', /rear/], ['Front pads', null]],
+    'Engine oil and filters': [['Oil filters', /oil ?filter/], ['Air filters', /air ?filter|air-filter/], ['Coolant and other fluids', /coolant|fork oil|brake fluid|additive|dot ?[345]/], ['Engine oil', null]],
+    'Cleaning and care': [['Chain care', /chain/], ['Helmet and gear care', /helmet|visor|gear|leather|jacket/], ['Wash and polish', null]],
+    'Tools and puncture kits': [['Puncture kits', /puncture|tyre repair|tire repair|plug/], ['Inflators and gauges', /inflat|pump|compressor|gauge/], ['Tool kits', null]]
+};
+function subOf(l) {
+    const def = SUBCATS[catGroup(l)]; if (!def) return '';
+    if (l.subcat && def.some(([n]) => n === l.subcat)) return l.subcat;
+    const t = String(l.product_name || '').toLowerCase();
+    return (def.find(([, re]) => re && re.test(t)) || def.find(([, re]) => !re) || [''])[0];
+}
 const MM_CATS = MM_GROUPS.flatMap(([, items]) => items.map(i => i[0]));
 const MERCH_CATS = MERCH_GROUP.map(i => i[0]);
 const MM_SHORT = Object.fromEntries([...MM_GROUPS.flatMap(([, items]) => items), ...MERCH_GROUP].map(([n, s]) => [n, s || n.split(/ and |, /)[0]]));
 const MM_KIND = { used: 'Pre-owned', new: 'New', merch: 'RWB Merch' };
 const SOLD_DAYS = 15;
-const mmState = { branch: 'used', cat: 'all', sort: 'newest', q: '', mine: false, review: false, swept: false };
+const mmState = { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, swept: false };
 const price = n => Number(n) === 0 ? 'Free' : '₹' + Number(n).toLocaleString('en-IN');
 /* a "Coming soon" merch post has no price yet: it shows "Coming soon" and can't be ordered */
 const soon = l => kindOf(l) === 'merch' && !!l.coming_soon;
@@ -5289,7 +5324,7 @@ function mmSort(list) {
         newest: (a, b) => String(b.published_at || b.created_at).localeCompare(String(a.published_at || a.created_at)) }[mmState.sort];
     return [...list].sort((a, b) => (a.status === 'sold') - (b.status === 'sold') || by(a, b));   /* sold always last */
 }
-const mmText = l => [l.product_name, l.category, catGroup(l), MM_KIND[kindOf(l)], l.details, l.condition, hostOf(l.link)].filter(Boolean).join(' ');
+const mmText = l => [l.product_name, l.category, catGroup(l), subOf(l), MM_KIND[kindOf(l)], l.details, l.condition, hostOf(l.link)].filter(Boolean).join(' ');
 
 /* sold used posts are removed for good after 15 days: the team (or the seller) deletes them, with their photos, when they open MotoMart */
 async function sweepSold(all) {
@@ -5312,7 +5347,7 @@ const PRICE_BANDS = [['Under ₹1,000', 0, 999], ['₹1,000 – ₹5,000', 1000,
 const srcOf = l => kindOf(l) !== 'new' ? '' : /genuine/i.test(l.details || '') ? 'genuine' : 'aftermarket';
 const STORE_NAMES = { 'shop.tvsmotor.com': 'TVS Motor', 'rynoxgears.com': 'Rynox', 'viaterragear.com': 'ViaTerra', 'bikesterglobal.com': 'Bikester', 'thebluarmor.com': 'BluArmor',
     'nhkindia.com': 'NHK India', 'mototorque.in': 'Moto Torque', 'axorhelmets.com': 'Axor', 'carbonracing.in': 'Carbon Racing', 'cramster.in': 'Cramster', 'grandpitstop.com': 'Grand Pitstop',
-    'kriega.in': 'Kriega India', 'ls2helmetsindia.com': 'LS2 India', 'amzn.in': 'Amazon', 'amazon.in': 'Amazon', 'flipkart.com': 'Flipkart' };
+    'kriega.in': 'Kriega India', 'ls2helmetsindia.com': 'LS2 India', 'underthehood.co.in': 'Under The Hood', 'tyretitans.in': 'Tyre Titans', 'royalbikes.co.in': 'Royal Bikes', 'bandidospitstop.com': 'Bandidos Pitstop', 'amzn.in': 'Amazon', 'amazon.in': 'Amazon', 'flipkart.com': 'Flipkart' };
 const storeOf = l => { if (kindOf(l) !== 'new' || !l.link) return ''; const h = hostOf(l.link); return STORE_NAMES[h] || h; };
 const MM_SORTS = [['newest', 'Newest first'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['name', 'Name: A to Z']];
 const mmF0 = () => ({ fit: '', min: null, max: null, src: '', store: '', cond: '', hideSold: false });
@@ -5327,6 +5362,7 @@ function mmFilter(list, f = mmState.f) {
 function mmApplied(f = mmState.f) {
     const out = [];
     if (mmState.cat !== 'all') out.push([MM_SHORT[mmState.cat] || mmState.cat, 'cat']);
+    if (mmState.cat !== 'all' && mmState.sub) out.push([mmState.sub, 'sub']);
     if (f.fit) out.push([f.fit === 'any' ? 'Any bike' : 'For ' + FITS[f.fit], 'fit']);
     if (f.min != null || f.max != null) out.push([priceLabel(f), 'price']);
     if (f.src) out.push([f.src === 'genuine' ? 'Genuine' : 'Aftermarket', 'src']);
@@ -5335,7 +5371,7 @@ function mmApplied(f = mmState.f) {
     if (f.hideSold) out.push(['Hide sold', 'hideSold']);
     return out;
 }
-const nFilters = (f = mmState.f) => mmApplied(f).filter(([, k]) => k !== 'cat').length;
+const nFilters = (f = mmState.f) => mmApplied(f).filter(([, k]) => k !== 'cat' && k !== 'sub').length;
 const CHEV = '<svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FILTER_ICO = S('<path d="M4 6h16M7 12h10M10 18h4"/>');
 const SORT_ICO = S('<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/>');
@@ -5346,7 +5382,7 @@ async function viewMotoMart() {
     state.myId ??= await api.myId();
     const p = state.param;
     if (p === 'review') { if (isMod()) Object.assign(mmState, { review: true, mine: false }); }
-    else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', review: false, mine: false, f: mmF0() });
+    else if (['new', 'used', 'merch'].includes(p)) Object.assign(mmState, { branch: p, cat: 'all', sub: '', review: false, mine: false, f: mmF0() });
     if (['review', 'new', 'used', 'merch'].includes(p)) { state.param = null; history.replaceState(null, '', '#motomart'); }
     const all = await load.listings(!mmState.local); mmState.local = false;   /* tabs, filters and sorting reuse what's loaded */
     sweepSold(all);
@@ -5358,12 +5394,18 @@ async function viewMotoMart() {
     const filtered = mmFilter(pool);
     /* category counts follow every other filter */
     const counts = {}; for (const l of filtered) if (l.status !== 'pending' && l.status !== 'rejected') { const c = catGroup(l); counts[c] = (counts[c] || 0) + 1; }
+    /* sub-category counts, per category */
+    const subN = {}; for (const l of filtered) if (l.status !== 'pending' && l.status !== 'rejected') { const sc = subOf(l); if (sc) { const k = catGroup(l) + '|' + sc; subN[k] = (subN[k] || 0) + 1; } }
     if (mmState.cat !== 'all' && !counts[mmState.cat]) mmState.cat = 'all';
-    const shown = mmState.review ? waiting : mmSort(filtered.filter(l => mmState.cat === 'all' || catGroup(l) === mmState.cat));
+    if (mmState.cat === 'all' || !subN[mmState.cat + '|' + mmState.sub]) mmState.sub = '';
+    const inCatSub = l => (mmState.cat === 'all' || catGroup(l) === mmState.cat) && (!mmState.sub || subOf(l) === mmState.sub);
+    const shown = mmState.review ? waiting : mmSort(filtered.filter(inCatSub));
+    const subsHere = mmState.cat !== 'all' ? (SUBCATS[mmState.cat] || []).map(([n]) => n).filter(n => subN[mmState.cat + '|' + n]) : [];
     const branchBtn = (k, label) => `<button role="tab" aria-selected="${mmState.branch === k}" data-act="branch" data-b="${k}">${label}</button>`;
     const fabLabel = mmState.branch === 'merch' ? 'List merch' : 'List accessory';
     const nf = nFilters(), applied = mmApplied(); const mf = myFit();
-    const catName = mmState.cat === 'all' ? 'All' : (MM_SHORT[mmState.cat] || mmState.cat);
+    const catName = mmState.cat === 'all' ? 'All' : mmState.sub || MM_SHORT[mmState.cat] || mmState.cat;
+    const myN = mf ? pool.filter(l => fitsOf(l) === mf && inCatSub(l)).length : 0;
     app.innerHTML = top('MotoMart') + `
         <div class="mm-head">
             <div class="mm-branches" role="tablist" aria-label="Shop">${branchBtn('all', 'All')}${branchBtn('new', 'New')}${branchBtn('used', 'Pre-owned')}${branchBtn('merch', 'RWB Merch')}</div>
@@ -5377,9 +5419,12 @@ async function viewMotoMart() {
             <button class="mm-dd${mmState.sort !== 'newest' ? ' on' : ''}" id="mm-dd-sort" data-act="dd" data-dd="sort" aria-haspopup="true" aria-expanded="false" aria-controls="mm-pop">
                 <span class="dd-ico">${SORT_ICO}</span><span class="dd-txt"><small>Sort</small><b>${({ newest: 'Newest', 'price-asc': 'Price ↑', 'price-desc': 'Price ↓', name: 'A to Z' })[mmState.sort] || 'Newest'}</b></span>${CHEV}</button>
             <div class="mm-pop" id="mm-pop" hidden></div>
-        </div>`}
+        </div>
+        ${subsHere.length > 1 ? `<div class="mm-subs-row" role="radiogroup" aria-label="Type of ${esc(MM_SHORT[mmState.cat] || mmState.cat)}">
+            <button class="mm-subc" role="radio" aria-checked="${!mmState.sub}" data-act="sub" data-s="">All ${esc((MM_SHORT[mmState.cat] || mmState.cat).toLowerCase())}<span class="o-n">${counts[mmState.cat]}</span></button>
+            ${subsHere.map(n => `<button class="mm-subc" role="radio" aria-checked="${mmState.sub === n}" data-act="sub" data-s="${esc(n)}">${esc(n)}<span class="o-n">${subN[mmState.cat + '|' + n]}</span></button>`).join('')}</div>` : ''}`}
         <div class="mm-applied">
-            ${!mmState.review && mf && !mmState.f.fit && pool.some(l => fitsOf(l) === mf) ? `<button class="mm-mybike" data-act="mybike">${catIco('Crash guards')}<span>Parts for my <b>${esc(FIT_SHORT[mf])}</b></span><span class="o-n">${pool.filter(l => fitsOf(l) === mf).length}</span></button>` : ''}
+            ${!mmState.review && myN && !mmState.f.fit ? `<button class="mm-mybike" data-act="mybike">${catIco('Crash guards')}<span>Parts for my <b>${esc(FIT_SHORT[mf])}</b></span><span class="o-n">${myN}</span></button>` : ''}
             <p class="mm-count" aria-live="polite"><b>${shown.length}</b> ${shown.length === 1 ? 'item' : 'items'}${q ? ` for “${esc(q)}”` : ''}</p>
             ${applied.length || q ? `<div class="mm-chips">${q ? `<button class="mm-chip" data-act="q-clear" aria-label="Remove search ${esc(q)}">“${esc(q)}”<span aria-hidden="true">✕</span></button>` : ''}${applied.map(([t, k]) => `<button class="mm-chip" data-act="unf" data-k="${k}" aria-label="Remove filter ${esc(t)}">${esc(t)}<span aria-hidden="true">✕</span></button>`).join('')}${applied.length + (q ? 1 : 0) > 1 ? '<button class="linkish mm-clear" data-act="clear-all">Clear all</button>' : ''}</div>` : ''}
         </div>
@@ -5399,8 +5444,14 @@ async function viewMotoMart() {
             const groups = [...MM_GROUPS, ['RWB Merch', MERCH_GROUP]].map(([g, items]) => [g, items.map(i => i[0]).filter(c => counts[c])]).filter(([, cs]) => cs.length);
             const extra = Object.keys(counts).filter(c => !groups.some(([, cs]) => cs.includes(c)));
             if (extra.length) groups.push(['More', extra]);
+            /* a category with types gets a ▸ button that opens them in place; the chosen category opens with them shown */
+            const subsOf = c => (SUBCATS[c] || []).map(([n]) => n).filter(n => subN[c + '|' + n]);
+            const row = c => { const ss = subsOf(c); if (ss.length < 2) return opt(c, c, mmState.cat === c && !mmState.sub, `<span class="o-n">${counts[c]}</span>`, catIco(c));
+                const open = mmState.cat === c, id = 'mm-s-' + c.replace(/\W+/g, '-');
+                return `<div class="mm-opt-row">${opt(c, c, mmState.cat === c && !mmState.sub, `<span class="o-n">${counts[c]}</span>`, catIco(c))}<button class="mm-exp" aria-expanded="${open}" aria-controls="${id}" aria-label="Types of ${esc(c)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+                    <div class="mm-subs" id="${id}"${open ? '' : ' hidden'}>${ss.map(n => `<button class="mm-opt mm-subopt" data-v="${esc(c)}" data-s="${esc(n)}" aria-pressed="${mmState.cat === c && mmState.sub === n}"><span class="grow">${esc(n)}</span><span class="o-n">${subN[c + '|' + n]}</span></button>`).join('')}</div>`; };
             pop.innerHTML = `<div class="mm-pop-in" role="group" aria-label="Category">${opt('all', 'All categories', mmState.cat === 'all', `<span class="o-n">${total}</span>`, catIco('all'))}
-                ${groups.map(([g, cs]) => `<p class="mm-pop-h">${esc(g)}</p>${cs.map(c => opt(c, c, mmState.cat === c, `<span class="o-n">${counts[c]}</span>`, catIco(c))).join('')}`).join('')}</div>`;
+                ${groups.map(([g, cs]) => `<p class="mm-pop-h">${esc(g)}</p>${cs.map(row).join('')}`).join('')}</div>`;
         } else pop.innerHTML = `<div class="mm-pop-in" role="group" aria-label="Sort by">${MM_SORTS.map(([k, v]) => opt(k, v, mmState.sort === k, mmState.sort === k ? '<span class="o-tick" aria-hidden="true">✓</span>' : '')).join('')}</div>`;
         pop.hidden = false; pop.dataset.dd = which; btn.setAttribute('aria-expanded', 'true');
         $('#mm-bar').classList.add('open');
@@ -5410,9 +5461,14 @@ async function viewMotoMart() {
     const ddClose = (back) => { if (!pop || pop.hidden) return; const which = pop.dataset.dd; pop.hidden = true; pop.innerHTML = '';
         $('#mm-bar')?.classList.remove('open'); document.querySelectorAll('.mm-dd[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); if (back) $(`#mm-dd-${which}`)?.focus(); };
     if (pop) {
-        pop.onclick = e => { const o = e.target.closest('.mm-opt'); if (!o) return; const which = pop.dataset.dd; ddClose();
-            if (which === 'cat') mmState.cat = o.dataset.v; else mmState.sort = o.dataset.v; mmRedraw(); };
-        pop.onkeydown = e => { const opts = [...pop.querySelectorAll('.mm-opt')], i = opts.indexOf(document.activeElement);
+        pop.onclick = e => {
+            const x = e.target.closest('.mm-exp');
+            if (x) { const box = $('#' + x.getAttribute('aria-controls')), op = x.getAttribute('aria-expanded') !== 'true'; x.setAttribute('aria-expanded', op); if (box) box.hidden = !op; return; }
+            const o = e.target.closest('.mm-opt'); if (!o) return; const which = pop.dataset.dd; ddClose();
+            if (which === 'cat') { mmState.cat = o.dataset.v; mmState.sub = o.dataset.s || ''; } else mmState.sort = o.dataset.v; mmRedraw(); };
+        pop.onkeydown = e => { const opts = [...pop.querySelectorAll('.mm-opt, .mm-exp')].filter(b => !b.closest('[hidden]')), i = opts.indexOf(document.activeElement);
+            const xb = document.activeElement?.closest?.('.mm-opt-row')?.querySelector('.mm-exp');
+            if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && xb) { e.preventDefault(); if ((xb.getAttribute('aria-expanded') === 'true') !== (e.key === 'ArrowRight')) xb.click(); return; }
             if (e.key === 'Escape') { e.preventDefault(); ddClose(true); }
             else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus(); }
             else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); opts[e.key === 'Home' ? 0 : opts.length - 1]?.focus(); }
@@ -5420,12 +5476,13 @@ async function viewMotoMart() {
         mmOutside = e => { if (!pop.hidden && !e.target.closest('#mm-bar')) ddClose(); };
     }
     actions = {
-        branch: el => { mmState.branch = el.dataset.b; mmState.cat = 'all'; mmState.review = false; mmState.f = mmF0(); mmRedraw(); },
+        branch: el => { mmState.branch = el.dataset.b; mmState.cat = 'all'; mmState.sub = ''; mmState.review = false; mmState.f = mmF0(); mmRedraw(); },
+        sub: el => { mmState.sub = el.dataset.s; mmRedraw(); },
         dd: el => ddOpen(el.dataset.dd),
         mybike: () => { mmState.f.fit = mf; mmRedraw(); },
         filters: () => mmFilterSheet(pool),
-        unf: el => { const k = el.dataset.k; if (k === 'cat') mmState.cat = 'all'; else if (k === 'price') Object.assign(mmState.f, { min: null, max: null }); else mmState.f[k] = mmF0()[k]; mmRedraw(); },
-        'clear-all': () => { mmState.cat = 'all'; mmState.f = mmF0(); mmState.q = ''; mmRedraw(); },
+        unf: el => { const k = el.dataset.k; if (k === 'cat') { mmState.cat = 'all'; mmState.sub = ''; } else if (k === 'sub') mmState.sub = ''; else if (k === 'price') Object.assign(mmState.f, { min: null, max: null }); else mmState.f[k] = mmF0()[k]; mmRedraw(); },
+        'clear-all': () => { mmState.cat = 'all'; mmState.sub = ''; mmState.f = mmF0(); mmState.q = ''; mmRedraw(); },
         mine: () => { mmState.mine = !mmState.mine; mmState.review = false; mmRedraw(); },
         review: () => { mmState.review = !mmState.review; mmState.mine = false; mmRedraw(); },
         search: () => mmSearch(mmVisible(all)),
@@ -5445,7 +5502,7 @@ addEventListener('hashchange', () => { mmOutside = null; });
 /* Filters sheet: choose, see how many items match, then Show. Nothing changes until Show is tapped. */
 function mmFilterSheet(pool) {
     const f = { ...mmState.f }, mf = myFit();
-    const inCat = l => mmState.cat === 'all' || catGroup(l) === mmState.cat;
+    const inCat = l => (mmState.cat === 'all' || catGroup(l) === mmState.cat) && (!mmState.sub || subOf(l) === mmState.sub);
     const has = { fit: pool.some(l => fitsOf(l) !== 'any'), src: pool.some(l => srcOf(l)), store: pool.some(l => storeOf(l)), cond: pool.some(l => l.condition) };
     const stores = () => { const c = {}; for (const l of mmFilter(pool, { ...f, store: '' }).filter(inCat)) { const s = storeOf(l); if (s) c[s] = (c[s] || 0) + 1; } return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
     const conds = [...new Set(pool.map(l => l.condition).filter(Boolean))];
@@ -5618,9 +5675,21 @@ function listingDetail(l) {
 function catField(list, cur) {
     const opt = c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`;
     const body = list === MM_CATS ? MM_GROUPS.map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(i => opt(i[0])).join('')}</optgroup>`).join('') : list.map(opt).join('');
-    return `<label>Category<select name="category" required><option value="">Choose…</option>${cur && !list.includes(cur) ? opt(cur) : ''}${body}</select></label>`;
+    return `<label>Category<select name="category" required><option value="">Choose…</option>${cur && !list.includes(cur) ? opt(cur) : ''}${body}</select></label>
+        <label class="sub-l" hidden>Type <span class="hint">helps riders find it</span><select name="subcat"></select></label>`;
 }
 const catValue = d => d.category;
+/* the Type list follows the chosen category (SUBCATS); the post's current type, or the one its name suggests, is picked */
+function subWire(root, l) {
+    const cat = root.querySelector('select[name=category]'), wrap = root.querySelector('.sub-l'), sel = wrap?.querySelector('select');
+    if (!cat || !sel) return;
+    const draw = () => { const def = SUBCATS[cat.value]; wrap.hidden = !def;
+        if (!def) { sel.innerHTML = ''; return; }
+        const pick = subOf({ ...(l || {}), kind: 'new', category: cat.value, product_name: root.querySelector('[name=product_name]')?.value || l?.product_name || '' });
+        sel.innerHTML = def.map(([n]) => `<option${n === pick ? ' selected' : ''}>${esc(n)}</option>`).join(''); };
+    cat.addEventListener('change', draw); draw();
+}
+const subValue = d => SUBCATS[d.category]?.some(([n]) => n === d.subcat) ? d.subcat : null;
 
 /* photos: up to MAX, shown as small tiles you can remove */
 function photoPicker(body, kept, removed, added, MAX, onChange = () => {}) {
@@ -5686,6 +5755,7 @@ function listingForm(l = null) {
         <button class="btn block">${l ? (l.status === 'rejected' ? 'Save and send for approval' : 'Save changes') : isAdmin() ? 'Publish' : 'Send for approval'}</button>
     </form>`, body => {
         photoPicker(body, kept, removed, added, MAX);
+        subWire(body, l);
         body.querySelector('#lf').onsubmit = e => {
             e.preventDefault();
             if (kept.length + added.length === 0) return toast('Please add at least one photo', true);
@@ -5693,7 +5763,7 @@ function listingForm(l = null) {
             const phone = d.seller_phone.replace(/\D/g, '').slice(-10);
             if (phone.length !== 10) return toast('Seller WhatsApp needs 10 digits', true);
             const category = catValue(d); if (!category) return toast('Choose a category', true);
-            const rec = { id: l?.id, kind: 'used', photos: kept.concat(removed), product_name: d.product_name.trim(), category, size: d.size.trim() || null, age: d.age.trim() || null,
+            const rec = { id: l?.id, kind: 'used', photos: kept.concat(removed), product_name: d.product_name.trim(), category, subcat: subValue(d), size: d.size.trim() || null, age: d.age.trim() || null,
                 condition: d.condition, reason: d.reason.trim() || null, price: Number(d.price), details: d.details.trim() || null, seller_name: d.seller_name.trim(), seller_phone: phone };
             busy(e.submitter, async () => {
                 await api.saveListing(rec, added.map(a => a.file), removed);
@@ -5774,6 +5844,7 @@ function teamForm(l = null, kind = 'new') {
             freeUI();
             const cur = l?.category || ''; const list = k === 'merch' ? MERCH_CATS : MM_CATS;
             body.querySelector('#tf-cat').innerHTML = catField(list, l ? catGroup({ ...l, kind: k }) : '');
+            subWire(body, l);
         };
         body.querySelectorAll('.seg [data-k]').forEach(b => b.onclick = () => setKind(b.dataset.k));
         setKind(k);
@@ -5787,7 +5858,7 @@ function teamForm(l = null, kind = 'new') {
             if (pvBox.classList.contains('busy')) return toast('One moment, still reading the website…');
             if (needPhoto()) return toast('Add one photo or a screenshot of the product', true);
             const category = catValue(d); if (!category) return toast('Choose a category', true);
-            const rec = { id: l?.id, kind: k, photos: kept.concat(removed), product_name: d.product_name.trim(), category, price: k === 'merch' && (f.soon.checked || f.free.checked) ? 0 : Number(d.price), coming_soon: k === 'merch' && f.soon.checked,
+            const rec = { id: l?.id, kind: k, photos: kept.concat(removed), product_name: d.product_name.trim(), category, subcat: k === 'merch' ? null : subValue(d), price: k === 'merch' && (f.soon.checked || f.free.checked) ? 0 : Number(d.price), coming_soon: k === 'merch' && f.soon.checked,
                 details: d.details.trim() || null, link: d.link.trim() || null, image_url: image_url || null,
                 seller_name: null, seller_phone: null, wa_orders: false,
                 size: null, age: null, condition: null, reason: null };
@@ -5795,7 +5866,7 @@ function teamForm(l = null, kind = 'new') {
                 await api.saveListing(rec, added.map(a => a.file), removed);
                 added.forEach(a => URL.revokeObjectURL(a.url));
                 await load.listings(true); closeSheet();
-                mmState.branch = k; mmState.cat = 'all';
+                mmState.branch = k; mmState.cat = 'all'; mmState.sub = '';
                 if (location.hash.startsWith('#motomart')) render(); else location.hash = '#motomart';
                 toast(l ? 'Saved' : isAdmin() || k === 'new' ? `Live on MotoMart${k === 'merch' ? ' · members are notified' : ''} 👍` : 'Sent for approval 👍');
             });
