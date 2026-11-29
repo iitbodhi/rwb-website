@@ -209,7 +209,7 @@ Me → Appearance → Light, Dark or Auto (follows your phone).
 ## MotoMart: buy and sell bike gear, accessories and RWB merch
 k: motomart, buy, sell, marketplace, used parts, pre-owned, second hand gear, shop
 b: app
-MotoMart (bottom bar) has tabs All, New, Pre-owned and RWB Merch, round category buttons, search (top right) and sort.
+MotoMart (bottom bar) has tabs All, New, Pre-owned and RWB Merch and a search box. Under it: Category (a dropdown list grouped like a shop, with item counts), Filters (made for Ronin / XSR 155 / Himalayan 450 / any bike, price range, genuine or aftermarket, store, condition, hide sold; it shows how many items match before you tap Show) and Sort (newest, price low to high, high to low, A to Z). Applied filters show as chips with ✕; Clear all removes them. "Parts for my Ronin" shows parts made for the bike in your profile. Cards say which bike a part fits and which store sells it.
 Pre-owned = members selling their own gear: tap an item for photos and price, then message the seller on WhatsApp. New = new accessories picked by the RWB team ("Check product" opens the store; RWB doesn't sell them). RWB Merch = official RWB jerseys, stickers etc.: "Get now" opens the order form or link, else RWB's Instagram DM. "Coming Soon" items can't be ordered yet.
 
 ## How to sell something on MotoMart
