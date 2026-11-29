@@ -292,7 +292,7 @@ function renderMarket(rows) {
             ${r.soon && !sold ? '<span class="btn off soon">Coming Soon</span>' : `<a class="btn ${sold ? 'off' : ''}" href="${CONFIG.INSTAGRAM_DM_URL}" target="_blank" rel="noopener">${sold ? 'Sold out' : 'Get now'}</a>`}</div></article>`;
     }).join('');
 }
-loadMotomart().then(d => d.items.filter(i => i.kind === 'merch'))
+loadMotomart('merch').then(d => d.items.filter(i => i.kind === 'merch'))
     .then(renderMarket)
     .catch(() => { $('#market-track').innerHTML = '<p class="muted">Products will be listed here soon.</p>'; });
 

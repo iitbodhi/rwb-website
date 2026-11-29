@@ -93,10 +93,12 @@ function driveImg(u) {
 }
 
 /* MotoMart (the RWB App's shop): new accessories and RWB merch listed by the RWB team. No seller details are public. */
-let mmJob = null;
-function loadMotomart() {
+const mmJobs = {};
+/* kind 'merch': only RWB Merch (home page, file 106) instead of the whole shop (~160 KB since the curated accessories, Nov 2026) */
+function loadMotomart(kind) {
     if (!CONFIG.APP_SUPABASE_URL) return Promise.reject(new Error('no app'));
-    return mmJob ||= fetch(CONFIG.APP_SUPABASE_URL + '/rest/v1/rpc/public_motomart', { method: 'POST', headers: { apikey: CONFIG.APP_SUPABASE_KEY, Authorization: 'Bearer ' + CONFIG.APP_SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' })
+    const rpc = kind ? 'public_motomart_kind' : 'public_motomart';
+    return mmJobs[kind || ''] ||= fetch(CONFIG.APP_SUPABASE_URL + '/rest/v1/rpc/' + rpc, { method: 'POST', headers: { apikey: CONFIG.APP_SUPABASE_KEY, Authorization: 'Bearer ' + CONFIG.APP_SUPABASE_KEY, 'Content-Type': 'application/json' }, body: kind ? JSON.stringify({ p_kind: kind }) : '{}' })
         .then(r => { if (!r.ok) throw new Error('app'); return r.json(); })
         .then(d => ({ used: d.used_count || 0, items: (d.items || []).map(i => ({ ...i,
             /* the small preview copy (~25 KB, Nov 2026); full: the original, used if a post has no preview yet */
