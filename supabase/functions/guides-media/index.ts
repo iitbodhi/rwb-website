@@ -158,6 +158,39 @@ Deno.serve(async (req) => {
     }
   }
 
+  /* ---------- MotoMart accessory photos (file 108, Nov 29 2026): admins and coordinators ----------
+     form: op=mm_photo, file (JPEG/WebP ≤ 400 KB, already shrunk on the phone) → { url } (jsDelivr, pinned).
+     json: op=mm_photo_del, url → removes a photo this function saved earlier (logged in private.mm_media).
+     Keeps accessory pictures out of Supabase storage and egress. */
+  if (op === "mm_photo" || op === "mm_photo_del") {
+    if (!["coordinator", "admin", "superadmin"].includes(role)) return fail("Only admins and coordinators can do this.", 403);
+    if (op === "mm_photo_del") {
+      const url = String(body.url || "");
+      const row = await server.rpc("mm_media_take", { p_url: url });
+      const hit = (row.data || [])[0] as { path: string; sha: string } | undefined;
+      if (!hit) return json({ deleted: false });
+      await deleteFile(hit.path, hit.sha).catch((e) => console.error("mm delete", e));
+      return json({ deleted: true });
+    }
+    const file = form?.get("file");
+    if (!(file instanceof File)) return fail("No photo arrived. Please choose it again.");
+    if (file.size > 400_000) return fail("That photo is too big. Please choose it again.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const real = sniff(bytes);
+    if (!real || real.kind !== "image") return fail("That isn't a JPEG or WebP picture.");
+    const name = slug(clean(form?.get("name"), 80) || "accessory");
+    const path = `motomart/${new Date().toISOString().slice(0, 7)}/${name}-${crypto.randomUUID().slice(0, 8)}.${real.ext}`;
+    try {
+      const f = await putFile(path, bytes, `MotoMart: photo for "${clean(form?.get("name"), 60)}" (${clean(me.data.nickname || me.data.full_name, 60)})`);
+      const url = CDN(f.commit, path);
+      const ins = await server.rpc("mm_media_add", { p_path: path, p_sha: f.sha, p_url: url, p_bytes: bytes.length, p_by: u.user.id });
+      if (ins.error) console.error("mm_media", ins.error.message);
+      return json({ url });
+    } catch (e) {
+      return fail(String((e as Error).message || e).slice(0, 300), 502);
+    }
+  }
+
   /* ---------- delete ---------- */
   if (op === "delete") {
     const id = Number(body.id);

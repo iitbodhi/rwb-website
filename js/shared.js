@@ -102,10 +102,15 @@ function loadMotomart(kind) {
         .then(r => { if (!r.ok) throw new Error('app'); return r.json(); })
         .then(d => ({ used: d.used_count || 0, items: (d.items || []).map(i => ({ ...i,
             /* the small preview copy (~25 KB, Nov 2026); full: the original, used if a post has no preview yet */
-            image: i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${String(i.photo).replace(/\.jpe?g$/i, '')}-t.jpg` : i.image_url || '',
-            full: i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${i.photo}` : '' })) }))
+            image: /^https:/i.test(i.photo || '') ? i.photo : i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${String(i.photo).replace(/\.jpe?g$/i, '')}-t.jpg` : i.image_url || '',
+            full: /^https:/i.test(i.photo || '') ? i.photo : i.photo ? `${CONFIG.APP_SUPABASE_URL}/storage/v1/object/public/motomart/${i.photo}` : '' })) }))
         /* the RWB curated store (static file, Nov 29 2026) joins the full list, not the merch-only one */
-        .then(d => kind ? d : fetch('/app/data/store.json').then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] }))
+        .then(d => kind ? d : Promise.all([fetch('/app/data/store.json').then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] })),
+            /* the team's changes to curated items (file 108): edited fields, hidden = removed */
+            fetch(CONFIG.APP_SUPABASE_URL + '/rest/v1/store_edits?select=id,data,hidden', { headers: { apikey: CONFIG.APP_SUPABASE_KEY, Authorization: 'Bearer ' + CONFIG.APP_SUPABASE_KEY } }).then(r => r.ok ? r.json() : []).catch(() => [])])
+            .then(([s, ed]) => { const E = new Map(ed.map(e => [e.id, e]));
+                s.items = (s.items || []).flatMap(x => { const e = E.get('c' + x.i); return !e ? [x] : e.hidden ? [] : [{ ...x, ...Object.fromEntries(Object.entries(e.data || {}).map(([k, v]) => [k, v ?? (k === 'p' ? 0 : '')])) }]; });
+                return s; })
             .then(s => ({ ...d, items: [...d.items, ...(s.items || []).map(x => ({ id: 'c' + x.i, kind: 'new', name: x.n, category: x.c, subcat: x.s || null, price: x.p,
                 description: x.d || '', link: x.l, image_url: x.m || '', photo: null, status: 'live', soon: false, image: x.m || '', full: '' }))].sort((a, b) => a.price - b.price) })));
 }

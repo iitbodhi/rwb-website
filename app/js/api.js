@@ -34,6 +34,16 @@ export function storeItems() {
     }
     return storeJob;
 }
+/* team changes to curated items (file 108): store_edits rows {id, data, hidden}; hidden = deleted. data uses the file's short keys */
+const EDIT_KEYS = { n: 'product_name', c: 'category', s: 'subcat', p: 'price', d: 'details', l: 'link', m: 'image_url' };
+export function applyEdits(items, edits) {
+    const by = new Map((edits || []).map(e => [e.id, e]));
+    if (!by.size) return items;
+    return items.flatMap(x => { const e = by.get(x.id); if (!e) return [x]; if (e.hidden) return [];
+        const y = { ...x, edited: true }; for (const [k, f] of Object.entries(EDIT_KEYS)) if (e.data && k in e.data) y[f] = e.data[k] ?? null; return [y]; });
+}
+/* accessory and merch photos saved on GitHub (rwb-media via jsDelivr) are kept as full links in listings.photos */
+const isLink = p => /^https:\/\//i.test(String(p));
 const byNewest = (a, b) => String(b.published_at || '9').localeCompare(String(a.published_at || '9'));
 
 export async function createApi() {
@@ -98,6 +108,18 @@ async function supabaseApi(url, key) {
     const sb = createClient(url, key, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
     const uid = async () => (await sb.auth.getSession()).data.session?.user?.id;
     let midCache = null;   /* [user id, member id] */
+    /* MotoMart team photos on GitHub through the guides-media function (file 108) */
+    const gm = async (body, json = false) => {
+        const token = (await sb.auth.getSession()).data.session?.access_token;
+        const r = await fetch(url + '/functions/v1/guides-media', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + token, ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(body) : body })
+            .catch(() => { throw new Error('No internet connection. Please try again.'); });
+        const b = await r.json().catch(() => ({ error: 'Couldn\'t save the photo. Please try again in a minute.' }));
+        if (b.error) throw new Error(b.error); return b;
+    };
+    const mmUpload = async (file, name = '') => { const fd = new FormData(); fd.append('op', 'mm_photo'); fd.append('name', String(name || '').slice(0, 80)); fd.append('file', file, file.name || 'photo.jpg'); return (await gm(fd)).url; };
+    const mmDrop = async urls => { for (const u of (urls || []).filter(u => /cdn\.jsdelivr\.net\/gh\/[^/]+\/rwb-media@/i.test(u))) await gm({ op: 'mm_photo_del', url: u }, true).catch(() => {}); };
+    const dropPhotos = async list => { const st = list.filter(p => !isLink(p)); if (st.length) await sb.storage.from(PHOTO_BUCKET).remove(withThumbs(st)).catch(() => {}); await mmDrop(list.filter(isLink)); };
+    const storeEdits = async () => { const r = await sb.from('store_edits').select('id,data,hidden'); return r.error ? [] : r.data; };
     const myMemberId = async () => { const u = await uid(); if (midCache?.[0] !== u) midCache = [u, must(await sb.from('members').select('id').eq('user_id', u).single()).id]; return midCache[1]; };
 
     return {
@@ -354,22 +376,44 @@ async function supabaseApi(url, key) {
         /* ---- MotoMart ---- */
         myId: uid,
         listings: async () => {
-            const [rows, store] = await Promise.all([sb.from('listings').select('*').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }), storeItems()]);
-            return [...must(rows), ...store].sort(byNewest);
+            const [rows, store, edits] = await Promise.all([sb.from('listings').select('*').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }), storeItems(), storeEdits()]);
+            return [...must(rows), ...applyEdits(store, edits)].sort(byNewest);
         },
         /* Home only needs a few posts: all Pre-owned + merch (few) and the 10 newest accessories, not the whole shop (egress, Nov 2026) */
         homeListings: async () => {
             const [a, b] = await Promise.all([
                 sb.from('listings').select('*').neq('kind', 'new').order('published_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }),
                 sb.from('listings').select('*').eq('kind', 'new').eq('status', 'live').order('published_at', { ascending: false }).limit(10)]);
-            const store = (await storeItems()).slice().sort(byNewest).slice(0, 10);
+            const store = applyEdits(await storeItems(), await storeEdits()).sort(byNewest).slice(0, 10);
             return [...must(a), ...[...must(b), ...store].sort(byNewest).slice(0, 10)];
         },
-        photoUrl: path => sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl,
+        photoUrl: path => isLink(path) ? path : sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl,
         /* small preview copy (400 px) for grids and strips; the full photo only loads when a post is opened (Nov 2026) */
-        thumbUrl: path => sb.storage.from(PHOTO_BUCKET).getPublicUrl(thumbPath(path)).data.publicUrl,
+        thumbUrl: path => isLink(path) ? path : sb.storage.from(PHOTO_BUCKET).getPublicUrl(thumbPath(path)).data.publicUrl,
+        mmUpload, mmDrop,
+        /* curated items (file 108): the team edits or deletes them; only the change is saved in Supabase, a new photo goes to GitHub */
+        async saveStoreItem(id, data, file = null, oldImage = null) {
+            let up = null;
+            if (file) { up = await mmUpload(file, data.n); data = { ...data, m: up }; }
+            try { must(await sb.rpc('store_edit', { p_id: id, p_data: data, p_hidden: false })); }
+            catch (e) { if (up) await mmDrop([up]); throw /function|schema cache/i.test(e.message || '') ? new Error('This needs a quick update on the RWB server first. Please try again later.') : e; }
+            if (oldImage && oldImage !== data.m) await mmDrop([oldImage]);
+        },
+        async hideStoreItem(id) { must(await sb.rpc('store_edit', { p_id: id, p_data: {}, p_hidden: true })); },
         async saveListing(rec, newFiles = [], removed = []) {
             const me = await uid(), added = [];
+            if (['new', 'merch'].includes(rec.kind)) {   /* team posts: photos on GitHub, not in Supabase storage (Nov 29 2026) */
+                const got = [];
+                try {
+                    for (const f of newFiles) got.push(await mmUpload(f, rec.product_name));
+                    const { id, user_id, created_at, updated_at, published_at, status, reject_reason, ...row } = rec;
+                    row.photos = [...(rec.photos || []).filter(p => !removed.includes(p)), ...got];
+                    const saved = id ? must(await sb.from('listings').update(row).eq('id', id).select().single())
+                                     : must(await sb.from('listings').insert(row).select().single());
+                    await dropPhotos(removed);
+                    return saved;
+                } catch (e) { await mmDrop(got); throw e; }
+            }
             try {
                 for (const f of newFiles) {
                     const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
@@ -382,14 +426,14 @@ async function supabaseApi(url, key) {
                 row.photos = [...(rec.photos || []).filter(p => !removed.includes(p)), ...added];
                 const saved = id ? must(await sb.from('listings').update(row).eq('id', id).select().single())
                                  : must(await sb.from('listings').insert(row).select().single());
-                if (removed.length) await sb.storage.from(PHOTO_BUCKET).remove(withThumbs(removed));
+                await dropPhotos(removed);
                 return saved;
             } catch (e) { if (added.length) await sb.storage.from(PHOTO_BUCKET).remove(withThumbs(added)); throw e; }
         },
         setListingStatus: async (id, status, reason = null) => must(await sb.from('listings').update({ status, reject_reason: reason }).eq('id', id).select().single()),
         async deleteListing(rec) {
             must(await sb.from('listings').delete().eq('id', rec.id));
-            if (rec.photos?.length) await sb.storage.from(PHOTO_BUCKET).remove(withThumbs(rec.photos));
+            await dropPhotos(rec.photos || []);
         },
 
         /* ---- Announcements + push ---- */
@@ -953,7 +997,12 @@ function demoApi() {
         async deleteFuel(rec) { db.fuel = db.fuel.filter(s => s.id !== rec.id); save(); },
 
         myId: async () => 'me',
-        listings: async () => [...await wait([...db.listings].filter(l => ['live', 'sold'].includes(l.status) || l.user_id === 'me' || ['coordinator', 'admin', 'superadmin'].includes(me().role))), ...await storeItems()].sort(byNewest),
+        listings: async () => [...await wait([...db.listings].filter(l => ['live', 'sold'].includes(l.status) || l.user_id === 'me' || ['coordinator', 'admin', 'superadmin'].includes(me().role))), ...applyEdits(await storeItems(), db.storeEdits || [])].sort(byNewest),
+        async saveStoreItem(id, data, file = null) {
+            if (file) data = { ...data, m: await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); }) };
+            db.storeEdits = (db.storeEdits || []).filter(e => e.id !== id).concat({ id, data, hidden: false }); save(); return wait(true);
+        },
+        async hideStoreItem(id) { const e = (db.storeEdits || []).find(x => x.id === id); db.storeEdits = (db.storeEdits || []).filter(x => x.id !== id).concat({ id, data: e?.data || {}, hidden: true }); save(); return wait(true); },
         homeListings() { return this.listings(); },
         photoUrl: path => path.startsWith('demo:') ? path.slice(5) : path,
         thumbUrl: path => path.startsWith('demo:') ? path.slice(5) : path,

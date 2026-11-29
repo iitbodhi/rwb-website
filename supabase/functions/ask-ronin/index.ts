@@ -200,21 +200,26 @@ async function siteRows(): Promise<K[]> {
       if (r.ok) {
         const d = await r.json();
         for (const i of (d.items || []).filter((x: { id: unknown }) => !String(x.id).startsWith('c')).slice(0, 150)) {
-          const what = i.kind === "merch" ? "RWB merch" : "New accessory in MotoMart (picked by the RWB team)";
+          const what = i.kind === "merch" ? "RWB merch" : "Accessory in MotoMart (picked by the RWB team)";
           rows.push(prep({ title: `${what}: ${i.name} (${i.category || "-"})`, source: "gear",
-            content: `${what}: ${i.name}, category ${i.category || "-"}, ${i.soon ? "coming soon (not out yet: no price and no orders yet)" : i.price === 0 ? "free (no cost)" : "price ₹" + i.price}${i.status === "sold" ? " (sold out)" : ""}. In the app: MotoMart → ${i.kind === "merch" ? "RWB Merch" : "New"}${i.link ? ", store link " + i.link : ""}.` }));
+            content: `${what}: ${i.name}, category ${i.category || "-"}, ${i.soon ? "coming soon (not out yet: no price and no orders yet)" : i.price === 0 ? "free (no cost)" : "price ₹" + i.price}${i.status === "sold" ? " (sold out)" : ""}. In the app: MotoMart → ${i.kind === "merch" ? "RWB Merch" : "Accessories"}${i.link ? ", store link " + i.link : ""}.` }));
         }
       }
     } catch (_) { /* Pookie still works without them */ }
     /* the RWB curated store (Nov 29 2026): the team's picked gear and Ronin parts, a static file on roninwb.in */
     try {
-      const r = await fetch(`${SITE}/app/data/store.json`, { signal: AbortSignal.timeout(4000) });
+      const [r, er] = await Promise.all([fetch(`${SITE}/app/data/store.json`, { signal: AbortSignal.timeout(4000) }),
+        fetch(`${SB_URL}/rest/v1/store_edits?select=id,data,hidden`, { signal: AbortSignal.timeout(3500), headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } }).catch(() => null)]);
       if (r.ok) {
         const d = await r.json();
-        for (const i of (d.items || []) as { n: string; c: string; s?: string; p: number; d?: string; l: string }[]) {
+        /* the team's changes made in the app (file 108): edited fields, hidden = removed */
+        const ed = new Map(((er?.ok ? await er.json().catch(() => []) : []) as { id: string; data: Record<string, unknown>; hidden: boolean }[]).map((e) => [e.id, e]));
+        const items = ((d.items || []) as { i: number; n: string; c: string; s?: string; p: number; d?: string; l: string }[])
+          .flatMap((x) => { const e = ed.get("c" + x.i); return !e ? [x] : e.hidden ? [] : [{ ...x, ...e.data } as typeof x]; });
+        for (const i of items) {
           const t = `${i.c}${i.s ? " › " + i.s : ""}`;
           rows.push(prep({ title: `MotoMart pick: ${i.n} (${t})`, source: "gear",
-            content: `RWB curated MotoMart item: ${i.n}, ${t}, price ₹${i.p}${i.d ? " (" + i.d + ")" : ""}. In the app: MotoMart → New. Store link ${i.l}.` }));
+            content: `RWB curated MotoMart item: ${i.n}, ${t}, price ₹${i.p}${i.d ? " (" + i.d + ")" : ""}. In the app: MotoMart → Accessories. Store link ${i.l}.` }));
         }
       }
     } catch (_) { /* Pookie still works without it */ }
@@ -501,7 +506,7 @@ async function standalone(key: string, models: string[], turns: { role: string; 
   return "";
 }
 
-const VERSION = "pookie-16";
+const VERSION = "pookie-17";
 const list = (s: unknown, dflt: string) => String(s || dflt).split(",").map((x) => x.trim()).filter(Boolean);
 
 /* ---------------- Request ---------------- */

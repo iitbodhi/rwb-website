@@ -5655,9 +5655,9 @@ function listingDetail(l) {
             ${k === 'used' && !own && l.status === 'live' ? `<a class="btn wa block" href="${waTo(l.seller_phone, contact)}" target="_blank" rel="noopener">Message seller on WhatsApp</a>` : ''}
             ${judge && l.status === 'pending' ? `<div class="btns"><button class="btn ghost" data-x="reject">Reject</button><button class="btn" data-x="approve">Approve</button></div>` : ''}
             ${(own && k === 'used' || adm && k === 'merch') && ['live', 'sold'].includes(l.status) ? `<button class="btn ${l.status === 'live' ? '' : 'ghost'} block" data-x="toggle">${l.status === 'live' ? (team ? 'Mark as sold out' : 'Mark as sold') : (team ? 'Back in stock' : 'Put back on sale')}</button>` : ''}
-            ${own && k === 'used' || adm && team && !l.static ? '<button class="btn ghost block" data-x="edit">Edit</button>' : ''}
+            ${own && k === 'used' || adm && team ? '<button class="btn ghost block" data-x="edit">Edit</button>' : ''}
             ${!own && k === 'used' && l.status === 'live' ? `<button class="linkish" data-report="listing" data-ref="${l.id}" data-label="${esc(l.product_name + ' · ' + (l.seller_name || ''))}" style="margin:6px auto 0;display:block;color:var(--muted)">🚩 Report this post</button>` : ''}
-            ${(own || adm) && !l.static ? '<button class="btn danger block" data-x="del">Delete</button>' : ''}
+            ${own || adm ? '<button class="btn danger block" data-x="del">Delete</button>' : ''}
         </div></div>`, body => {
         const ph = body.querySelector('.mm-gal-ph[data-link]'); if (ph) accObs.observe(ph);
         const on = (x, fn) => { const b = body.querySelector(`[data-x=${x}]`); if (b) b.onclick = () => fn(b); };
@@ -5667,7 +5667,7 @@ function listingDetail(l) {
         on('toggle', b => busy(b, async () => { await api.setListingStatus(l.id, l.status === 'live' ? 'sold' : 'live'); await after(l.status === 'live' ? (team ? 'Marked as sold out' : `Marked as sold 🎉 It’s removed after ${SOLD_DAYS} days.`) : 'Back on sale'); }));
         on('share', b => { if (b.disabled) return; b.disabled = true; shareListing(l).catch(er => toast(er.message || 'Could not share', true)).finally(() => { b.disabled = false; }); });
         on('edit', () => team ? teamForm(l, k) : listingForm(l));
-        on('del', b => { if (confirmBox('Delete this post and its photos?')) busy(b, async () => { await api.deleteListing(l); await after('Deleted'); }); });
+        on('del', b => { if (confirmBox(l.static ? 'Remove this item from MotoMart?' : 'Delete this post and its photos?')) busy(b, async () => { await (l.static ? api.hideStoreItem(l.id) : api.deleteListing(l)); await after(l.static ? 'Removed from MotoMart' : 'Deleted'); }); });
     });
 }
 
@@ -5848,7 +5848,7 @@ function teamForm(l = null, kind = 'new') {
         };
         body.querySelectorAll('.seg [data-k]').forEach(b => b.onclick = () => setKind(b.dataset.k));
         setKind(k);
-        photoPicker(body, kept, removed, added, 3, () => { hint(); if (image_url && !pvBox.hidden) drawPv('ok'); });
+        photoPicker(body, kept, removed, added, l?.static ? 1 : 3, () => { hint(); if (image_url && !pvBox.hidden) drawPv('ok'); });
         if (image_url) drawPv('ok');
         link.addEventListener('change', fetchPv);
         link.addEventListener('paste', () => setTimeout(fetchPv, 50));
@@ -5863,7 +5863,8 @@ function teamForm(l = null, kind = 'new') {
                 seller_name: null, seller_phone: null, wa_orders: false,
                 size: null, age: null, condition: null, reason: null };
             busy(e.submitter, async () => {
-                await api.saveListing(rec, added.map(a => a.file), removed);
+                if (l?.static) await api.saveStoreItem(l.id, { n: rec.product_name, c: rec.category, s: rec.subcat, p: rec.price, d: rec.details, l: rec.link, m: rec.image_url }, added[0]?.file || null, l.image_url);   /* curated item (file 108): only the change is saved; a new photo goes to GitHub */
+                else await api.saveListing(rec, added.map(a => a.file), removed);
                 added.forEach(a => URL.revokeObjectURL(a.url));
                 await load.listings(true); closeSheet();
                 mmState.branch = k; mmState.cat = 'all'; mmState.sub = '';

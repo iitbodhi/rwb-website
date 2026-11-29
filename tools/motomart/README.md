@@ -2,7 +2,7 @@
 
 The team's hand-picked MotoMart accessories (New tab) live in `app/data/store.json`, a static file on roninwb.in,
 not in Supabase (no Supabase egress). The app (`storeItems` in app/js/api.js), the website (`loadMotomart` in
-js/shared.js) and Pookie (ask-ronin) read it. Items are read-only in the app; change them by rebuilding the file.
+js/shared.js) and Pookie (ask-ronin) read it. Admins and coordinators can edit or delete items in the app (since Nov 29 2026, file 108): the changes live in the Supabase table `store_edits` (id `c<i>`, `data` = changed short keys, `hidden` = deleted) and are laid over this file. Before rebuilding, export `store_edits` and apply it to the build (edited fields, drop hidden ones), or keep every item's `i` the same; afterwards clear the folded rows (`delete from store_edits where true`).
 
 Format: `{v, items:[{i, n name, c category, s type, p price, d details, l link, m image, t published}]}`.
 

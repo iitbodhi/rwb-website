@@ -285,7 +285,7 @@ iPhone: open roninwb.in/app in Safari → Share → Add to Home Screen.
 k: admin panel, coordinator panel, approvals, team tools, moderator
 b: app
 Admins get an Admin panel (Home → Admin → Open): Approvals (new join requests: New / On hold / Rejected), MotoMart (approve posts), Duplicates, Members (edit details, message), Birthdays, Reports, Pookie (check Teach Pookie answers, learn from Guides PDFs) and Guides.
-Coordinators get a Coordinator panel: MotoMart, Pookie answers, Reports and Guides. Accessories from admins and coordinators go live at once (no approval). For other posts, nobody approves their own MotoMart post except admins.
+Admins and coordinators can edit or delete any accessory, including the team's curated picks (open it → Edit or Delete). Coordinators get a Coordinator panel: MotoMart, Pookie answers, Reports and Guides. Accessories from admins and coordinators go live at once (no approval). For other posts, nobody approves their own MotoMart post except admins.
 
 ## Rate the RWB app
 k: rate us, review, play store rating
