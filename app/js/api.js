@@ -298,6 +298,12 @@ async function supabaseApi(url, key) {
         /* RWB team (admins + coordinators, file 86): find members and set anyone's answer, also for members not on the app */
         eventFind: async (id, q) => must(await sb.rpc('event_find_members', { p_event: id, p_q: q })) || [],
         eventTeamSet: async (id, memberId, status, guests = 0) => must(await sb.rpc('event_team_set', { p_event: id, p_member: memberId, p_status: status, p_guests: guests })),
+        /* Warrior Levels + Ride Levels (file 100) */
+        myLevel: async () => must(await sb.rpc('my_level')),
+        levelContact: async () => must(await sb.rpc('level_contact')),
+        attendance: async id => must(await sb.rpc('event_attendance', { p_event: id })) || [],
+        attendSet: async (id, memberId, on) => must(await sb.rpc('event_attend_set', { p_event: id, p_member: memberId, p_on: !!on })),
+        needAttendance: async () => (must(await sb.rpc('events_need_attendance')) || []).map(x => typeof x === 'object' ? Object.values(x)[0] : x),
         /* Going only (file 86): any other answer means "not going" and removes the RSVP */
         async rsvp(eventId, status, guests = 0) {
             if (status !== 'going') { must(await sb.from('event_rsvps').delete().eq('event_id', eventId).eq('user_id', await uid())); return { status: null, guests: 0 }; }
@@ -562,6 +568,7 @@ async function supabaseApi(url, key) {
             return must(r);
         },
         admin: {
+            setLevel: async (id, level) => must(await sb.rpc('admin_set_level', { p_member: id, p_level: level })),
             sheetSync: async () => must(await sb.rpc('admin_sheet_sync')),
             async appCopies() { const r = await sb.rpc('admin_app_copies'); if (r.error) { if (/could not find the function|PGRST202/i.test((r.error.message || '') + (r.error.code || ''))) { window.rwbCopiesWhy = `${r.error.code || ''} ${r.error.message || ''}`.trim(); return null; } throw new Error(r.error.message); } return r.data; },
             async sheetSyncStatus() { const r = await sb.rpc('admin_sheet_sync_status'); if (r.error) { if (/could not find|function/i.test(r.error.message || '')) return null; throw new Error(r.error.message); } return r.data; },
@@ -768,7 +775,8 @@ function demoApi() {
     const wait = (v) => new Promise(r => setTimeout(() => r(clone(v)), 120));
     const authFns = [];
     const isBirthday = (dob, d) => dob && dob.slice(5) === iso(d).slice(5);
-    const demoDir = () => wait(db.members.filter(m => !m.status || m.status === 'active').map(m => ({ id: m.id, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url, bike: m.bike, vrn: m.vrn, vrn_verified: !!m.vrn_verified, bikes: m.member_bikes || null, locality: m.locality, role: m.role, phone: ['superadmin', 'admin', 'coordinator'].includes(m.role) ? m.phone : null, on_app: !!m.user_id, avg_kmpl: m.user_id === 'me' ? m.avg_kmpl : ({ 2: 41.9, 3: 44.6, 4: 36.8, 5: 38.2 })[m.id] ?? null })).sort((a, b) => a.full_name.localeCompare(b.full_name)));
+    const TEAM = ['coordinator', 'admin', 'superadmin'], demoLv = m => m.warrior_level || (TEAM.includes(m.role) ? 4 : 1);
+    const demoDir = () => wait(db.members.filter(m => !m.status || m.status === 'active').map(m => ({ id: m.id, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url, bike: m.bike, vrn: m.vrn, vrn_verified: !!m.vrn_verified, bikes: m.member_bikes || null, locality: m.locality, role: m.role, phone: ['superadmin', 'admin', 'coordinator'].includes(m.role) ? m.phone : null, on_app: !!m.user_id, warrior_level: demoLv(m), avg_kmpl: m.user_id === 'me' ? m.avg_kmpl : ({ 2: 41.9, 3: 44.6, 4: 36.8, 5: 38.2 })[m.id] ?? null })).sort((a, b) => a.full_name.localeCompare(b.full_name)));
 
     return {
         demo: true,
@@ -951,7 +959,7 @@ function demoApi() {
         myRsvps: () => wait((db.rsvps || []).filter(r => r.user_id === 'me')),
         eventPeople: id => wait((db.rsvps || []).filter(r => r.event_id === id && r.status === 'going').map(r => { const m = rsvpMember(r) || {};
             return { full_name: m.full_name || 'Rider', nickname: m.nickname || '', avatar_url: m.avatar_url || null, user_id: r.user_id || null, member_id: m.id ?? null, status: r.status, guests: r.guests,
-                set_by_name: r.set_by ? (r.set_by === 'me' ? 'You' : 'RWB team') : null, on_app: !!r.user_id }; })),
+                set_by_name: r.set_by ? (r.set_by === 'me' ? 'You' : 'RWB team') : null, on_app: !!r.user_id, warrior_level: m.warrior_level || (TEAM.includes(m.role) ? 4 : 1) }; })),
         eventFind: (id, q) => { q = String(q || '').trim().toLowerCase(); if (q.length < 2) return wait([]); const v = q.replace(/[^a-z0-9]/g, '');
             return wait(db.members.filter(m => (m.status || 'active') === 'active' && ((m.full_name || '').toLowerCase().includes(q) || (m.nickname || '').toLowerCase().includes(q) || (v.length >= 3 && (m.vrn || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(v)))).slice(0, 20)
                 .map(m => { const r = (db.rsvps || []).find(x => x.event_id === id && (m.user_id ? x.user_id === m.user_id : x.member_id === m.id));
@@ -966,6 +974,18 @@ function demoApi() {
             if (status === 'going') db.rsvps.push({ event_id: id, ...(uidv ? { user_id: uidv } : { member_id: m.id }), status, guests, set_by: uidv === 'me' ? null : 'me' });
             save(); return wait(status || 'removed');
         },
+        /* Warrior Levels (file 100), demo: rides marked by the team, 5 / 15 / 25 for the next level */
+        myLevel() { const m = db.members.find(x => x.user_id === 'me'), lv = demoLv(m), rides = (db.attendance || []).filter(a => a.member_id === m.id && (!m.level_since || a.at >= m.level_since)).length;
+            return wait({ level: lv, rides, need: lv < 4 ? [5, 15, 25][lv - 1] : null, total: (db.attendance || []).filter(a => a.member_id === m.id).length }); },
+        levelContact: () => { const m = db.members.find(x => /sayantan/i.test(x.full_name || '')) || db.members.find(x => x.role === 'admin' && x.user_id !== 'me') || db.members[1]; return wait(m ? { phone: m.phone || '9000000002', name: (m.full_name || 'Admin').split(' ')[0] } : null); },
+        attendance(id) { const going = (db.rsvps || []).filter(r => r.event_id === id && r.status === 'going').map(r => rsvpMember(r)).filter(Boolean), att = (db.attendance || []).filter(a => a.event_id === id).map(a => a.member_id);
+            const ids = [...new Set([...going.map(m => m.id), ...att])];
+            return wait(ids.map(mid => { const m = db.members.find(x => x.id === mid) || {}; return { member_id: mid, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url || null, warrior_level: m.warrior_level || (TEAM.includes(m.role) ? 4 : 1), going: going.some(g => g.id === mid), attended: att.includes(mid) }; })); },
+        attendSet(id, memberId, on) { db.attendance ||= []; db.attendance = db.attendance.filter(a => !(a.event_id === id && a.member_id === memberId)); const m = db.members.find(x => x.id === memberId);
+            if (on) { db.attendance.push({ event_id: id, member_id: memberId, at: new Date().toISOString() }); let lv = m.warrior_level || 1;
+                while (lv < 4 && db.attendance.filter(a => a.member_id === memberId && (!m.level_since || a.at >= m.level_since)).length >= [5, 15, 25][lv - 1]) { lv++; m.level_since = new Date(Date.now() + 1).toISOString(); } m.warrior_level = lv; }
+            save(); return wait(m.warrior_level || 1); },
+        needAttendance: () => wait(db.events.filter(e => e.status === 'live' && new Date(e.ends_at || new Date(new Date(e.starts_at).getTime() + 6 * 36e5)) < new Date() && (db.rsvps || []).some(r => r.event_id === e.id && r.status === 'going') && !(db.attendance || []).some(a => a.event_id === e.id)).map(e => e.id)),
         async eventCover(eventId, file) { const e = db.events.find(x => x.id === eventId); e.cover_url = file ? await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); }) : null; save(); return wait(e.cover_url); },
         async rsvp(eventId, status, guests = 0) { db.rsvps ||= []; const e = db.events.find(x => x.id === eventId); if (status !== 'going') { db.rsvps = db.rsvps.filter(x => !(x.event_id === eventId && x.user_id === 'me')); save(); return wait({ status: null, guests: 0 }); } if (!e.allow_guests) guests = 0; if (e.capacity && (db.rsvps.filter(x => x.event_id === eventId && x.status === 'going' && x.user_id !== 'me').reduce((a, x) => a + 1 + (x.guests || 0), 0) + 1 + guests) > e.capacity) throw new Error('Sorry, this event is full.'); const r = db.rsvps.find(x => x.event_id === eventId && x.user_id === 'me'); if (r) Object.assign(r, { status, guests, set_by: null }); else db.rsvps.push({ event_id: eventId, user_id: 'me', status, guests }); save(); return wait({ status, guests }); },
         async saveEvent(rec) { let row; if (rec.id) { row = db.events.find(e => e.id === rec.id); Object.assign(row, rec); } else { row = { status: 'live', ...rec, id: nid(), created_by: 'me' }; db.events.push(row); } save(); return wait(row); },
@@ -1070,6 +1090,7 @@ function demoApi() {
 
         report: (kind, ref, label, reason, details) => { (db.reports ??= []).unshift({ id: Date.now(), created_at: new Date().toISOString(), reporter_name: me().full_name, kind, ref, label, reason, details: details || null, status: 'open' }); save(); return wait(1); },
         admin: {
+            setLevel(id, level) { const m = db.members.find(x => x.id === id); if (['admin', 'superadmin'].includes(m.role) && me().role !== 'superadmin') throw new Error('Only the super admin can change an admin\'s Warrior Level'); m.warrior_level = level; m.level_since = new Date().toISOString(); save(); return wait(level); },
             sheetSync() { db.syncReq = new Date().toISOString(); setTimeout(() => { db.syncLast = { at: new Date().toISOString(), summary: 'Sync done. Empty rows removed: 0. Cells updated from the app: 3 on 2 rows. Added: 1. Moved to Removed members: 0. (demo)' }; save(); }, 3000); save(); return wait('started'); },
             sheetSyncStatus: () => wait({ requested: db.syncReq || null, last: db.syncLast || null }),
             appCopies: () => wait(db.members.filter(m => m.user_id && m.status !== 'left' && m.status !== 'removed').map((m, i) => ({ member_id: m.id, full_name: m.full_name, nickname: m.nickname, phone: m.phone, avatar_url: m.avatar_url, copy: ['play', 'apk', 'browser', 'apk', 'none'][i % 5], build: [124, 123, null, 116, null][i % 5], seen_at: new Date(Date.now() - i * 864e5).toISOString(), apk_too: i % 5 === 0 }))),

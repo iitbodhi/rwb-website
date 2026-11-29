@@ -418,6 +418,40 @@ const unread = () => (state.news || []).some(n => n.id > seenNews());
 const initials = m => (m?.full_name || '?').split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 /* profile photo if the member added one, otherwise their initials */
 const face = (m, cls = 'avatar') => `<span class="${cls}">${m?.avatar_url ? `<img src="${esc(m.avatar_url)}" alt=""${seenImg.has(m.avatar_url) ? ' decoding="sync"' : ' loading="lazy"'} onerror="this.remove()">` : ''}<i>${esc(initials(m))}</i></span>`;
+/* ---------- Warrior Levels (riders) and Ride Levels (events), file 100 (Nov 29 2026, Bodhi) ----------
+   Level 1 bronze, 2 silver, 3 gold, 4 RWB ember. A coloured ring + "Level N" tag in the members list, Going lists,
+   Me and the admin member sheet (never on Track). Everyone sees everyone's level; riders can't hide it. */
+const LEVELS = { 1: 'Bronze', 2: 'Silver', 3: 'Gold', 4: 'Ember' }, LEVEL_STEPS = [5, 15, 25];
+const lvOf = m => Math.min(4, Math.max(1, Number(m?.warrior_level) || (['coordinator', 'admin', 'superadmin'].includes(m?.role) ? 4 : 1)));
+const lvFace = (m, cls = 'avatar') => `<span class="lv-ring lv${lvOf(m)}">${face(m, cls)}</span>`;
+const lvTag = (m, long = false) => `<span class="lv-tag lv${lvOf(m)}">${long ? 'Warrior ' : ''}Level ${lvOf(m)}</span>`;
+const rlOf = e => Math.min(4, Math.max(1, Number(e?.ride_level) || 1));
+const INFO_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const lvDots = n => `<span class="lv-dots">${[1, 2, 3, 4].map(k => `<i class="lv${k}${k <= n ? ' on' : ''}"></i>`).join('')}</span>`;
+function levelInfo(mine = null) {
+    const L = lvOf(state.me), rows = [1, 2, 3, 4].map(k => `<div class="lvi-row"><span class="lv-ring lv${k}"><span class="avatar sm"><i>${k}</i></span></span><span class="grow"><b>Warrior Level ${k}</b><span class="small muted">${k === 1 ? 'Everyone starts here' : `${LEVEL_STEPS.slice(0, k - 1).reduce((a, b) => a + b, 0)} RWB rides in all (${LEVEL_STEPS[k - 2]} at Level ${k - 1})`}</span></span>${k === L ? '<span class="badge orange">You</span>' : ''}</div>`).join('');
+    openSheet('Warrior Levels', `<div class="lvi">${rows}</div>
+        ${mine && mine.need && L < 4 ? `<div class="lvi-prog"><b>${mine.rides} of ${mine.need} rides</b> to Warrior Level ${L + 1}<span class="lvi-bar"><i style="width:${Math.min(100, mine.rides / mine.need * 100)}%"></i></span></div>` : ''}
+        <ul class="lvi-list"><li>Ride with RWB: every ride event the RWB team marks you as <b>attended</b> counts.</li>
+        <li>Higher levels open harder rides: you can join any ride up to your level.</li>
+        <li>Admins can move riders up or down. The RWB team is Level 4.</li>
+        <li>Everyone can see each rider's level.</li></ul>`);
+}
+function rideLevelInfo(e) {
+    const rl = rlOf(e), L = lvOf(state.me), ok = L >= rl || isMod();
+    openSheet(`Ride Level ${rl}`, `<div class="lvi">${[1, 2, 3, 4].map(k => `<div class="lvi-row${k === rl ? ' on' : ''}"><span class="rl-chip rl${k}">Ride Level ${k}</span><span class="grow small muted">${k === 1 ? 'Open to every warrior' : `Warrior Level ${k} and above`}</span></div>`).join('')}</div>
+        <p class="small" style="margin:12px 0">${ok ? `You're <b>Warrior Level ${L}</b>, so you can join this ride.` : `This ride is for <b>Warrior Level ${rl}</b> and above. You're <b>Warrior Level ${L}</b>.`}</p>
+        ${ok ? '' : '<button class="btn block" data-x="ask">Message admin to join</button>'}`, body => { const b = body.querySelector('[data-x=ask]'); if (b) b.onclick = () => askToJoin(e, b); });
+}
+/* "Message admin to join": WhatsApp to the founder (level_contact), with the ride and the rider's level */
+async function askToJoin(e, btn) {
+    busy(btn, async () => {
+        const c = state.lvContact ??= await api.levelContact().catch(() => null);
+        if (!c?.phone) { toast('Couldn\'t find the admin\'s number. Ask on the RWB WhatsApp group.', true); return; }
+        const when = tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' });
+        openWA(waTo(c.phone, `Hi ${c.name || 'Sayantan'}, I'm ${realFirst(state.me)} (Warrior Level ${lvOf(state.me)}). I'd like to join "${e.title}" on ${when} (Ride Level ${rlOf(e)}). Could you please add me? 🙏`));
+    });
+}
 const CREW_F = all => { const n = all.filter(m => m.on_app).length; return { all: 'Everyone', app: `On app (${n})`, noapp: `Not on app (${all.length - n})` }; };
 const CREW_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.4.2 4 1.7 4.5 4.4"/></svg>';
 const CAL_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.8 14h.01M12 14h.01M16.2 14h.01M7.8 17.2h.01M12 17.2h.01" stroke-width="2.4"/></svg>';
@@ -2161,6 +2195,7 @@ async function viewEvents() {
         ${list.length ? `<div class="list">${list.map(e => eventCard(e, d)).join('')}</div>`
             : `<div class="card empty"><b>${tab === 'up' ? 'No upcoming events' : 'No past events yet'}</b>${tab === 'up' ? (isMod() ? 'Create a ride or meet-up and every member gets a notification.' : 'Rides and meet-ups posted by the RWB team show up here.') : ''}</div>`}`;
     actions = { evt: el => location.hash = '#events/' + el.dataset.id, 'evt-new': () => eventForm(), 'evt-import': () => importSheetEvents(), 'evt-tab': el => { state.evtTab = el.dataset.t; viewEvents(); } };
+    if (isMod() && !isFam() && !state.needAttAt) { state.needAttAt = Date.now(); api.needAttendance?.().then(ids => { const was = JSON.stringify(state.needAtt || []); state.needAtt = ids || []; if (stillHere(n) && JSON.stringify(state.needAtt) !== was) viewEvents(); }).catch(() => { state.needAtt = []; }); }
 }
 function faceStack(faces = [], more = 0) {
     return `<span class="faces">${faces.map(f => face(f, 'avatar xs')).join('')}${more > 0 ? `<span class="avatar xs more">+${more}</span>` : ''}</span>`;
@@ -2172,12 +2207,13 @@ const evtCover = (e, cls = '') => e.cover_url
 function eventCard(e, d) {
     const c = d.counts[e.id] || { going: 0, guests: 0, faces: [] }, me = d.mine[e.id], fam = isFam();
     const n = c.going + c.guests, past = evtPast(e), off = e.status === 'cancelled';
-    return `<button class="card tap evt-card v2${off ? ' cancelled' : ''}${past ? ' past' : ''}" data-act="evt" data-id="${e.id}">
+    const need = isMod() && past && !off && (state.needAtt || []).includes(e.id);
+    return `<button class="card tap evt-card v2 rl${rlOf(e)}${off ? ' cancelled' : ''}${past ? ' past' : ''}" data-act="evt" data-id="${e.id}">
         ${evtCover(e, 'sm')}
         <span class="evt-cbody">
-            <span class="evt-crow">${evtTile(e)}<span class="grow">${evtEyebrow(e)}<b>${esc(e.title)}</b><span class="evt-fact">${EVT_ICON.clock}${esc(evtWhen(e, true))}</span>${e.location ? `<span class="evt-fact">${EVT_ICON.pin}${esc(e.location)}</span>` : ''}${!off && !past ? evtSlots(e, n) : ''}</span></span>
+            <span class="evt-crow">${evtTile(e)}<span class="grow"><span class="rl-chip rl${rlOf(e)}">Ride Level ${rlOf(e)}</span>${evtEyebrow(e)}<b>${esc(e.title)}</b><span class="evt-fact">${EVT_ICON.clock}${esc(evtWhen(e, true))}</span>${e.location ? `<span class="evt-fact">${EVT_ICON.pin}${esc(e.location)}</span>` : ''}${!off && !past ? evtSlots(e, n) : ''}</span></span>
             <span class="evt-meta">${off ? '<span class="badge">Cancelled</span>' : `${n ? faceStack(c.faces, c.going - c.faces.length) : ''}<span class="small muted">${n ? `${n} ${past ? 'went' : 'going'}` : past ? 'Past event' : 'Be the first to join'}</span>`}
-                ${me ? `<span class="evt-me going">${past ? 'You went' : "You're going"}</span>` : !off && !past && !fam ? '<span class="evt-me ask">Join</span>' : ''}</span>
+                ${need ? '<span class="evt-me att">Mark attendance</span>' : me ? `<span class="evt-me going">${past ? 'You went' : "You're going"}</span>` : !off && !past && !fam ? (lvOf(state.me) >= rlOf(e) || isMod() ? '<span class="evt-me ask">Join</span>' : `<span class="evt-me lock">Level ${rlOf(e)}+</span>`) : ''}</span>
         </span></button>`;
 }
 state.evPeople = {};
@@ -2193,23 +2229,25 @@ async function eventPage(e) {
     const going = people, guests = going.reduce((a, p) => a + p.guests, 0), cnt = d.counts[e.id];
     const headcount = cached ? going.length + guests : cnt ? cnt.going + cnt.guests : 0;
     const live = e.status === 'live', past = evtPast(e), full = !!e.capacity && headcount >= e.capacity;
+    const lvOk = mod || lvOf(state.me) >= rlOf(e), started = new Date(e.starts_at) <= new Date();
     /* the RWB team (admins + coordinators) can add or take anyone off the list (file 86), also after the event */
     const team = mod && !fam && live && !!cached && people.every(p => 'member_id' in p);
-    const row = p => `<div class="row">${face(p, 'avatar sm')}<span class="grow">${esc(firstName(p))}${p.user_id && p.user_id === myUid ? ' <span class="muted">(you)</span>' : ''}${p.set_by_name || (mod && p.on_app === false) ? `<span class="evt-by">${[mod && p.on_app === false ? 'Not on the app' : '', p.set_by_name ? 'Added by ' + esc(p.set_by_name) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${p.guests ? '<span class="badge">+1 guest</span>' : ''}${team && p.member_id != null ? `<button class="evt-pm" data-act="evt-pm" data-m="${p.member_id}" aria-label="Change ${esc(firstName(p))}">${EVT_ICON.edit}</button>` : ''}</div>`;
+    const row = p => `<div class="row">${lvFace(p, 'avatar sm')}<span class="grow">${esc(firstName(p))} ${lvTag(p)}${p.user_id && p.user_id === myUid ? ' <span class="muted">(you)</span>' : ''}${p.set_by_name || (mod && p.on_app === false) ? `<span class="evt-by">${[mod && p.on_app === false ? 'Not on the app' : '', p.set_by_name ? 'Added by ' + esc(p.set_by_name) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${p.guests ? '<span class="badge">+1 guest</span>' : ''}${team && p.member_id != null ? `<button class="evt-pm" data-act="evt-pm" data-m="${p.member_id}" aria-label="Change ${esc(firstName(p))}">${EVT_ICON.edit}</button>` : ''}</div>`;
     const when = evtMulti(e)
         ? `<div><span>Starts</span><b>${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</b><em>${esc(evtTime(e.starts_at))}</em></div><i class="evt-wto" aria-hidden="true">→</i><div><span>Ends</span><b>${esc(tfmt(e.ends_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</b><em>${esc(evtTime(e.ends_at))}</em></div>`
         : `<div><span>When</span><b>${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</b><em>${esc(evtTime(e.starts_at))}${e.ends_at ? ' – ' + esc(evtTime(e.ends_at)) : ''}</em></div>`;
     const calBtn = live && !past ? `<a class="evt-calbtn" href="${esc(gcalUrl(e))}" target="_blank" rel="noopener" aria-label="Add to calendar">${ICON.cal}</a>` : '';
     const join = !live || past || fam ? (calBtn ? `<div class="evt-jrow">${calBtn}</div>` : '')
         : `<div class="evt-jrow">${me ? `<div class="evt-join on"><span class="evt-yes">✓ You're going</span><button class="link-btn" data-act="rsvp" data-s="no">Not going</button></div>`
-            : full ? '<button class="btn evt-go" disabled>Event full</button>' : '<button class="btn evt-go" data-act="rsvp" data-s="going">I\'m going 🏍️</button>'}${calBtn}</div>
+            : full ? '<button class="btn evt-go" disabled>Event full</button>' : !lvOk ? `<button class="btn evt-go lock" data-act="rl-ask">Message admin to join</button>` : '<button class="btn evt-go" data-act="rsvp" data-s="going">I\'m going 🏍️</button>'}${calBtn}</div>
+            ${!me && !lvOk && live && !past ? `<p class="small muted rl-note">Ride Level ${rlOf(e)} · you're Warrior Level ${lvOf(state.me)}</p>` : ''}
             ${me && e.allow_guests ? `<label class="switch evt-guestsw">Bringing a guest (+1)<input type="checkbox" id="evt-guest"${me.guests ? ' checked' : ''}></label>` : ''}`;
     app.innerHTML = top('Events') + `
         <a class="back-link" href="#events">‹ All events</a>
-        <section class="card evt-hero v2${live ? '' : ' cancelled'}">
+        <section class="card evt-hero v2 rl${rlOf(e)}${live ? '' : ' cancelled'}">
             <div class="evt-cwrap">${evtCover(e, 'big')}${mod && !fam ? `<button class="evt-sharebtn" data-act="evt-share" aria-label="Share event">${EVT_ICON.share}</button>` : ''}</div>
             <div class="evt-hbody">
-                ${evtEyebrow(e)}<h2 class="evt-title">${esc(e.title)}</h2>${!live ? '<span class="badge">Cancelled</span>' : past ? '<span class="badge">Ended</span>' : ''}
+                <span class="rl-row"><span class="rl-chip rl${rlOf(e)}">Ride Level ${rlOf(e)}</span><button class="rl-i" data-act="rl-info" aria-label="About Ride Levels">${INFO_I}</button></span>${evtEyebrow(e)}<h2 class="evt-title">${esc(e.title)}</h2>${!live ? '<span class="badge">Cancelled</span>' : past ? '<span class="badge">Ended</span>' : ''}
                 <div class="evt-when">${when}</div>
                 ${e.location ? `<div class="evt-place v2">${EVT_ICON.pin}<b>${esc(e.location)}</b>${mapsUrl(e) ? `<a href="${esc(mapsUrl(e))}" target="_blank" rel="noopener">Maps ↗</a>` : ''}</div>` : ''}
                 ${live && !past && e.capacity ? evtSlots(e, headcount) : ''}
@@ -2221,6 +2259,7 @@ async function eventPage(e) {
         ${rideLive(e)}
         <section class="section"><div class="evt-whohead"><h2>${past ? 'Who went' : "Who's going"}${cached && headcount ? ` <span class="muted">${headcount}</span>` : ''}</h2>${team ? `<span class="btns">${going.length ? '<button class="btn sm ghost" data-act="evt-copy">Share list</button>' : ''}<button class="btn sm" data-act="evt-add">＋ Add rider</button></span>` : ''}</div>
             <div class="card">${!cached ? SKEL(2) : going.length ? `<div class="evt-plist">${going.map(row).join('')}</div>${guests ? `<p class="small muted" style="margin-top:10px">${going.length} rider${going.length === 1 ? '' : 's'} + ${guests} guest${guests === 1 ? '' : 's'}</p>` : ''}` : `<p class="muted small">${past ? 'Nobody was on the list.' : fam ? 'Nobody yet.' : 'Nobody yet. Be the first!'}</p>`}</div></section>
+        ${mod && !fam && live && started ? `<section class="section"><div class="evt-whohead"><h2>Attendance</h2><button class="btn sm" data-act="att">${(state.needAtt || []).includes(e.id) ? 'Mark attendance' : 'Edit'}</button></div><div class="card"><p class="small muted" id="att-sum">…</p></div></section>` : ''}
         ${fam ? '' : `<section class="section" id="exp-sec"><h2>Expenses</h2><div id="exp-body">${me || mod ? SKEL(2) : `<div class="card empty"><b>Split costs with the group</b>Join the event to see and add shared expenses.</div>`}</div></section>`}
         ${mod ? `<section class="section"><h2>Organiser</h2><div class="btns">${live ? '<button class="btn ghost" data-act="evt-edit">Edit</button><button class="btn ghost" data-act="evt-cancel">Cancel event</button>' : ''}<button class="btn danger" data-act="evt-del">Delete</button></div></section>` : ''}`;
     actions = {
@@ -2229,6 +2268,9 @@ async function eventPage(e) {
             await api.rsvp(e.id, go ? 'going' : 'no', 0); delete state.evPeople[e.id]; await loadEvents(true); toast(go ? "You're going 🏍️ Everyone can see you joined." : "You're off the list"); render(); }),
         'evt-share': b => { if (b.disabled) return; b.disabled = true; shareEvent(e, headcount).catch(er => toast(er.message || 'Could not share', true)).finally(() => { b.disabled = false; }); },
         'evt-edit': () => eventForm(e),
+        'rl-info': () => rideLevelInfo(e),
+        'rl-ask': b => askToJoin(e, b),
+        att: () => attendanceSheet(e),
         'evt-add': () => evtTeamFind(e),
         'evt-pm': b => { const p = people.find(x => String(x.member_id) === b.dataset.m); if (p) evtTeamPick(e, { member_id: p.member_id, full_name: p.full_name, nickname: p.nickname, avatar_url: p.avatar_url, on_app: p.on_app, status: 'going', guests: p.guests }); },
         'evt-copy': () => evtShareList(e, going),
@@ -2238,6 +2280,7 @@ async function eventPage(e) {
     };
     const g = $('#evt-guest'); if (g) g.onchange = () => busy(null, async () => { try { await api.rsvp(e.id, 'going', g.checked ? 1 : 0); } catch (er) { g.checked = false; throw er; } delete state.evPeople[e.id]; await loadEvents(true); toast(g.checked ? 'Guest added' : 'Guest removed'); render(); });
     if (!fam && cached && (me || mod)) drawExpenses(e, going, myUid);
+    const attSum = $('#att-sum'); if (attSum) api.attendance(e.id).then(r => { if (!stillHere(n)) return; const a = r.filter(x => x.attended).length, g = r.filter(x => x.going).length; attSum.textContent = a ? `${a} attended${g ? ` · ${g} were going` : ''}` : `Not marked yet${g ? ` · ${g} were going` : ''}`; }).catch(() => { attSum.textContent = ''; });
     const dsc = $('#evt-desc'), more = $('#evt-more');   /* About: 3 lines, Show more / Show less */
     if (dsc && more) { if (dsc.scrollHeight > dsc.clientHeight + 4) { more.hidden = false; more.onclick = () => { const open = dsc.classList.toggle('clamp'); more.textContent = open ? 'Show more' : 'Show less'; }; } else dsc.classList.remove('clamp'); }
 }
@@ -2329,6 +2372,30 @@ async function evtTeamSaved(e, msg) {
     if (location.hash === '#events/' + e.id) render();
 }
 /* search members (name, nickname, bike number or last 4+ digits of the phone) */
+/* the RWB team: who came on this ride (each marked ride counts towards the rider's Warrior Level, file 100) */
+function attendanceSheet(e, list = null) {
+    openSheet('Attendance', `<p class="small muted" style="margin:-4px 0 10px">${esc(e.title)} · ${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</p><div id="att-list">${list ? '' : SKEL(4)}</div>
+        <button class="btn ghost block" data-x="add" style="margin-top:12px">＋ Add someone who came</button>
+        <div id="att-find" hidden><input class="search" type="search" id="att-q" placeholder="Search name or bike number" aria-label="Search members" style="margin-top:10px"><div class="list" id="att-res"></div></div>`, async body => {
+        const box = body.querySelector('#att-list');
+        let rows = list || await api.attendance(e.id).catch(er => { toast(er.message, true); return []; });
+        const draw = () => { box.innerHTML = rows.length ? `<div class="group">${rows.map((r, i) => `<label class="att-row">${lvFace(r, 'avatar sm')}<span class="grow"><b>${esc(firstName(r))}</b> ${lvTag(r)}<span class="small muted">${r.going ? 'Was going' : 'Added by the team'}</span></span><span class="switch-only"><input type="checkbox" data-i="${i}"${r.attended ? ' checked' : ''}></span></label>`).join('')}</div>` : '<div class="card empty">Nobody was on the Going list. Add who came.</div>'; };
+        draw();
+        box.onchange = ev => { const cb = ev.target.closest('input[data-i]'); if (!cb) return; const r = rows[Number(cb.dataset.i)], was = lvOf(r);
+            busy(null, async () => { try { const lv = await api.attendSet(e.id, r.member_id, cb.checked); r.attended = cb.checked; r.warrior_level = lv;
+                    state.needAtt = (state.needAtt || []).filter(x => x !== e.id); state.dir = null; delete state.evPeople[e.id];
+                    if (lv > was) toast(`🏅 ${firstName(r)} is now Warrior Level ${lv}!`); draw(); }
+                catch (er) { cb.checked = !cb.checked; throw er; } }); };
+        const find = body.querySelector('#att-find'), q = body.querySelector('#att-q'), res = body.querySelector('#att-res');
+        body.querySelector('[data-x=add]').onclick = () => { find.hidden = false; q.focus(); };
+        let t, hits = [];
+        q.oninput = () => { clearTimeout(t); t = setTimeout(async () => { hits = (await api.eventFind(e.id, q.value).catch(() => [])).filter(m => !rows.some(r => r.member_id === m.member_id));
+            res.innerHTML = hits.map((m, i) => `<button class="bike-row" data-h="${i}">${face(m, 'avatar sm')}<span class="grow">${esc(m.full_name)}</span><span class="btn sm">Came</span></button>`).join('') || (q.value.trim().length >= 2 ? '<p class="small muted">No one found.</p>' : ''); }, 250); };
+        res.onclick = ev => { const b = ev.target.closest('[data-h]'); if (!b) return; const m = hits[Number(b.dataset.h)];
+            busy(b, async () => { const lv = await api.attendSet(e.id, m.member_id, true); rows.push({ member_id: m.member_id, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url, warrior_level: lv, going: false, attended: true });
+                state.needAtt = (state.needAtt || []).filter(x => x !== e.id); q.value = ''; res.innerHTML = ''; find.hidden = true; draw(); }); };
+    });
+}
 function evtTeamFind(e) {
     openSheet('Add a rider', `<input type="search" id="evf-q" class="evt-find" placeholder="Name, nickname, bike number or phone" autocomplete="off" enterkeyhint="search" aria-label="Search members">
         <div id="evf-res" class="group evt-findres"></div>`, body => {
@@ -2448,6 +2515,7 @@ function eventForm(e = null) {
         <label>Reminder<select name="reminder">${REMINDERS.map(([v, t]) => `<option value="${v ?? ''}"${v === r.reminder_minutes ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
         <div class="grid2"><label>Tag <span class="hint">(optional)</span><select name="tag_pick">${['', ...EVT_TAGS, 'Custom'].map(t => `<option value="${esc(t)}"${t === tagPick ? ' selected' : ''}>${t ? esc(t) : 'No tag'}</option>`).join('')}</select></label>
             <label>Slots <span class="hint">(optional)</span><input name="capacity" type="number" inputmode="numeric" min="1" max="10000" placeholder="No limit" value="${r.capacity || ''}"></label></div>
+        <div class="rl-pick"><span class="rl-plabel">Ride Level</span><div class="rl-opts" role="radiogroup" aria-label="Ride Level">${[1, 2, 3, 4].map(k => `<label class="rl-opt rl${k}"><input type="radio" name="ride_level" value="${k}"${k === rlOf(r) ? ' checked' : ''}><span>${k}</span></label>`).join('')}</div><span class="small muted" id="rl-hint">${rlOf(r) === 1 ? 'Open to every warrior' : `Warrior Level ${rlOf(r)} and above`}</span></div>
         <label id="tag-custom"${tagPick === 'Custom' ? '' : ' hidden'}>Custom tag<input name="tag" maxlength="40" placeholder="e.g. Night Ride" value="${esc(tagPick === 'Custom' ? r.tag || '' : '')}"></label>
         <label class="switch"><span>Show on roninwb.in<span class="hint" style="display:block">Title, date, place and slots left appear on the website's Events</span></span><input type="checkbox" name="on_website"${r.on_website !== false ? ' checked' : ''}></label>
         <label class="switch"><span>Allow guests<span class="hint" style="display:block">People can bring one additional guest</span></span><input type="checkbox" name="allow_guests"${r.allow_guests ? ' checked' : ''}></label>
@@ -2478,6 +2546,7 @@ function eventForm(e = null) {
             if (!same && f.d1.value && (!f.d2.value || f.d2.value <= f.d1.value)) f.d2.value = nextDay(f.d1.value);
         };
         sd.onchange = syncEnd; f.d1.addEventListener('change', syncEnd); syncEnd();
+        body.querySelector('.rl-opts').onchange = () => { const k = Number(f.ride_level.value) || 1; body.querySelector('#rl-hint').textContent = k === 1 ? 'Open to every warrior' : `Warrior Level ${k} and above`; };
         f.tag_pick.onchange = () => { const c = f.tag_pick.value === 'Custom'; body.querySelector('#tag-custom').hidden = !c; if (c) setTimeout(() => f.tag.focus(), 30); };
         if (!e) setTimeout(() => f.title.focus(), 60);
         f.onsubmit = ev => {
@@ -2491,7 +2560,7 @@ function eventForm(e = null) {
             const rec = { id: e?.id, title: v.title.trim(), description: v.description.trim() || null, starts_at: starts.toISOString(), ends_at: ends ? ends.toISOString() : null,
                 location: v.location.trim() || null, map_url: v.map_url.trim() || null, call_link: v.call_link.trim() || null,
                 reminder_minutes: v.reminder === '' ? null : Number(v.reminder), allow_guests: !!f.allow_guests.checked,
-                tag: (v.tag_pick === 'Custom' ? (v.tag || '').trim() : v.tag_pick) || null, capacity: v.capacity ? Math.max(1, Math.round(Number(v.capacity))) : null, on_website: !!f.on_website.checked };
+                tag: (v.tag_pick === 'Custom' ? (v.tag || '').trim() : v.tag_pick) || null, ride_level: Number(v.ride_level) || 1, capacity: v.capacity ? Math.max(1, Math.round(Number(v.capacity))) : null, on_website: !!f.on_website.checked };
             busy(ev.submitter, async () => { const saved = await api.saveEvent(rec);
                 if (cov.changed) { try { await api.eventCover(e?.id ?? saved.id, cov.file); } catch (er) { toast('The event is saved, but the photo wasn\'t: ' + er.message, true); } }
                 await loadEvents(true); closeSheet(); toast(e ? 'Saved. Members are told if the time or place changed.' : 'Published. Members are notified.'); location.hash = '#events/' + (e?.id ?? saved?.id ?? ''); render(); });
@@ -4062,8 +4131,8 @@ function viewMe() {
     const theme = getTheme();
     app.innerHTML = top('Me') + `
         <section class="profile me-hero">
-            <label class="photo-pick" aria-label="Change profile photo">${face(m, 'avatar xl')}<span class="cam">📷</span><input type="file" accept="image/*,.heic,.heif" id="pic" hidden></label>
-            <div class="grow"><h2>${esc(firstName(m))}</h2><p class="muted">${m.full_name && m.full_name !== firstName(m) ? esc(m.full_name) + ' · ' : ''}${esc(role)}</p></div>
+            <span class="lv-wrap"><label class="photo-pick" aria-label="Change profile photo">${lvFace(m, 'avatar xl')}<span class="cam">📷</span><input type="file" accept="image/*,.heic,.heif" id="pic" hidden></label><button class="lv-i" data-act="lv-info" aria-label="About Warrior Levels">${INFO_I}</button></span>
+            <div class="grow"><h2>${esc(firstName(m))}</h2>${isFam() ? '' : `<p class="me-lv">${lvTag(m, true)}<span class="small muted" id="me-lvp"></span></p>`}<p class="muted">${m.full_name && m.full_name !== firstName(m) ? esc(m.full_name) + ' · ' : ''}${esc(role)}</p></div>
             <button class="btn sm" data-act="edit">Edit profile</button>
         </section>
         <div id="my-changes"></div>
@@ -4079,7 +4148,7 @@ function viewMe() {
         <h2 class="st-title">Notifications</h2>
         <div class="card st-card" id="notif-card"><p id="push-state">Checking…</p><div id="push-btn" style="margin-top:10px"></div></div>
         <div class="group st-group">
-            ${[...(isMod() ? [['birthday', 'Birthdays']] : []), ['reminder', 'Renewal, service and my reminders'], ['track', 'Riders who start sharing on Track'], ['rsvp', 'Riders joining events'], ['motomart', 'New MotoMart posts'], ['member', 'New members on the app']].map(([k, l]) => `<label class="toggle-row"><span class="grow">${l}</span><span class="switch-only"><input type="checkbox" data-pref="${k}"${(m.notify || {})[k] !== false ? ' checked' : ''}></span></label>`).join('')}
+            ${[...(isMod() ? [['birthday', 'Birthdays']] : []), ['reminder', 'Renewal, service and my reminders'], ['track', 'Riders who start sharing on Track'], ['rsvp', 'Riders joining events'], ['level', 'Riders moving up a Warrior Level'], ['motomart', 'New MotoMart posts'], ['member', 'New members on the app']].map(([k, l]) => `<label class="toggle-row"><span class="grow">${l}</span><span class="switch-only"><input type="checkbox" data-pref="${k}"${(m.notify || {})[k] !== false ? ' checked' : ''}></span></label>`).join('')}
         </div>
         <p class="st-foot">RWB announcements always come through.</p>
 
@@ -4119,7 +4188,8 @@ function viewMe() {
     };
     const drawMore = () => { const el = $('#more-rwb'); if (el) el.innerHTML = moreQs(m).length ? `<h2 class="st-title">More from RWB</h2><div class="group st-group">${answerRows(m, true)}<button class="bike-add" data-act="more-edit">✎ Edit my answers</button></div>` : ''; };
     drawBikes(); drawMore(); loadJoinForm().then(drawMore);
-    actions = {
+    if (!isFam()) api.myLevel?.().then(x => { state.myLevel = x; const el = $('#me-lvp'); if (el && x?.need && lvOf(m) < 4) el.textContent = ` · ${x.rides} of ${x.need} rides to Level ${lvOf(m) + 1}`; }).catch(() => {});
+    actions = { 'lv-info': () => levelInfo(state.myLevel),
         'more-edit': () => moreSheet(m, drawMore),
         dname: () => nameSheet(m, () => { closeSheet(); render(); }),
         bike: el => { const sl = Number(el.dataset.slot); bikeSheet(sl, sl === 1 ? { vrn: state.me.vrn || '', model: state.me.bike || 'TVS Ronin 225' } : myBikes.find(b => b.slot === sl), drawBikes); },
@@ -4137,7 +4207,7 @@ function viewMe() {
         })
     };
     app.querySelectorAll('[data-pref]').forEach(cb => cb.onchange = async () => {
-        const notify = { birthday: true, reminder: true, track: true, rsvp: true, motomart: true, member: true, ...(state.me.notify || {}), [cb.dataset.pref]: cb.checked };
+        const notify = { birthday: true, reminder: true, track: true, rsvp: true, level: true, motomart: true, member: true, ...(state.me.notify || {}), [cb.dataset.pref]: cb.checked };
         try { state.me = await api.updateMe({ notify }); toast('Saved'); } catch (e) { cb.checked = !cb.checked; toast(e.message, true); }
     });
     const wa = $('#wa-app'); if (wa) wa.onchange = () => { try { localStorage.setItem('rwb-wa-app', wa.value); } catch { /* ignore */ } toast(`WhatsApp links open in ${WA_APPS[wa.value][0] === 'Let my phone decide' ? 'whichever app your phone picks' : WA_APPS[wa.value][0]}`); };
@@ -4887,8 +4957,8 @@ async function adminMembers() {
         $('#ml').innerHTML = hits.slice(0, limit).map(m => isGone(m) ? `<button class="card tap row member-row gone-row" data-act="member" data-id="${m.id}">${face(m, 'avatar sm')}
             <div class="grow"><div class="who">${esc(m.full_name)} <span class="badge gone-tag ${m.status}">${GONE_TXT[m.status]}</span></div>
             <div class="meta">${GONE_TXT[m.status]} ${m.removed_at ? fmtDate(String(m.removed_at).slice(0, 10)) : ''}${m.removed_by ? ` · by ${esc(m.removed_by)}` : ''}${m.removed_note ? ` · “${esc(m.removed_note)}”` : ''} · ${esc(m.phone || '')}</div></div></button>`
-            : `<button class="card tap row member-row" data-act="member" data-id="${m.id}">${face(m, 'avatar sm')}
-            <div class="grow"><div class="who">${esc(m.full_name)} ${roleBadge(m)}${RONIN_TAG[roninKind(m)]}${isNewMember(m) ? ' <span class="badge new-tag">New Member</span>' : ''}</div>
+            : `<button class="card tap row member-row" data-act="member" data-id="${m.id}">${lvFace(m, 'avatar sm')}
+            <div class="grow"><div class="who">${esc(m.full_name)} ${lvTag(m)} ${roleBadge(m)}${RONIN_TAG[roninKind(m)]}${isNewMember(m) ? ' <span class="badge new-tag">New Member</span>' : ''}</div>
             <div class="meta">${sort !== 'team' || isNewMember(m) ? `<span class="joined">Joined ${fmtDate(String(m.joined_at || m.created_at).slice(0, 10))}</span> · ` : ''}${m.avg_kmpl ? `<b class="kmpl-tag">${kmplTxt(m.avg_kmpl)}</b> · ` : ''}${esc([m.phone, m.vrn, m.locality].filter(Boolean).join(' · '))}</div></div>
             ${famOf(m.id).length ? `<span class="badge fam-badge" title="RWB FAM">👨‍👩‍👧 ${famOf(m.id).length}</span>` : ''}${m.user_id ? '<span class="badge ok">On app</span>' : ''}</button>`).join('') || '<div class="card empty">No one matches.</div>';
         $('#more').hidden = hits.length <= limit;
@@ -4905,7 +4975,7 @@ function memberSheet(m) {
     const superA = state.me.role === 'superadmin', self = m.user_id && m.user_id === state.me.user_id;
     const canRemove = !self && m.role !== 'superadmin' && (m.role !== 'admin' || superA);
     openSheet(m.full_name, `
-        ${m.avatar_url ? `<img class="member-photo" src="${esc(m.avatar_url)}" alt="">` : ''}<div class="tags" style="margin:0 0 10px">${m.user_id ? '<span class="badge ok">On the app</span>' : '<span class="badge">Not on the app yet</span>'}${roleBadge(m)}${isNewMember(m) ? '<span class="badge new-tag">New Member</span>' : ''}</div>
+        ${m.avatar_url ? `<img class="member-photo lvb${lvOf(m)}" src="${esc(m.avatar_url)}" alt="">` : ''}<div class="tags" style="margin:0 0 10px">${lvTag(m, true)}${m.user_id ? '<span class="badge ok">On the app</span>' : '<span class="badge">Not on the app yet</span>'}${roleBadge(m)}${isNewMember(m) ? '<span class="badge new-tag">New Member</span>' : ''}</div>
         <dl class="facts">
             <dt>WhatsApp</dt><dd>${esc(m.phone || '–')}</dd><dt>Email</dt><dd>${esc(m.email || '–')}${m.move_from && !m.user_id ? '<br><span class="small muted">Email changed: waiting for them to sign in with it</span>' : ''}</dd>
             <dt>Birthday</dt><dd>${m.dob ? fmtDayMonth(m.dob) : '–'}</dd>
@@ -4918,6 +4988,8 @@ function memberSheet(m) {
         <p class="small muted" style="margin:2px 0 6px">Bikes · check each VRN, then mark it verified</p>
         <div class="group bikes" style="margin-bottom:12px">${bikeRows(m, (m.member_bikes || []).slice().sort((a, b) => a.slot - b.slot), true)}</div>
         <div class="btns" style="margin-bottom:10px">${m.phone ? `<a class="btn wa" href="${waTo(m.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn ghost" data-x="edit">Edit details</button></div>
+        <div class="lv-admin"><span class="grow"><b>Warrior Level</b>${['admin', 'superadmin'].includes(m.role) && !superA ? '<span class="small muted" style="display:block">Only the super admin can change an admin\'s level</span>' : ''}</span>
+            <div class="lv-set" role="radiogroup" aria-label="Warrior Level">${[1, 2, 3, 4].map(k => `<button class="lv-opt lv${k}${k === lvOf(m) ? ' on' : ''}" data-lv="${k}"${['admin', 'superadmin'].includes(m.role) && !superA ? ' disabled' : ''} aria-pressed="${k === lvOf(m)}">${k}</button>`).join('')}</div></div>
         ${!self && m.role !== 'superadmin' && (m.role !== 'admin' || superA) ? `<div class="btns" style="margin-bottom:10px">
             ${m.role === 'admin' ? '' : `<button class="btn ghost" data-x="role" data-to="${m.role === 'coordinator' ? 'member' : 'coordinator'}">${m.role === 'coordinator' ? 'Remove coordinator' : 'Make coordinator'}</button>`}
             ${superA ? `<button class="btn ghost" data-x="role" data-to="${m.role === 'admin' ? 'member' : 'admin'}">${m.role === 'admin' ? 'Remove admin rights' : 'Make admin'}</button>` : ''}</div>
@@ -4925,6 +4997,9 @@ function memberSheet(m) {
         ${canRemove ? `<button class="btn danger block" data-x="remove">Remove from RWB</button><p class="small muted" style="margin-top:6px">Use when someone leaves the RWB WhatsApp community. Deletes their profile${m.user_id ? ', app account, service records, fuel log and bills' : ''}, and their row in the RWB contact sheet (a copy goes to its “Removed members” tab). This can't be undone in the app.</p>` : ''}`, body => {
         bindFamRemove(body, () => { closeSheet(); state.adminMembers && adminMembers(); });
         body.querySelector('[data-x=edit]').onclick = () => memberEdit(m);
+        body.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const k = Number(b.dataset.lv), was = lvOf(m); if (k === was) return;
+            if (!confirmBox(`${k > was ? 'Promote' : 'Demote'} ${m.full_name} to Warrior Level ${k}?${k > was ? ' Everyone gets a notification.' : ''}`)) return;
+            busy(b, async () => { m.warrior_level = await api.admin.setLevel(m.id, k); state.dir = null; toast(`${firstName(m)} is now Warrior Level ${k}`); memberSheet(m); adminMembers(); }); });
         body.querySelectorAll('[data-x=vv]').forEach(btn => btn.onclick = () => {
             const slot = Number(btn.dataset.slot), b = (m.member_bikes || []).find(x => x.slot === slot), now = slot === 1 ? !m.vrn_verified : !b?.verified;
             busy(btn, async () => { await api.admin.setVrnVerified(m.id, slot, now); if (slot === 1) m.vrn_verified = now; else b.verified = now; state.dir = null; toast(now ? 'VRN verified' : 'Marked as not verified'); memberSheet(m); });
@@ -5093,7 +5168,7 @@ async function drawPushState() {
 
 /* =================== Announcements =================== */
 const STICKY = n => n.kind === 'announcement' || n.kind === 'event';   /* only admins can remove these */
-const KIND_ICON = { event: ICON.cal, announcement: ICON.mega, birthday: ICON.cake, motomart: ICON.cart, member: ICON.bike, admin: ICON.approve, personal: ICON.profile, sos: ICON.alert, reminder: ICON.cal, track: ICON.pin, rsvp: ICON.cal };
+const KIND_ICON = { event: ICON.cal, announcement: ICON.mega, birthday: ICON.cake, motomart: ICON.cart, member: ICON.bike, admin: ICON.approve, personal: ICON.profile, sos: ICON.alert, reminder: ICON.cal, track: ICON.pin, rsvp: ICON.cal, level: ICON.approve };
 function shortAgo(iso) {
     const s = (Date.now() - new Date(iso)) / 1000;
     if (s < 60) return 'now'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h';
@@ -6344,8 +6419,8 @@ async function viewMembers() {
     const team = all.filter(isTeam), others = all.filter(m => !isTeam(m));
     const name = m => `${esc(firstName(m))}${isMod() && m.full_name && m.full_name !== firstName(m) ? ` <span class="muted" style="font-weight:400">${esc(m.full_name)}</span>` : ''}`;
     $('#crew-body').innerHTML = (team.length ? `<div class="team card"><h3 class="team-title">RWB team <span class="small muted">for help or emergencies</span></h3>
-            ${team.map(m => `<div class="row member-row team-row">${face(m, 'avatar sm')}
-                <div class="grow"><div class="who">${name(m)} ${roleBadge(m)}</div><div class="meta">${esc(m.phone ? m.phone.replace(/(\d{5})(\d{5})/, '$1 $2') : '')}${m.vrn ? ` · ${esc(m.vrn)}` : ''}${m.avg_kmpl ? ` · <b class="kmpl-tag">${kmplTxt(m.avg_kmpl)}</b>` : ''}</div></div>
+            ${team.map(m => `<div class="row member-row team-row">${lvFace(m, 'avatar sm')}
+                <div class="grow"><div class="who">${name(m)} ${roleBadge(m)} ${lvTag(m)}</div><div class="meta">${esc(m.phone ? m.phone.replace(/(\d{5})(\d{5})/, '$1 $2') : '')}${m.vrn ? ` · ${esc(m.vrn)}` : ''}${m.avg_kmpl ? ` · <b class="kmpl-tag">${kmplTxt(m.avg_kmpl)}</b>` : ''}</div></div>
                 ${m.phone ? `<a class="icon-btn call" href="tel:+91${esc(m.phone)}" aria-label="Call ${esc(firstName(m))}">${ICON_PHONE}</a><a class="icon-btn wa-btn" href="${waTo(m.phone)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(firstName(m))}">${ICON_WA}</a>` : ''}</div>`).join('')}</div>` : '')
         + `<div class="chips" id="cf" style="margin-bottom:10px">${Object.entries(CREW_F(all)).map(([k, v]) => `<button class="chip" data-f="${k}" aria-pressed="${(state.crewFilter || 'all') === k}">${v}</button>`).join('')}</div>
         <input class="search" type="search" id="cq" placeholder="${isMod() ? 'Search name, bike number or place' : 'Search members by name'}" value="${esc(state.crewSearch || '')}" aria-label="Search members">
@@ -6357,8 +6432,8 @@ async function viewMembers() {
         const pool = (q || f !== 'all' ? all : others).filter(inF);   /* while searching or filtering, the team is included too */
         const hits = pool.filter(m => !q || [m.full_name, m.nickname, m.bike, m.locality].some(v => (v || '').toLowerCase().includes(q)) || (qv.length >= 2 && [m.vrn, ...(m.bikes || []).map(b => b.vrn)].some(v => vrnKey(v).includes(qv))));
         $('#ccount').textContent = q ? `${hits.length} found${isMod() && qv.length >= 4 && !hits.length ? '. That bike isn\'t registered with RWB.' : ''}` : f === 'app' ? `${hits.length} members on the app` : f === 'noapp' ? `${hits.length} members not on the app yet` : `${all.length} members in RWB`;
-        $('#cl').innerHTML = hits.slice(0, limit).map(m => `<div class="card row member-row">${face(m, 'avatar sm')}
-            <div class="grow"><div class="who">${name(m)} ${roleBadge(m)}${m.on_app ? ' <span class="badge ok">On app</span>' : ''}</div>
+        $('#cl').innerHTML = hits.slice(0, limit).map(m => `<div class="card row member-row">${lvFace(m, 'avatar sm')}
+            <div class="grow"><div class="who">${name(m)} ${lvTag(m)} ${roleBadge(m)}${m.on_app ? ' <span class="badge ok">On app</span>' : ''}</div>
             <div class="meta">${m.avg_kmpl ? `<b class="kmpl-tag">${kmplTxt(m.avg_kmpl)}</b> · ` : ''}${esc([m.bike, m.locality].filter(Boolean).join(', ') || 'RWB member')}</div></div>
             ${m.vrn ? `<span class="vrn${m.vrn_verified ? ' ok' : ''}" title="${m.vrn_verified ? 'VRN verified by RWB' : ''}">${esc(qv.length >= 2 && !vrnKey(m.vrn).includes(qv) ? ((m.bikes || []).find(b => vrnKey(b.vrn).includes(qv))?.vrn || m.vrn) : m.vrn)}${m.vrn_verified ? ' ✓' : ''}</span>` : ''}</div>`).join('') || (q ? '<div class="card empty">No one matches.</div>' : '');
         $('#cmore').hidden = hits.length <= limit;

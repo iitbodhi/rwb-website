@@ -3026,3 +3026,75 @@ body:has(.mm-bar.open) .mm-fabs,body:has(.mm-bar.open) .pookie-fab{opacity:0;poi
 .mm-subc .o-n{font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .mm-subc[aria-checked=true]{background:var(--orange);border-color:var(--orange);color:#fff}
 .mm-subc[aria-checked=true] .o-n{color:rgba(255,255,255,.85)}
+
+/* ===== Warrior Levels + Ride Levels (file 100, Nov 29 2026) ===== */
+:root{--lv1:#c0793f;--lv1b:#e9b07c;--lv2:#9aa7b3;--lv2b:#e3e9ee;--lv3:#d69a12;--lv3b:#ffd970;--lv4:#e8481c;--lv4b:#ffa766}
+.lv-ring{display:inline-grid;place-items:center;border-radius:50%;padding:2.5px;flex:none;background:conic-gradient(from 210deg,var(--c1),var(--c2),var(--c1),var(--c2),var(--c1))}
+.lv-ring>.avatar{box-shadow:0 0 0 2px var(--paper)}
+.lv-ring.lv1{--c1:var(--lv1);--c2:var(--lv1b)}.lv-ring.lv2{--c1:var(--lv2);--c2:var(--lv2b)}
+.lv-ring.lv3{--c1:var(--lv3);--c2:var(--lv3b)}.lv-ring.lv4{--c1:var(--lv4);--c2:var(--lv4b);box-shadow:0 0 10px -2px color-mix(in srgb,var(--lv4) 70%,transparent)}
+.lv-tag{display:inline-flex;align-items:center;gap:4px;font-size:.66rem;font-weight:700;letter-spacing:.02em;padding:1px 7px;border-radius:999px;white-space:nowrap;vertical-align:1px;border:1px solid}
+.lv-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.lv-tag.lv1{color:#9a5a26;background:color-mix(in srgb,var(--lv1) 14%,transparent);border-color:color-mix(in srgb,var(--lv1) 40%,transparent)}
+.lv-tag.lv2{color:#5f6c78;background:color-mix(in srgb,var(--lv2) 18%,transparent);border-color:color-mix(in srgb,var(--lv2) 50%,transparent)}
+.lv-tag.lv3{color:#9a6d00;background:color-mix(in srgb,var(--lv3) 16%,transparent);border-color:color-mix(in srgb,var(--lv3) 45%,transparent)}
+.lv-tag.lv4{color:#c43a12;background:color-mix(in srgb,var(--lv4) 14%,transparent);border-color:color-mix(in srgb,var(--lv4) 45%,transparent)}
+:root[data-theme=dark] .lv-tag.lv1{color:#e9b07c}:root[data-theme=dark] .lv-tag.lv2{color:#d5dde4}:root[data-theme=dark] .lv-tag.lv3{color:#ffd35c}:root[data-theme=dark] .lv-tag.lv4{color:#ff8a5c}
+@media (prefers-color-scheme:dark){:root[data-theme=system] .lv-tag.lv1{color:#e9b07c}:root[data-theme=system] .lv-tag.lv2{color:#d5dde4}:root[data-theme=system] .lv-tag.lv3{color:#ffd35c}:root[data-theme=system] .lv-tag.lv4{color:#ff8a5c}}
+.lv-wrap{position:relative;display:inline-block;flex:none}
+.lv-wrap .lv-ring{padding:3.5px}
+.lv-i,.rl-i{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:0;padding:0;background:var(--card);color:var(--muted);box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:pointer}
+.lv-i svg,.rl-i svg{width:16px;height:16px}
+.lv-wrap .lv-i{position:absolute;top:-2px;right:-4px}
+.me-lv{margin:2px 0 4px}
+.member-photo.lvb1{box-shadow:0 0 0 4px var(--lv1)}.member-photo.lvb2{box-shadow:0 0 0 4px var(--lv2)}.member-photo.lvb3{box-shadow:0 0 0 4px var(--lv3)}.member-photo.lvb4{box-shadow:0 0 0 4px var(--lv4)}
+/* level info sheets */
+.lvi{display:grid;gap:8px}
+.lvi-row{display:flex;align-items:center;gap:10px;padding:6px 2px}
+.lvi-row .grow{display:grid}
+.lvi-row.on{background:color-mix(in srgb,var(--orange) 8%,transparent);border-radius:12px;padding:6px 8px}
+.lvi-row .avatar i{font-weight:800}
+.lvi-prog{margin:14px 0 4px;font-size:.92rem}
+.lvi-bar{display:block;height:8px;border-radius:99px;background:var(--paper-2);margin-top:6px;overflow:hidden}
+.lvi-bar i{display:block;height:100%;border-radius:inherit;background:var(--grad-o,var(--orange))}
+.lvi-list{margin:12px 0 0;padding-left:18px;display:grid;gap:6px;font-size:.9rem;color:var(--stone)}
+/* Ride Level chip + glass glow on events */
+.rl-chip{display:inline-flex;align-items:center;font-size:.64rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin:0 0 4px;color:#fff;width:max-content}
+.rl-chip.rl1{background:linear-gradient(135deg,var(--lv1b),var(--lv1))}.rl-chip.rl2{background:linear-gradient(135deg,#b9c4cf,#7c8996)}
+.rl-chip.rl3{background:linear-gradient(135deg,#f5c542,#c98a06)}.rl-chip.rl4{background:linear-gradient(135deg,var(--lv4b),var(--lv4))}
+.evt-card.v2.rl1,.evt-hero.v2.rl1{--rlc:var(--lv1)}.evt-card.v2.rl2,.evt-hero.v2.rl2{--rlc:var(--lv2)}.evt-card.v2.rl3,.evt-hero.v2.rl3{--rlc:var(--lv3)}.evt-card.v2.rl4,.evt-hero.v2.rl4{--rlc:var(--lv4)}
+.evt-card.v2[class*=rl],.evt-hero.v2[class*=rl]{border:1.5px solid color-mix(in srgb,var(--rlc) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--rlc) 12%,transparent),0 8px 26px -14px color-mix(in srgb,var(--rlc) 80%,transparent),var(--glass3d,0 0 0 transparent)}
+.evt-card.v2.past,.evt-card.v2.cancelled{border-color:color-mix(in srgb,var(--rlc) 25%,transparent);box-shadow:none}
+.rl-row{display:flex;align-items:center;gap:6px}
+.rl-row .rl-chip{margin:0}
+.evt-me.lock{background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted)}
+.evt-me.att{background:#f2a33a;color:#fff}
+.btn.evt-go.lock{background:var(--card);color:var(--ink);border:1.5px solid color-mix(in srgb,var(--orange) 50%,transparent);box-shadow:none}
+.rl-note{margin:6px 0 0}
+/* event form: Ride Level picker */
+.rl-pick{display:grid;gap:6px;margin:4px 0 12px}
+.rl-plabel{font-weight:600;font-size:.9rem}
+.rl-opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.rl-opt{position:relative;margin:0}
+.rl-opt input{position:absolute;opacity:0;inset:0}
+.rl-opt span{display:grid;place-items:center;height:42px;border-radius:12px;font-weight:800;font-size:1.05rem;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.rl-opt.rl1 input:checked+span{background:linear-gradient(135deg,var(--lv1b),var(--lv1));color:#fff;border-color:transparent}
+.rl-opt.rl2 input:checked+span{background:linear-gradient(135deg,#b9c4cf,#7c8996);color:#fff;border-color:transparent}
+.rl-opt.rl3 input:checked+span{background:linear-gradient(135deg,#f5c542,#c98a06);color:#fff;border-color:transparent}
+.rl-opt.rl4 input:checked+span{background:linear-gradient(135deg,var(--lv4b),var(--lv4));color:#fff;border-color:transparent}
+/* attendance + admin level control */
+.att-row{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer}
+.att-row .grow{display:grid;gap:2px}
+.att-row b{font-weight:600}
+.lv-admin{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.lv-set{display:flex;gap:6px}
+.lv-opt{width:38px;height:38px;border-radius:50%;border:2px solid var(--line);background:var(--card);font-weight:800;color:var(--ink);cursor:pointer}
+.lv-opt.lv1.on{border-color:var(--lv1);background:color-mix(in srgb,var(--lv1) 20%,var(--card))}.lv-opt.lv2.on{border-color:var(--lv2);background:color-mix(in srgb,var(--lv2) 25%,var(--card))}
+.lv-opt.lv3.on{border-color:var(--lv3);background:color-mix(in srgb,var(--lv3) 22%,var(--card))}.lv-opt.lv4.on{border-color:var(--lv4);background:color-mix(in srgb,var(--lv4) 20%,var(--card))}
+.lv-opt:disabled{opacity:.5}
+.lv-tag{justify-self:start;width:max-content}
+.lv-ring{padding:3.5px}.lv-ring>.avatar{box-shadow:0 0 0 1.5px var(--paper)}
+.lv-wrap .lv-ring{padding:4.5px}
+html body .card.evt-card.v2.rl1,html body .card.evt-card.v2.rl2,html body .card.evt-card.v2.rl3,html body .card.evt-card.v2.rl4,
+html body .card.evt-hero.v2.rl1,html body .card.evt-hero.v2.rl2,html body .card.evt-hero.v2.rl3,html body .card.evt-hero.v2.rl4{border:1.5px solid color-mix(in srgb,var(--rlc) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--rlc) 10%,transparent),0 10px 28px -16px color-mix(in srgb,var(--rlc) 85%,transparent)}
+html body .card.evt-card.v2.past,html body .card.evt-card.v2.cancelled{box-shadow:none;border-color:color-mix(in srgb,var(--rlc) 28%,transparent)}

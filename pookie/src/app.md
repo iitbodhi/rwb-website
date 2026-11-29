@@ -301,3 +301,19 @@ The RWB app is built and run by the RWB team; Bodhi, RWB's admin for tech, is th
 k: nickname, display name, shown as, first name, change my name in the app, call me, name on track, name on warriorboard
 b: app
 Me → Name in the app → "Shown as". Pick First name (the default) or Nickname and type it (2 to 20 letters). Everyone shows by first name unless they pick a nickname. Your chosen name shows on Home, Warriorboards, events and Going lists, the members list and notifications. The Track map, ride replays and WhatsApp messages from the RWB team always use your real first name. To change your full name itself, use Me → Edit profile (an admin checks it first).
+
+## Warrior Levels: what is my level, how do I level up, what do the ring colours mean
+k: warrior level, rider level, level up, promotion, level 1, level 2, level 3, level 4, ring colour, bronze, silver, gold, attended, attendance
+b: app
+Every RWB member has a Warrior Level from 1 to 4, shown as a coloured ring and a "Level N" tag on your photo: Level 1 bronze, Level 2 silver, Level 3 gold, Level 4 RWB ember (orange-red). Everyone can see it; it can't be hidden. The Track ring stays green.
+Everyone starts at Level 1. You move up by riding with RWB: after each ride event the RWB team marks who attended. 5 rides → Level 2, then 15 more → Level 3, then 25 more → Level 4 (45 in all). Level 4 is rare.
+Admins can also promote or demote anyone; only the super admin changes admins' levels. Admins and coordinators are Level 4.
+See your level and rides left: Me → the ring on your photo, and the ⓘ button explains it. When anyone moves up, everyone gets a notification (switch "Riders moving up a Warrior Level" in Me → Notifications).
+
+## Ride Levels: why can't I join this event, Message admin to join
+k: ride level, can't join event, locked event, message admin, level required, join request, sayantan
+b: app
+Each RWB ride event has a Ride Level (1–4), shown as a coloured chip and border on the event. You can join if your Warrior Level is the same or higher: Level 4 can join everything, Level 1 only Level 1 rides.
+If your level is lower, the event shows "Message admin to join": it opens WhatsApp to Sayantan, RWB's founder, with your name, level and the ride, and he decides. The RWB team can still add anyone to the Going list.
+Admins and coordinators pick the Ride Level when creating or editing an event (Level 1 = open to everyone), and mark attendance after the ride (Attendance on the event page).
+
