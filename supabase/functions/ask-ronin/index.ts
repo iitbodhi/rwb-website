@@ -199,13 +199,25 @@ async function siteRows(): Promise<K[]> {
         headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" }, body: "{}" });
       if (r.ok) {
         const d = await r.json();
-        for (const i of (d.items || []).slice(0, 150)) {
+        for (const i of (d.items || []).filter((x: { id: unknown }) => !String(x.id).startsWith('c')).slice(0, 150)) {
           const what = i.kind === "merch" ? "RWB merch" : "New accessory in MotoMart (picked by the RWB team)";
           rows.push(prep({ title: `${what}: ${i.name} (${i.category || "-"})`, source: "gear",
             content: `${what}: ${i.name}, category ${i.category || "-"}, ${i.soon ? "coming soon (not out yet: no price and no orders yet)" : i.price === 0 ? "free (no cost)" : "price ₹" + i.price}${i.status === "sold" ? " (sold out)" : ""}. In the app: MotoMart → ${i.kind === "merch" ? "RWB Merch" : "New"}${i.link ? ", store link " + i.link : ""}.` }));
         }
       }
     } catch (_) { /* Pookie still works without them */ }
+    /* the RWB curated store (Nov 29 2026): the team's picked gear and Ronin parts, a static file on roninwb.in */
+    try {
+      const r = await fetch(`${SITE}/app/data/store.json`, { signal: AbortSignal.timeout(4000) });
+      if (r.ok) {
+        const d = await r.json();
+        for (const i of (d.items || []) as { n: string; c: string; s?: string; p: number; d?: string; l: string }[]) {
+          const t = `${i.c}${i.s ? " › " + i.s : ""}`;
+          rows.push(prep({ title: `MotoMart pick: ${i.n} (${t})`, source: "gear",
+            content: `RWB curated MotoMart item: ${i.n}, ${t}, price ₹${i.p}${i.d ? " (" + i.d + ")" : ""}. In the app: MotoMart → New. Store link ${i.l}.` }));
+        }
+      }
+    } catch (_) { /* Pookie still works without it */ }
   } catch (_) { /* Pookie still works without these */ }
   site = { at: Date.now(), ttl: ok ? 6 * 3600e3 : 600e3, rows };
   return rows;
@@ -489,7 +501,7 @@ async function standalone(key: string, models: string[], turns: { role: string; 
   return "";
 }
 
-const VERSION = "pookie-15";
+const VERSION = "pookie-16";
 const list = (s: unknown, dflt: string) => String(s || dflt).split(",").map((x) => x.trim()).filter(Boolean);
 
 /* ---------------- Request ---------------- */
