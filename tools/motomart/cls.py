@@ -42,7 +42,7 @@ def cls(t,v):
         if re.search(r'off.?road|motocross|\bmx\b|enduro|trail',x): return ('Riding boots','Off-road')
         if re.search(r'short|ankle|\bmid\b|combat',x): return ('Riding boots','Short and ankle')
         return ('Riding boots','Touring')
-    if re.search(r'sock',x): return ('Base layers and balaclavas','Socks')
+    if re.search(r'sock',x): return ('Rain gear','Waterproof socks')
     if re.search(r'balaclava|neck ?warmer|neck ?gaiter|buff\b|bandana|face mask|tubular',x): return ('Base layers and balaclavas','Balaclavas and neck warmers')
     if re.search(r'base ?layer|thermal|compression|mid.?layer|inner ?wear',x): return ('Base layers and balaclavas','Base layers')
     if re.search(r'knee|shin',x) and re.search(r'guard|protect|armou?r|pad|slider',x) and not re.search(r'knee ?slider',x): return ('Body armour and knee guards','Knee guards')
