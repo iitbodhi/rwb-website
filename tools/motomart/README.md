@@ -16,3 +16,4 @@ Built on 29 Nov 2026 (Claude, for Bodhi):
 - `fkpicks.py`: budget gear from Flipkart with real ratings (searched from SQL; products via jsonb path
   `lax $.pageDataV4.page.data.*[*].widget.data.products[*].productInfo.value`).
 - `build.py` merges: the earlier curated Ronin parts and non-gear items (from Supabase) + gear picks + Flipkart picks.
+- Visors (30 Nov 2026, Bodhi): category `Visors` with types Clear / Smoke / Iridium / Night vision / Antifog lens (pinlocks, anti-fog films, inserts, wipes). Picks in `visors_list.py` (Axor, LS2, NHK, SMK, MT, KYT, Korda, Tecza, Moto Solutions + aftermarket from visorwala.com and visorpro.in, one helmet model per item, in-stock only, max 6 per type per budget step); `visors.py` appends them to store.json (ids 619+). A rebuild with build.py must keep these items (or re-run visors.py).

@@ -5229,7 +5229,8 @@ const CONDITIONS = ['Brand new (unused)', 'Like new', 'Good', 'Fair', 'Needs rep
 const MM_GROUPS = [
     ['Helmets and riding gear', [
         ['Helmets', '', '<path d="M3.5 15.5a8.5 8.5 0 0 1 17 0v1.5h-17z"/><path d="M12 7v5.5h8.3M3.5 17l1 2.5h7"/>'],
-        ['Visors, pinlocks and helmet parts', '', '<path d="M4 14a8 8 0 0 1 16 0"/><path d="M6.5 11.5h11a1.5 1.5 0 0 1 0 3h-11a1.5 1.5 0 0 1 0-3z"/>'],
+        ['Visors', '', '<path d="M4 14a8 8 0 0 1 16 0"/><path d="M6.5 11.5h11a1.5 1.5 0 0 1 0 3h-11a1.5 1.5 0 0 1 0-3z"/>'],
+        ['Helmet parts', '', '<path d="M3.5 15.5a8.5 8.5 0 0 1 17 0v1.5h-17z"/><circle cx="17" cy="7" r="3"/><path d="M17 5.5V7l1 1"/>'],
         ['Riding jackets', '', '<path d="M8.5 3.5 12 6l3.5-2.5L20 6.5 18 11l-1.5-.8V20.5h-9V10.2L6 11 4 6.5z"/><path d="M12 6v14.5"/>'],
         ['Riding pants', '', '<path d="M7 3h10l1 18h-4.5L12 10l-1.5 11H6z"/><path d="M7 6.5h10"/>'],
         ['Riding gloves', '', '<path d="M8 21v-3.5L5.6 14a1.5 1.5 0 0 1 2.3-1.9L9 13.3V5.5a1.3 1.3 0 0 1 2.6 0V11V4.3a1.3 1.3 0 0 1 2.6 0V11V5.3a1.3 1.3 0 0 1 2.6 0V12V8.5a1.3 1.3 0 0 1 2.6 0v5.5c0 3-1.5 4.8-3.5 5.8V21z"/>'],
@@ -5300,7 +5301,9 @@ const MERCH_GROUP = [
    A post's saved `subcat` wins (file 107); otherwise the first rule that matches its name; a rule of null is the fallback. */
 const SUBCATS = {
     'Helmets': [['Modular (flip-up)', /modular|flip/], ['Off-road and dual sport', /off.?road|motocross|\bmx\b|dual.?sport|enduro|\badv/], ['Open face and half face', /open.?face|half.?face|\bjet\b|\bhf\b|3\/4/], ['Full face', null]],
-    'Visors, pinlocks and helmet parts': [['Pinlocks and anti-fog', /pinlock|anti.?fog/], ['Visors', /visor|shield|lens/], ['Helmet parts', null]],
+    /* Visors (Bodhi, Nov 30 2026): shown in this order; a name is matched in SUB_MATCH order (see subOf) */
+    'Visors': [['Clear', null], ['Smoke', /smoke|tint|dark/], ['Iridium', /iridium|revo|rainbow|mercury|chrome|silver|gold|mirror/], ['Night vision', /night|photochrom|amber|yellow|revo clear|clear (red|blue|gold|green|purple)/],
+        ['Antifog lens', /pinlock|anti.?fog|fog.?city|fog gone|fogtech|insert|spray|wipe|repell/]],
     'Riding jackets': [['Mesh', /mesh|summer|\bair|\bvent/], ['Waterproof', /waterproof|h2o|\brain|all.?weather|laminat|drystar|gore/], ['Leather', /leather/], ['Urban and casual', /urban|city|casual|hoodie|denim|cafe|street|flannel|shirt/], ['Touring', null]],
     'Riding pants': [['Riding jeans', /jean|denim/], ['Mesh', /mesh|summer|\bair/], ['Off-road', /off.?road|motocross|\bmx\b|enduro/], ['Touring', null]],
     'Riding gloves': [['Waterproof and winter', /waterproof|winter|h2o|thermal|cold/], ['Mesh', /mesh|summer|\bair/], ['Leather and racing', /leather|race|racing|track/], ['Off-road and dual sport', /off.?road|motocross|\bmx\b|dual.?sport|enduro|trail/], ['Short and urban', /short|urban|city|fingerless|commut/], ['Touring', null]],
@@ -5325,11 +5328,12 @@ const SUBCATS = {
     'Cleaning and care': [['Chain care', /chain/], ['Helmet and gear care', /helmet|visor|gear|leather|jacket/], ['Wash and polish', null]],
     'Tools and puncture kits': [['Puncture kits', /puncture|tyre repair|tire repair|plug/], ['Inflators and gauges', /inflat|pump|compressor|gauge/], ['Tool kits', null]]
 };
+const SUB_MATCH = { Visors: ['Antifog lens', 'Night vision', 'Iridium', 'Smoke', 'Clear'] };
 function subOf(l) {
     const def = SUBCATS[catGroup(l)]; if (!def) return '';
     if (l.subcat && def.some(([n]) => n === l.subcat)) return l.subcat;
-    const t = String(l.product_name || '').toLowerCase();
-    return (def.find(([, re]) => re && re.test(t)) || def.find(([, re]) => !re) || [''])[0];
+    const t = String(l.product_name || '').toLowerCase(), order = SUB_MATCH[catGroup(l)] ? SUB_MATCH[catGroup(l)].map(n => def.find(([d]) => d === n)) : def;
+    return (order.find(([, re]) => re && re.test(t)) || def.find(([, re]) => !re) || [''])[0];
 }
 const MM_CATS = MM_GROUPS.flatMap(([, items]) => items.map(i => i[0]));
 const MERCH_CATS = MERCH_GROUP.map(i => i[0]);
@@ -5354,7 +5358,7 @@ const expired = l => kindOf(l) === 'used' && l.status === 'sold' && goneOn(l) < 
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 /* Every post's category is one of MM_CATS (merch: MERCH_CATS). Old posts with older names are shown under the closest new one. */
-const CAT_OLD = [[/mesh/, 'Mesh intercoms'], [/headset|bluetooth/, 'Bluetooth headsets'], [/intercom/, 'Mesh intercoms'], [/visor|pinlock/, 'Visors, pinlocks and helmet parts'], [/helmet/, 'Helmets'],
+const CAT_OLD = [[/mesh/, 'Mesh intercoms'], [/headset|bluetooth/, 'Bluetooth headsets'], [/intercom/, 'Mesh intercoms'], [/visor|pinlock|anti.?fog/, 'Visors'], [/helmet part|cheek ?pad|helmet lock/, 'Helmet parts'], [/helmet/, 'Helmets'],
     [/pant|trouser/, 'Riding pants'], [/glove/, 'Riding gloves'], [/boot|shoe/, 'Riding boots'], [/rain/, 'Rain gear'], [/balaclava|base layer/, 'Base layers and balaclavas'], [/armou?r|knee|elbow/, 'Body armour and knee guards'],
     [/jacket|riding gear|apparel|suit|jersey/, 'Riding jackets'], [/tracker|alarm/, 'GPS trackers and alarms'], [/navig|gps|electr/, 'Navigation screens and GPS'], [/mount|phone/, 'Phone mounts'], [/charg|usb/, 'Chargers and USB sockets'],
     [/camera|dashcam/, 'Action cameras and dashcams'], [/tpms|pressure/, 'Tyre pressure monitors (TPMS)'], [/cover/, 'Bike covers'], [/bash|sump/, 'Bash plates and sump guards'], [/slider/, 'Frame and engine sliders'],
@@ -5425,7 +5429,7 @@ const PRICE_BANDS = [['Under ₹1,000', 0, 999], ['₹1,000 – ₹5,000', 1000,
 const srcOf = l => kindOf(l) !== 'new' ? '' : /genuine/i.test(l.details || '') ? 'genuine' : 'aftermarket';
 const STORE_NAMES = { 'shop.tvsmotor.com': 'TVS Motor', 'rynoxgears.com': 'Rynox', 'viaterragear.com': 'ViaTerra', 'bikesterglobal.com': 'Bikester', 'thebluarmor.com': 'BluArmor',
     'nhkindia.com': 'NHK India', 'mototorque.in': 'Moto Torque', 'axorhelmets.com': 'Axor', 'carbonracing.in': 'Carbon Racing', 'cramster.in': 'Cramster', 'grandpitstop.com': 'Grand Pitstop',
-    'kriega.in': 'Kriega India', 'ls2helmetsindia.com': 'LS2 India', 'underthehood.co.in': 'Under The Hood', 'tyretitans.in': 'Tyre Titans', 'royalbikes.co.in': 'Royal Bikes', 'bandidospitstop.com': 'Bandidos Pitstop', 'amzn.in': 'Amazon', 'amazon.in': 'Amazon', 'flipkart.com': 'Flipkart' };
+    'kriega.in': 'Kriega India', 'ls2helmetsindia.com': 'LS2 India', 'underthehood.co.in': 'Under The Hood', 'tyretitans.in': 'Tyre Titans', 'royalbikes.co.in': 'Royal Bikes', 'bandidospitstop.com': 'Bandidos Pitstop', 'amzn.in': 'Amazon', 'amazon.in': 'Amazon', 'flipkart.com': 'Flipkart', 'visorwala.com': 'Visorwala', 'visorpro.in': 'VisorPro', 'htrzmodz.com': 'HTRZ Modz' };
 const storeOf = l => { if (kindOf(l) !== 'new' || !l.link) return ''; const h = hostOf(l.link); return STORE_NAMES[h] || h; };
 const MM_SORTS = [['newest', 'Newest first'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['name', 'Name: A to Z']];
 const mmF0 = () => ({ fit: '', min: null, max: null, src: '', store: '', cond: '', hideSold: false });
