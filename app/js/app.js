@@ -5429,7 +5429,7 @@ const fitsOf = l => { const t = `${l.product_name || ''} ${l.details || ''}`;
 const myFit = () => { const m = bikeList().map(b => b.ronin || /ronin/i.test(b.model) ? 'ronin' : /xsr/i.test(b.model) ? 'xsr' : /himalayan/i.test(b.model) && /450/.test(b.model) ? 'him450' : '').find(Boolean); return m || ''; };
 const PRICE_BANDS = [['Under ₹1,000', 0, 999], ['₹1,000 – ₹5,000', 1000, 5000], ['₹5,000 – ₹15,000', 5001, 15000], ['Over ₹15,000', 15001, null]];
 const srcOf = l => kindOf(l) !== 'new' ? '' : /genuine/i.test(l.details || '') ? 'genuine' : 'aftermarket';
-const STORE_NAMES = { 'shop.tvsmotor.com': 'TVS Motor', 'rynoxgears.com': 'Rynox', 'viaterragear.com': 'ViaTerra', 'bikesterglobal.com': 'Bikester', 'thebluarmor.com': 'BluArmor',
+const STORE_NAMES = { 'shop.tvsmotor.com': 'TVS Motor', 'rynoxgears.com': 'Rynox', 'viaterragear.com': 'ViaTerra', 'bikesterglobal.com': 'Bikester', 'thebluarmor.com': 'BluArmor', 'bigbadbikes.com': 'Big Bad Bikes', 'motocentral.in': 'Moto Central', 'okamiwolf.com': 'Okami Wolf',
     'nhkindia.com': 'NHK India', 'mototorque.in': 'Moto Torque', 'axorhelmets.com': 'Axor', 'carbonracing.in': 'Carbon Racing', 'cramster.in': 'Cramster', 'grandpitstop.com': 'Grand Pitstop',
     'kriega.in': 'Kriega India', 'ls2helmetsindia.com': 'LS2 India', 'underthehood.co.in': 'Under The Hood', 'tyretitans.in': 'Tyre Titans', 'royalbikes.co.in': 'Royal Bikes', 'bandidospitstop.com': 'Bandidos Pitstop', 'amzn.in': 'Amazon', 'amazon.in': 'Amazon', 'flipkart.com': 'Flipkart', 'visorwala.com': 'Visorwala', 'visorpro.in': 'VisorPro', 'htrzmodz.com': 'HTRZ Modz' };
 const storeOf = l => { if (kindOf(l) !== 'new' || !l.link) return ''; const h = hostOf(l.link); return STORE_NAMES[h] || h; };
