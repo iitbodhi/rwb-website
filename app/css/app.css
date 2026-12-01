@@ -3230,3 +3230,11 @@ body:has(.mp-bar) .pookie-fab{display:none}
 .chat-top .chat-teach .dot{top:-2px;right:-2px}
 .rw-fuel.none .fg-txt b{font:700 .9rem/1.1 var(--body)}
 .rw-fuel.none .fg-txt em{color:#ff9a62}
+
+/* Pookie's face, one look everywhere he appears (Dec 2026): the helmet buddy on the dark ember disc of the floating button */
+.pk-ava{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;color:#ffb07a;background:radial-gradient(circle at 32% 26%,#3b2a20,#17110d 70%);box-shadow:inset 0 0 0 1.5px rgba(255,140,80,.45)}
+.pk-ava svg{width:24px;height:24px}
+.pk-ava .pk-shell{fill:currentColor}.pk-ava .pk-visor{fill:#17110d}.pk-ava .pk-eye{fill:#ffb07a}
+.pk-ava.sm{width:40px;height:40px}
+.pk-ava.lg{width:64px;height:64px;margin:0 auto 12px}.pk-ava.lg svg{width:40px;height:40px}
+.tq-head .pk-ava{width:42px;height:42px}

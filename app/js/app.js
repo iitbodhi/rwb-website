@@ -1016,6 +1016,8 @@ const ICON = {
     wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>',
     tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M3.5 4.5a1 1 0 0 1 1-1h7.1l3.2 3.2L3.5 15.6z"/><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1l8.9 8.9-8.1 8.1z"/><circle cx="8" cy="8" r="1.5"/></svg>',
     chat: '<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>',
+    /* Pookie, the helmet buddy (same shape as the floating Pookie button), as a line icon for icon tiles */
+    pookie: '<svg viewBox="0 0 24 24"><path d="M3.6 15.2A8.4 8.4 0 0 1 20.4 14v3.2a2.3 2.3 0 0 1-2.3 2.3H5.9a2.3 2.3 0 0 1-2.3-2.3z"/><rect x="6.4" y="11.4" width="11.2" height="4.6" rx="2.3"/><path d="M9.8 13.7h.01M14.2 13.7h.01" stroke-width="2.6"/></svg>',
     book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M6.5 3H9v15H6.5A1.5 1.5 0 0 0 5 19.5v-15A1.5 1.5 0 0 1 6.5 3z"/><path d="M5 19.5v-15A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zm0 0A1.5 1.5 0 0 0 6.5 21H19M12 7.5h4M12 10.5h3"/></svg>',
     helmet: '<svg viewBox="0 0 24 24"><path d="M3 15a9 9 0 0 1 18 0v2H3zM12 6v5h9M3 17l1 3h8"/></svg>',
     globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
@@ -1562,13 +1564,13 @@ async function viewHome() {
                 <a href="#admin" data-adtab="requests"><span class="ad-ico">${ICON.approve}</span>Approvals<i class="ad-n" id="ad-req" hidden></i></a>
                 <a href="#admin" data-adtab="members"><span class="ad-ico">${ICON.members}</span>Members</a>
                 <a href="#admin" data-adtab="motomart"><span class="ad-ico">${ICON.cart}</span>MotoMart<i class="ad-n" id="ad-mm" hidden></i></a>
-                <a href="#admin" data-adtab="ai"><span class="ad-ico">${ICON.chat}</span>Pookie<i class="ad-n" id="ad-ai" hidden></i></a>
+                <a href="#admin" data-adtab="ai"><span class="ad-ico">${ICON.pookie}</span>Pookie<i class="ad-n" id="ad-ai" hidden></i></a>
                 <a href="#admin" data-adtab="bdays"><span class="ad-ico">${ICON.cake}</span>Birthdays</a>
             </div><a class="ad-dupes" href="#admin" data-adtab="dupes" id="ad-dupes" hidden></a></section>` : isMod() ? `<section class="admin-dock coord-dock" aria-label="Coordinator">
             <div class="ad-head"><b>${ICON.shield} Coordinator</b><span class="small muted" id="ad-sum"></span><a href="#admin" data-adtab="motomart" class="ad-all">Open ›</a></div>
             <div class="ad-grid">
                 <a href="#admin" data-adtab="motomart"><span class="ad-ico">${ICON.cart}</span>MotoMart<i class="ad-n" id="ad-mm" hidden></i></a>
-                <a href="#admin" data-adtab="ai"><span class="ad-ico">${ICON.chat}</span>Pookie<i class="ad-n" id="ad-ai" hidden></i></a>
+                <a href="#admin" data-adtab="ai"><span class="ad-ico">${ICON.pookie}</span>Pookie<i class="ad-n" id="ad-ai" hidden></i></a>
                 <a href="#admin" data-adtab="reports"><span class="ad-ico">${ICON.alert}</span>Reports<i class="ad-n" id="ad-rep" hidden></i></a>
                 <a href="#admin" data-adtab="guides"><span class="ad-ico">${ICON.help}</span>Guides</a>
             </div></section>` : ''}
@@ -1580,7 +1582,7 @@ async function viewHome() {
             ${fresh.length ? `<div class="strip">${fresh.map(listingCard).join('')}</div>` : `<a class="group-row-card" href="#motomart"><span class="g-ico">${ICON.tag}</span><span class="grow"><b>Nothing for sale yet</b><span class="small muted">Selling old gear? Post it here for fellow riders.</span></span>${ICON.chev}</a>`}</section>
         ${galSection()}
         <section class="section"><h2>Explore</h2><div class="group">
-            <a href="#teach"><span class="g-ico">${ICON.chat}</span><span class="grow"><b>Teach Pookie</b><span class="small muted" id="teach-sub">Answer Pookie's Ronin questions, earn XP and help every rider</span></span>${ICON.chev}</a>
+            <a href="#teach"><span class="g-ico">${ICON.book}</span><span class="grow"><b>Teach Pookie</b><span class="small muted" id="teach-sub">Answer Pookie's Ronin questions, earn XP and help every rider</span></span>${ICON.chev}</a>
             <a href="#guides/maint"><span class="g-ico">${ICON.book}</span><span class="grow"><b>Maintenance guides</b><span class="small muted">Short videos, PDFs and pictures from the RWB team</span></span>${ICON.chev}</a>
             <a href="#motomart/new"><span class="g-ico">${ICON.helmet}</span><span class="grow"><b>Accessories</b><span class="small muted">Picked by the RWB team, in MotoMart</span></span>${ICON.chev}</a>
             <a href="https://roninwb.in" target="_blank" rel="noopener"><span class="g-ico">${ICON.globe}</span><span class="grow"><b>roninwb.in</b><span class="small muted">Rides, events, gallery and the team</span></span>${ICON.out}</a>
@@ -3585,7 +3587,7 @@ function drawGuides(fade = false) {
         ${q ? `<div class="mm-qbar"><span>${list.length} result${list.length === 1 ? '' : 's'} for <b>“${esc(q)}”</b></span><button class="linkish" data-act="gq-clear">Clear ✕</button></div>` : ''}
         ${body}${setupNote}
         ${cat === 'maint' ? `<a class="card tap row gd-link" href="#motomart/new"><span class="ai-badge sm">${ICON.helmet}</span><div class="grow"><h3>Looking for accessories?</h3><p class="small muted">They’re in MotoMart → Accessories</p></div><span class="kmpl">›</span></a>` : ''}
-        ${isFam() ? '' : `<a class="card tap row ai-card gd-link" href="#chat"><span class="ai-badge sm">${AI_ICON}</span><div class="grow"><h3>Can't find it?</h3><p class="small muted">Ask Pookie: it reads these guides too</p></div><span class="kmpl">›</span></a>`}
+        ${isFam() ? '' : `<a class="card tap row ai-card gd-link" href="#chat"><span class="pk-ava sm" aria-hidden="true">${POOKIE_FACE}</span><div class="grow"><h3>Can't find it?</h3><p class="small muted">Ask Pookie: it reads these guides too</p></div><span class="kmpl">›</span></a>`}
         </div>`;
     /* the add button sits outside the animated list, so it stays pinned above the tab bar */
     const fab = $('#gd-fab'), canAdd = gdCanPost(cat) && state.gd.setup;
@@ -6248,7 +6250,7 @@ async function viewChat() {
        on top of the keyboard (photo inside the pill, send appears when there's something to send). */
     app.innerHTML = `${demoBar()}<header class="top chat-top">
             <button class="icon-btn chat-back" data-act="chat-close" aria-label="Close Pookie">${CHAT_BACK}</button>
-            <span class="chat-ava" aria-hidden="true">${POOKIE_FACE}</span>
+            <span class="pk-ava chat-ava" aria-hidden="true">${POOKIE_FACE}</span>
             <div class="grow chat-who"><b>Pookie</b><span>RWB AI</span></div>
             <a class="chat-teach" href="#teach">${ICON.book}<span>Teach Pookie</span><i class="dot" id="teach-dot" hidden></i></a>
             <button class="icon-btn" data-act="clear" id="chat-new" aria-label="New chat"${chat.msgs.length ? '' : ' hidden'}>${CHAT_NEW}</button>
@@ -6288,7 +6290,7 @@ async function viewChat() {
 /* "N questions left today" only when it's getting low */
 function chatLeft() { const l = $('#left'); if (!l) return; const n = chat.left; l.hidden = n == null || n > 3; l.textContent = n === 0 ? 'No questions left today. Back tomorrow!' : `${n} question${n === 1 ? '' : 's'} left today`; }
 const CHAT_BACK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
-const CHAT_NEW = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h8"/><path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7.5 18.3 3.5 19.5l1.2-4z"/></svg>';
+const CHAT_NEW = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 const CHAT_SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
 const POOKIE_FACE = '<svg viewBox="0 0 24 24"><path class="pk-shell" d="M3.6 15.2A8.4 8.4 0 0 1 20.4 14v3.2a2.3 2.3 0 0 1-2.3 2.3H5.9a2.3 2.3 0 0 1-2.3-2.3z"/><rect class="pk-visor" x="6" y="11.2" width="12" height="5" rx="2.5"/><circle class="pk-eye" cx="9.7" cy="13.7" r="1.05"/><circle class="pk-eye" cx="14.3" cy="13.7" r="1.05"/></svg>';
 function drawAttach() {
@@ -6301,7 +6303,7 @@ function drawChat() {
     const nb = $('#chat-new'); if (nb) nb.hidden = !chat.msgs.length;
     log.innerHTML = chat.msgs.length ? chat.msgs.map(m => `<div class="msg ${m.role}">${m.img ? `<img src="${esc(m.img)}" alt="" class="msg-img">` : ''}${m.role === 'model' ? md(m.text) : `<p>${esc(m.text).replace(/\n/g, '<br>')}</p>`}${m.err ? '<p class="small" style="margin-top:6px"><button class="btn sm ghost" data-act="retry">Try again</button></p>' : ''}</div>`).join('')
         + (chat.busy ? '<div class="msg model typing"><span></span><span></span><span></span></div>' : '')
-        : `<div class="chat-hello"><div class="ai-badge">${AI_ICON}</div><h2>Hey ${esc(firstName(state.me))}, Pookie here 🏍️</h2>
+        : `<div class="chat-hello"><div class="pk-ava lg" aria-hidden="true">${POOKIE_FACE}</div><h2>Hey ${esc(firstName(state.me))}, Pookie here 🏍️</h2>
             <p class="muted">Ask me about Ronin care, gear, routes, RWB and this app, then keep the chat going with follow-ups. Bangla, Hindi or English, your choice. If I don't know something, I'll ask the warriors to teach me.</p>
             <div class="chips sugg">${SUGGEST.map(s => `<button class="chip" data-act="suggest">${esc(s)}</button>`).join('')}</div></div>`;
     actions.retry = () => { const last = [...chat.msgs].reverse().find(m => m.role === 'user'); chat.msgs = chat.msgs.filter(m => !m.err); if (last) { chat.msgs.pop(); sendChat(last.text); } };
@@ -6369,7 +6371,7 @@ async function viewTeach() {
             ${st.urgent ? `<p class="small th-urgent"${q?.urgent ? '' : ' data-x="unskip" role="button" tabindex="0" style="cursor:pointer"'}><span class="tq-urgent">URGENT</span> ${st.urgent} question${st.urgent > 1 ? 's' : ''} from riders that Pookie couldn't answer${q?.urgent || !skip.length ? '' : ' · <b>Show</b>'}</p>` : ''}
         </section>
         ${q ? `<section class="teach-q card" id="tq">
-            <div class="tq-head"><span class="tq-ava" aria-hidden="true">${ICON.chat}</span><div><b>Pookie asks</b>${q.urgent ? '<span class="tq-urgent">URGENT</span>' : ''}<span class="tq-cat">${esc(q.category)}</span></div></div>
+            <div class="tq-head"><span class="pk-ava" aria-hidden="true">${POOKIE_FACE}</span><div><b>Pookie asks</b>${q.urgent ? '<span class="tq-urgent">URGENT</span>' : ''}<span class="tq-cat">${esc(q.category)}</span></div></div>
             ${q.urgent ? `<p class="small tq-why">A warrior asked Pookie this and it didn't know${q.asked > 1 ? ` (asked ${q.asked} times)` : ''}. Your answer helps right away.</p>` : ''}
             <p class="tq-text" id="tq-text" aria-live="polite">${esc(q.question)}</p>
             <form id="tqf"><label class="sr-only" for="tqa">Your answer</label>
@@ -6492,7 +6494,7 @@ const LB_ICON = { gps: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class=
     mileage: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="ac" x="7" y="6.5" width="5" height="4" rx=".8"/><path d="M5 20.5V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5v15M3.5 20.5h12M14 9h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8.5L18 6"/><rect x="7" y="6.5" width="5" height="4" rx=".8"/></svg>',
     service: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>',
     road: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M4 19a8 8 0 1 1 16 0z"/><path d="M4 19a8 8 0 1 1 16 0M12 19l3.5-5.5M7 15.5h.01M8.5 11.5h.01M12 10h.01M15.5 11.5h.01"/></svg>',
-    pookie: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M3 9l9-4.5L21 9l-9 4.5z"/><path d="M3 9l9-4.5L21 9l-9 4.5zM7 11v4.5c1.4 1.3 3 2 5 2s3.6-.7 5-2V11M21 9v5"/></svg>' };
+    pookie: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M3.6 15.2A8.4 8.4 0 0 1 20.4 14v3.2a2.3 2.3 0 0 1-2.3 2.3H5.9a2.3 2.3 0 0 1-2.3-2.3z"/><path d="M3.6 15.2A8.4 8.4 0 0 1 20.4 14v3.2a2.3 2.3 0 0 1-2.3 2.3H5.9a2.3 2.3 0 0 1-2.3-2.3z"/><rect x="6.4" y="11.4" width="11.2" height="4.6" rx="2.3"/><path d="M9.8 13.7h.01M14.2 13.7h.01" stroke-width="2.6"/></svg>' };
 const TROPHY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5v1.5A3 3 0 0 0 7.4 10.5M17 6h2.5v1.5a3 3 0 0 1-2.9 3M12 14v3.5M8.5 20.5h7M9.5 17.5h5v3h-5z"/></svg>';
 const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8l4.2 3.6L12 5l4.3 6.6L20.5 8l-1.8 10H5.3z"/></svg>';
 const lbRows = (key, raw) => rankBoard(lbSrc(key, raw).filter(r => !(r.is_me && state.me?.show_on_leaderboard === false)), key);   /* hidden riders never see themselves, even on a saved copy */
