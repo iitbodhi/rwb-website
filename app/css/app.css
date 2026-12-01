@@ -3223,3 +3223,10 @@ body:has(.mp-bar) .pookie-fab{display:none}
 .rw-health.warn,.rw-health.bad,.rw-health.ok{background:none;padding:0;border-radius:0;color:#fff;font-size:inherit}
 .chat-who{flex:1 1 auto}
 .chat-top .icon-btn[hidden]{display:none}
+
+/* Pookie chat: labelled Teach Pookie button; Fuel left with no fill-up yet (Dec 2 2026) */
+.chat-top .chat-teach{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-radius:19px;border:1px solid var(--hair);color:var(--ink);text-decoration:none;font:600 .8rem var(--body)}
+.chat-top .chat-teach svg{width:17px;height:17px;fill:none;stroke:var(--orange);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-top .chat-teach .dot{top:-2px;right:-2px}
+.rw-fuel.none .fg-txt b{font:700 .9rem/1.1 var(--body)}
+.rw-fuel.none .fg-txt em{color:#ff9a62}

@@ -290,36 +290,42 @@ function tanks(logs, spec = tankSpec()) {
     const r = fuelReadings(logs, spec, { k, avg });
     return Object.assign(r.out, { bad: r.bad, sus: r.sus, expect: r.expect, tripFix: r.tripFix, open: r.open, k, avg });
 }
-/* ---------- Fuel left now (Dec 2026, Home ride card) ----------
-   The same tank model as the readings above, run forward to today:
-     • a level is KNOWN after a fill-up that was a real Full tank (tank size) or had a DTE reading (empty level + DTE ÷ k + litres);
-     • between fill-ups the bike burns km ÷ the rider's own average (good readings only);
-     • a part fill without DTE adds its litres to the level the app was following (capped at the tank size);
-     • then today's odometer (latest of manual update / service / fill-up) takes off the km ridden since the last fill-up.
-   Nothing is shown until there's a known level to start from and an average from real readings (a guess would mislead),
-   and nothing when more km were ridden since the last fill-up than the tank could hold (a fill-up wasn't logged). Range = km left before the dash
-   shows "--" (Ronin: ~2 L reserve kept aside, like the bike's own DTE). */
+/* ---------- Fuel left now (Dec 2026, Home ride card; always shown since 2 Dec, Bodhi) ----------
+   Each rider's own tank, run forward to today with the same model as the mileage readings above:
+     • petrol used on a stretch = km ÷ that stretch's real km/l when the app has a good reading for it, else ÷ the rider's
+       RECENT average (good readings back to ~800 km / 6 readings, so a change in riding shows quickly), else their overall
+       average, else their rough fill-to-fill average, else a typical figure for the bike (Ronin 38 km/l);
+     • the level is KNOWN after a real Full tank (tank size) or a DTE fill-up (empty level + DTE ÷ k + litres);
+     • before any such fill-up the app assumes the first logged fill-up was made near reserve (riders top up when low)
+       and shows the result as an estimate (≈) until a Full tank or DTE reading pins it down;
+     • a part fill adds its litres (capped at the tank size); today's odometer takes off the km ridden since the last fill-up.
+   States: 'ok' (litres + km left), 'none' (no fill-up yet), 'missed' (more km since the last fill-up than the tank could
+   hold: a fill-up wasn't logged). Range = km left before the dash shows "--" (Ronin: ~2 L reserve kept aside). */
+const TYPICAL_KMPL = { ronin: 38, other: 35 };
 function fuelNow(allLogs, odoNow, b = mainBike()) {
-    const spec = tankSpec(b), size = spec.size; if (!size) return null;
+    const spec = tankSpec(b), size = spec.size || 20, empty = spec.ronin ? RONIN_EMPTY : 0;
     const logs = bikeLogs(allLogs, b).slice().sort((x, y) => Number(x.odometer_km) - Number(y.odometer_km) || x.fill_date.localeCompare(y.fill_date));
-    if (!logs.length) return null;
-    const t = tanks(logs, spec), avg = sumKmpl(t); if (!avg || t.length < 1) return null;
-    const empty = spec.ronin ? RONIN_EMPTY : 0;
-    let level = null, prev = null, known = null;
+    if (!logs.length) return { state: 'none' };
+    const t = tanks(logs, spec), by = new Map(t.map(x => [x.end.id, x.kmpl]));
+    let rd = 0, rl = 0; for (let j = t.length - 1, n = 0; j >= 0 && (rd < 800 || n < 2) && n < 6; j--, n++) { rd += t[j].dist; rl += t[j].litres; }
+    /* rough: all km since the first fill-up ÷ all litres after it (fill-ups that don't add up as readings) */
+    const rk = Number(logs.at(-1).odometer_km) - Number(logs[0].odometer_km), rlit = logs.slice(1).reduce((x, f) => x + Number(f.litres), 0);
+    const rough = rk >= 300 && rlit > 0 && rk / rlit >= spec.lo && rk / rlit <= spec.hi ? rk / rlit : null;
+    const avg = (rl ? rd / rl : null) || sumKmpl(t) || rough || TYPICAL_KMPL[spec.ronin ? 'ronin' : 'other'];
+    let level = empty + Math.min(1, size * 0.05), prev = null, known = null, guess = true;
     for (const f of logs) {
         const o = Number(f.odometer_km), L = Number(f.litres);
-        if (level != null && prev != null) level = Math.max(0, level - Math.max(0, o - prev) / avg);
-        if (f.full_tank && !t.sus.has(f.id)) { level = size; known = f; }
-        else if (dteOf(f) != null) { level = Math.min(size, empty + dteOf(f) / t.k + L); known = f; }
-        else if (level != null) level = Math.min(size, level + L);
+        if (prev != null) level = Math.max(0, level - Math.max(0, o - prev) / (by.get(f.id) || avg));
+        if (f.full_tank && !t.sus.has(f.id)) { level = size; known = f; guess = false; }
+        else if (dteOf(f) != null) { level = Math.min(size, empty + dteOf(f) / t.k + L); known = f; guess = false; }
+        else level = Math.min(size, level + L);
         prev = o;
     }
-    if (level == null) return null;
     const last = logs.at(-1), since = Math.max(0, (Number(odoNow) || 0) - Number(last.odometer_km));
-    if (since / avg > level + 1) return null;   /* more km than the tank holds: a fill-up wasn't logged, so don't show a wrong gauge */
+    if (since / avg > (level + 1) * 1.1) return { state: 'missed', last, avg };
     level = Math.max(0, Math.min(size, level - since / avg));
-    return { litres: level, size, pct: level / size, range: Math.max(0, level - empty) * avg, low: level - empty < 1.5,
-        exact: known === last && since === 0 && !!last.full_tank, since, avg };
+    return { state: 'ok', litres: level, size, pct: level / size, range: Math.max(0, level - empty) * avg, low: level - empty < 1.5,
+        exact: !guess && known === last && since === 0 && !!last.full_tank, guess, since, avg };
 }
 /* stats for one bike (default: the main bike, which also feeds the Warriorboards) */
 function mileageStats(allLogs, b = mainBike()) {
@@ -1256,7 +1262,7 @@ function otherBikes(fuel) {
 function rideWidget(services, fuel, ride) {
     const last = latestOdo(services, fuel), odo = last?.km || 0, ms = mileageStats(fuel);
     const n = nextService(services, odo), state_ = odo ? n.status : '';
-    const fl = odo ? fuelNow(fuel, odo) : null;
+    const fl = fuelNow(fuel, odo);
     const lastFill = mainLogs(fuel).sort((a, b) => b.fill_date.localeCompare(a.fill_date) || b.odometer_km - a.odometer_km)[0];
     const lastSvc = services[0];
     const tracked = curParts(ride?.parts).filter(p => p.kind === 'wear').map(p => ({ p, w: partWear(p, odo) })).filter(x => x.w.known).sort((a, b) => b.w.pc - a.w.pc);
@@ -1293,9 +1299,14 @@ function rideWidget(services, fuel, ride) {
         ${partsHtml}
     </section>`;
 }
-/* fuel left: 7 bars like the Ronin's dash, litres and range; tap to update the odometer for a fresher estimate */
+/* fuel left: 7 bars like the Ronin's dash, litres and range; tap to update the odometer for a fresher estimate.
+   No fill-up yet / a fill-up not logged: empty bars and a tap that opens Add fuel. */
 function fuelGauge(fl) {
-    const bars = 7, on = fl.litres <= 0.05 ? 0 : Math.max(1, Math.round(fl.pct * bars));
+    const bars = 7;
+    if (fl.state !== 'ok') return `<button class="rw-fuel none" data-act="add-fuel" aria-label="${fl.state === 'none' ? 'Add your first fill-up to see fuel left' : 'Add the fill-up you missed to see fuel left'}">
+        <span class="fg-ico">${ICON.fuel}</span><span class="fg-bars" aria-hidden="true">${'<i></i>'.repeat(bars)}</span>
+        <span class="fg-txt"><b>Fuel left</b><em>${fl.state === 'none' ? 'Add a fill-up' : 'Log your last fill-up'}</em></span></button>`;
+    const on = fl.litres <= 0.05 ? 0 : Math.max(1, Math.round(fl.pct * bars));
     return `<button class="rw-fuel${fl.low ? ' low' : ''}" data-act="odo" aria-label="Fuel left about ${fl.litres.toFixed(1)} litres, about ${Math.round(fl.range)} km. Tap to update the odometer">
         <span class="fg-ico">${ICON.fuel}</span>
         <span class="fg-bars" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</span>
@@ -6239,7 +6250,7 @@ async function viewChat() {
             <button class="icon-btn chat-back" data-act="chat-close" aria-label="Close Pookie">${CHAT_BACK}</button>
             <span class="chat-ava" aria-hidden="true">${POOKIE_FACE}</span>
             <div class="grow chat-who"><b>Pookie</b><span>RWB AI</span></div>
-            <a class="icon-btn chat-teach" href="#teach" aria-label="Teach Pookie">${ICON.book}<i class="dot" id="teach-dot" hidden></i></a>
+            <a class="chat-teach" href="#teach">${ICON.book}<span>Teach Pookie</span><i class="dot" id="teach-dot" hidden></i></a>
             <button class="icon-btn" data-act="clear" id="chat-new" aria-label="New chat"${chat.msgs.length ? '' : ' hidden'}>${CHAT_NEW}</button>
         </header>
         <div id="chatlog" class="chatlog" aria-live="polite"></div>
