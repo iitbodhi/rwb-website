@@ -3238,3 +3238,19 @@ body:has(.mp-bar) .pookie-fab{display:none}
 .pk-ava.sm{width:40px;height:40px}
 .pk-ava.lg{width:64px;height:64px;margin:0 auto 12px}.pk-ava.lg svg{width:40px;height:40px}
 .tq-head .pk-ava{width:42px;height:42px}
+
+/* Ride health "Tacho" (Dec 2 2026): rev-counter ticks in the ember gradient */
+.tacho{position:relative;flex:none;display:block;text-decoration:none;color:#fff;filter:drop-shadow(0 0 14px var(--glow))}
+.tacho svg{position:absolute;inset:0;width:100%;height:100%}
+.tacho line{stroke:rgba(255,255,255,.12);stroke-linecap:round}
+.tacho line.on{filter:drop-shadow(0 0 2.5px currentColor)}
+.tacho .tc-v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:2px}
+.tacho .tc-v b{font:800 1.75rem/1 var(--display)}.tacho .tc-v b small{font-size:.95rem}
+.tacho .tc-v span{font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;color:#a99d94;margin-top:2px}
+.tacho em{position:absolute;left:-14px;right:-14px;bottom:0;text-align:center;font-style:normal;font-size:.68rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-tacho{width:112px;height:112px}
+.rw-tacho:active{transform:scale(.97)}
+.rh-tacho{width:128px;height:128px}
+.rh-tacho .tc-v b{font-size:2rem}
+html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
+@media (max-width:370px){.rw-tacho{width:96px;height:96px}.rw-tacho .tc-v b{font-size:1.45rem}}

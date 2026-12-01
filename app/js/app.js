@@ -1294,8 +1294,7 @@ function rideWidget(services, fuel, ride) {
             <span class="od-box">${wheels}<span class="od-km">km</span></span>
             <span class="od-sub">${last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
             ${fl ? fuelGauge(fl) : ''}</div>
-            ${tracked.length ? (() => { const ok = Math.round(100 * tracked.filter(x => x.w.lvl !== 'bad').length / tracked.length), C = 2 * Math.PI * 21;
-                return `<a class="rw-health ${ok >= 80 ? 'ok' : ok >= 50 ? 'warn' : 'bad'}" href="#ride" aria-label="Ride health ${ok}%"><svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="21" class="t"/><circle cx="25" cy="25" r="21" class="f" style="--c:${C.toFixed(1)};--o:${(C * (1 - ok / 100)).toFixed(1)}"/></svg><b>${ok}<small>%</small></b><span>health</span></a>`; })() : ''}</div>
+            ${tracked.length ? healthTacho(Math.round(100 * tracked.filter(x => x.w.lvl !== 'bad').length / tracked.length), tracked.map(x => ({ p: x.p, lvl: x.w.lvl })), 'rw-tacho') : ''}</div>
         <div class="rw-pills">${pills.slice(0, 3).join('')}${pills.length > 3 ? `<a class="rw-pill more" href="#ride">+${pills.length - 3}</a>` : ''}</div>
         <div class="rw-line">${stat(pIco('drop'), ms.avg ? ms.avg.toFixed(1) : '–', 'km/l')}${stat(ICON.fuel, lastFill ? fmtDayMonth(lastFill.fill_date) : '–', lastFill ? Number(lastFill.litres).toFixed(1) + ' L' : '')}${stat(ICON.wrench, lastSvc ? fmtDayMonth(lastSvc.service_date) : '–', lastSvc && odo ? km(Math.max(0, odo - lastSvc.odometer_km)).replace(' km', '') + ' km ago' : '')}</div>
         ${partsHtml}
@@ -1314,6 +1313,26 @@ function fuelGauge(fl) {
         <span class="fg-bars" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</span>
         <span class="fg-txt"><b>${fl.exact ? '' : '≈ '}${fl.litres.toFixed(1)} L</b><em>${fl.low ? 'Low fuel' : `${Math.round(fl.range / 5) * 5} km left`}</em></span></button>`;
 }
+/* Ride health as a rev-counter (Dec 2 2026, Bodhi picked "Tacho" with the ember ring's colours): 24 ticks on a 270° arc,
+   lit ticks flow from RWB orange into the health colour (green ≥80%, amber ≥50%, red below), a soft glow, the % in the
+   middle and one line saying what's up. On Home it's a link to My Ride. */
+function healthTacho(pct, parts, cls) {
+    const n = 24, on = pct == null ? 0 : Math.round(pct / 100 * n), end = pct == null ? '#7a6f68' : pct >= 80 ? '#7ad3a0' : pct >= 50 ? '#f2a33a' : '#ef5b4c';
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = rgb('#f0712f'), B = rgb(end);
+    const mix = t => `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
+    let ticks = '';
+    for (let i = 0; i < n; i++) {
+        const a = (-225 + i * 270 / (n - 1)) * Math.PI / 180, big = i % 6 === 0, r1 = 54, r2 = big ? 45 : 48;
+        const c = i < on ? mix(on > 1 ? i / (on - 1) : 1) : null;
+        ticks += `<line x1="${(59 + r1 * Math.cos(a)).toFixed(1)}" y1="${(59 + r1 * Math.sin(a)).toFixed(1)}" x2="${(59 + r2 * Math.cos(a)).toFixed(1)}" y2="${(59 + r2 * Math.sin(a)).toFixed(1)}"${c ? ` class="on" style="stroke:${c};color:${c}"` : ''} stroke-width="${big ? 3.4 : 2.6}"/>`;
+    }
+    const bad = parts.filter(x => x.lvl === 'bad'), warn = parts.filter(x => x.lvl === 'warn');
+    const msg = pct == null ? 'Add parts' : bad.length === 1 ? 'Replace ' + partName(bad[0].p).toLowerCase() : bad.length ? `${bad.length} to replace` : warn.length ? `${warn.length} nearly due` : 'All good';
+    const tag = cls === 'rw-tacho' ? 'a' : 'div';
+    return `<${tag} class="tacho ${cls}"${tag === 'a' ? ' href="#ride"' : ''} style="--glow:${end}33" aria-label="${pct == null ? 'Add parts to see ride health' : `Ride health ${pct}%. ${esc(msg)}`}">
+        <svg viewBox="0 0 118 118" aria-hidden="true">${ticks}</svg>
+        <span class="tc-v"><b>${pct == null ? '–' : `${pct}<small>%</small>`}</b><span>health</span></span><em style="color:${end}">${esc(msg)}</em></${tag}>`;
+}
 /* Home dial: swipe pages of parts; the dots follow */
 function bindRideWidget() {
     const car = $('#rw-car'), dots = app.querySelectorAll('.rw-dots i'); if (!car || !dots.length) return;
@@ -1331,13 +1350,12 @@ async function viewRide() {
     const accs = cur.filter(p => p.kind === 'acc');
     const spent = (ride.parts || []).reduce((a, p) => a + Number(p.cost || 0), 0);
     const due = tracked.filter(x => x.s.lvl === 'bad' || x.s.lvl === 'warn').length;
-    const C = 2 * Math.PI * 34;
     app.innerHTML = top('My Ride') + `
         <section class="cluster ride-hero">
             <div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div>
                 <button class="rw-btn" data-act="ride-name">Rename</button></div>
             <div class="rh-row">
-                <div class="rh-ring" aria-label="${health == null ? 'Add parts to see ride health' : `Ride health ${health}%`}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" class="t"/><circle cx="40" cy="40" r="34" class="f ${health == null ? '' : health >= 80 ? 'ok' : health >= 50 ? 'warn' : 'bad'}" style="--c:${C.toFixed(1)};--o:${(C * (1 - (health ?? 0) / 100)).toFixed(1)}"/></svg><b>${health == null ? '–' : `${health}<small>%</small>`}</b><span>health</span></div>
+                ${healthTacho(health, tracked.filter(x => x.s.known).map(x => ({ p: x.p, lvl: x.s.lvl })), 'rh-tacho')}
                 <div class="rh-facts"><div><b class="num">${odo ? odo.toLocaleString('en-IN') : '–'}</b><span>km on the odometer</span></div>
                     <div><b>${tracked.length}</b><span>part${tracked.length === 1 ? '' : 's'} tracked${due ? ` · <em>${due} need${due === 1 ? 's' : ''} attention</em>` : ''}</span></div>
                     <div><b>${rs(spent)}</b><span>spent on parts and mods</span></div></div>
