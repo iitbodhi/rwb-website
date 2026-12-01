@@ -288,7 +288,38 @@ function tanks(logs, spec = tankSpec()) {
         .map(f => dteOf(f) / (size - Number(f.litres) - empty)).filter(k => k >= 10 && k <= 90).sort((x, y) => x - y) : [];
     const k = Math.min(90, Math.max(10, ks.length ? (ks.length % 2 ? ks[ks.length >> 1] : (ks[ks.length / 2 - 1] + ks[ks.length / 2]) / 2) : avg));
     const r = fuelReadings(logs, spec, { k, avg });
-    return Object.assign(r.out, { bad: r.bad, sus: r.sus, expect: r.expect, tripFix: r.tripFix, open: r.open });
+    return Object.assign(r.out, { bad: r.bad, sus: r.sus, expect: r.expect, tripFix: r.tripFix, open: r.open, k, avg });
+}
+/* ---------- Fuel left now (Dec 2026, Home ride card) ----------
+   The same tank model as the readings above, run forward to today:
+     • a level is KNOWN after a fill-up that was a real Full tank (tank size) or had a DTE reading (empty level + DTE ÷ k + litres);
+     • between fill-ups the bike burns km ÷ the rider's own average (good readings only);
+     • a part fill without DTE adds its litres to the level the app was following (capped at the tank size);
+     • then today's odometer (latest of manual update / service / fill-up) takes off the km ridden since the last fill-up.
+   Nothing is shown until there's a known level to start from and an average from real readings (a guess would mislead),
+   and nothing when more km were ridden since the last fill-up than the tank could hold (a fill-up wasn't logged). Range = km left before the dash
+   shows "--" (Ronin: ~2 L reserve kept aside, like the bike's own DTE). */
+function fuelNow(allLogs, odoNow, b = mainBike()) {
+    const spec = tankSpec(b), size = spec.size; if (!size) return null;
+    const logs = bikeLogs(allLogs, b).slice().sort((x, y) => Number(x.odometer_km) - Number(y.odometer_km) || x.fill_date.localeCompare(y.fill_date));
+    if (!logs.length) return null;
+    const t = tanks(logs, spec), avg = sumKmpl(t); if (!avg || t.length < 1) return null;
+    const empty = spec.ronin ? RONIN_EMPTY : 0;
+    let level = null, prev = null, known = null;
+    for (const f of logs) {
+        const o = Number(f.odometer_km), L = Number(f.litres);
+        if (level != null && prev != null) level = Math.max(0, level - Math.max(0, o - prev) / avg);
+        if (f.full_tank && !t.sus.has(f.id)) { level = size; known = f; }
+        else if (dteOf(f) != null) { level = Math.min(size, empty + dteOf(f) / t.k + L); known = f; }
+        else if (level != null) level = Math.min(size, level + L);
+        prev = o;
+    }
+    if (level == null) return null;
+    const last = logs.at(-1), since = Math.max(0, (Number(odoNow) || 0) - Number(last.odometer_km));
+    if (since / avg > level + 1) return null;   /* more km than the tank holds: a fill-up wasn't logged, so don't show a wrong gauge */
+    level = Math.max(0, Math.min(size, level - since / avg));
+    return { litres: level, size, pct: level / size, range: Math.max(0, level - empty) * avg, low: level - empty < 1.5,
+        exact: known === last && since === 0 && !!last.full_tank, since, avg };
 }
 /* stats for one bike (default: the main bike, which also feeds the Warriorboards) */
 function mileageStats(allLogs, b = mainBike()) {
@@ -1225,6 +1256,7 @@ function otherBikes(fuel) {
 function rideWidget(services, fuel, ride) {
     const last = latestOdo(services, fuel), odo = last?.km || 0, ms = mileageStats(fuel);
     const n = nextService(services, odo), state_ = odo ? n.status : '';
+    const fl = odo ? fuelNow(fuel, odo) : null;
     const lastFill = mainLogs(fuel).sort((a, b) => b.fill_date.localeCompare(a.fill_date) || b.odometer_km - a.odometer_km)[0];
     const lastSvc = services[0];
     const tracked = curParts(ride?.parts).filter(p => p.kind === 'wear').map(p => ({ p, w: partWear(p, odo) })).filter(x => x.w.known).sort((a, b) => b.w.pc - a.w.pc);
@@ -1250,15 +1282,24 @@ function rideWidget(services, fuel, ride) {
     return `<section class="cluster ride-w ${state_}">
         <div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div>
             <a class="rw-btn" href="#ride">My Ride ${ICON.chev}</a></div>
-        <div class="rw-mid"><button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
+        <div class="rw-mid"><div class="rw-left"><button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
             <span class="od-box">${wheels}<span class="od-km">km</span></span>
             <span class="od-sub">${last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
+            ${fl ? fuelGauge(fl) : ''}</div>
             ${tracked.length ? (() => { const ok = Math.round(100 * tracked.filter(x => x.w.lvl !== 'bad').length / tracked.length), C = 2 * Math.PI * 21;
                 return `<a class="rw-health ${ok >= 80 ? 'ok' : ok >= 50 ? 'warn' : 'bad'}" href="#ride" aria-label="Ride health ${ok}%"><svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="21" class="t"/><circle cx="25" cy="25" r="21" class="f" style="--c:${C.toFixed(1)};--o:${(C * (1 - ok / 100)).toFixed(1)}"/></svg><b>${ok}<small>%</small></b><span>health</span></a>`; })() : ''}</div>
         <div class="rw-pills">${pills.slice(0, 3).join('')}${pills.length > 3 ? `<a class="rw-pill more" href="#ride">+${pills.length - 3}</a>` : ''}</div>
         <div class="rw-line">${stat(pIco('drop'), ms.avg ? ms.avg.toFixed(1) : '–', 'km/l')}${stat(ICON.fuel, lastFill ? fmtDayMonth(lastFill.fill_date) : '–', lastFill ? Number(lastFill.litres).toFixed(1) + ' L' : '')}${stat(ICON.wrench, lastSvc ? fmtDayMonth(lastSvc.service_date) : '–', lastSvc && odo ? km(Math.max(0, odo - lastSvc.odometer_km)).replace(' km', '') + ' km ago' : '')}</div>
         ${partsHtml}
     </section>`;
+}
+/* fuel left: 7 bars like the Ronin's dash, litres and range; tap to update the odometer for a fresher estimate */
+function fuelGauge(fl) {
+    const bars = 7, on = fl.litres <= 0.05 ? 0 : Math.max(1, Math.round(fl.pct * bars));
+    return `<button class="rw-fuel${fl.low ? ' low' : ''}" data-act="odo" aria-label="Fuel left about ${fl.litres.toFixed(1)} litres, about ${Math.round(fl.range)} km. Tap to update the odometer">
+        <span class="fg-ico">${ICON.fuel}</span>
+        <span class="fg-bars" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</span>
+        <span class="fg-txt"><b>${fl.exact ? '' : '≈ '}${fl.litres.toFixed(1)} L</b><em>${fl.low ? 'Low fuel' : `${Math.round(fl.range / 5) * 5} km left`}</em></span></button>`;
 }
 /* Home dial: swipe pages of parts; the dots follow */
 function bindRideWidget() {
@@ -1482,11 +1523,10 @@ function profileTodo(m) {
     return `<a class="banner todo" href="#me"><span class="b-ico">${rules ? ICON.terms : ICON.profile}</span><span class="grow"><b>${rules ? 'Please agree to the RWB Terms & Conditions' : 'Complete your profile'}</b><span class="small muted">${rules && rest.length ? 'And add your ' + rest.join(', ') : rules ? 'Me → Terms & Conditions → Read & agree' : 'Add your ' + rest.join(', ')}</span></span>${ICON.chev}</a>`;
 }
 async function viewHome() {
-    const [services, fuel, bdays, news, listings, docs, evd, ride] = await Promise.all([load.services(), load.fuel(), load.bdays(), load.news(), load.homeListings().catch(() => []), load.docs(), loadEvents().catch(() => null), load.ride().catch(() => ({ parts: null, name: '' }))]);
+    const [services, fuel, , listings, docs, evd, ride] = await Promise.all([load.services(), load.fuel(), load.news().catch(() => []) /* for the bell's dot */, load.homeListings().catch(() => []), load.docs(), loadEvents().catch(() => null), load.ride().catch(() => ({ parts: null, name: '' }))]);
     const nextEvt = evd ? evd.events.filter(e => e.status === 'live' && !evtPast(e) && new Date(e.starts_at) - Date.now() < 14 * 864e5)[0] : null;
     const docWarn = docs.map(d => ({ d, st: docStatus(d) })).filter(x => x.st.level === 'bad' || x.st.level === 'warn').sort((a, b) => a.st.days - b.st.days)[0];
     syncKmpl(fuel); whenIdle(() => syncReminders(services, fuel, ride));
-    const today = bdays.filter(b => b.day === todayISO());
     /* Fresh on MotoMart: the 4 latest Pre-owned posts first, then RWB Merch, then the other Pre-owned posts,
        then new accessories (the list already comes newest first) */
     const live = listings.filter(l => l.status === 'live'), ofKind = k => live.filter(l => kindOf(l) === k);
@@ -1494,9 +1534,6 @@ async function viewHome() {
     const fresh = [...pre.slice(0, 4), ...ofKind('merch'), ...pre.slice(4), ...ofKind('new')].slice(0, 10);
     firstNotifAsk();
     let pushAsk = false; try { pushAsk = NATIVE ? !localStorage.getItem(FCM_KEY) && !localStorage.getItem('rwb-push-dismissed') : pushSupported() && Notification.permission === 'default' && !localStorage.getItem('rwb-push-dismissed'); } catch { /* ignore */ }
-    const names = today.map(firstName);
-    /* "Clear" hides birthdays, MotoMart and member updates on this phone; admin announcements stay until an admin deletes them */
-    const feed = visibleNews(news);
     app.innerHTML = top(`Hi, ${firstName(state.me)}`) + `
         ${rideWidget(services, fuel, ride)}
         ${otherBikes(fuel)}
@@ -1507,15 +1544,16 @@ async function viewHome() {
             <button data-act="sell"><span>${ICON.cart}</span>Sell gear</button>
             <a href="#docs" aria-label="Documents${docsAlert() ? ' (something needs renewing)' : ''}"><span>${DOC_ICON}${docsAlert() ? '<i class="dot dot-red"></i>' : ''}</span>Documents</a>
         </nav>
+        ${vrnCheckCard()}
         ${isAdmin() ? `<section class="admin-dock" aria-label="Admin">
             <div class="ad-head"><b>${ICON.shield} Admin</b><span class="small muted" id="ad-sum"></span><a href="#admin" data-adtab="requests" class="ad-all">Open ›</a></div>
             <div class="ad-grid">
                 <a href="#admin" data-adtab="requests"><span class="ad-ico">${ICON.approve}</span>Approvals<i class="ad-n" id="ad-req" hidden></i></a>
                 <a href="#admin" data-adtab="members"><span class="ad-ico">${ICON.members}</span>Members</a>
                 <a href="#admin" data-adtab="motomart"><span class="ad-ico">${ICON.cart}</span>MotoMart<i class="ad-n" id="ad-mm" hidden></i></a>
+                <a href="#admin" data-adtab="ai"><span class="ad-ico">${ICON.chat}</span>Pookie<i class="ad-n" id="ad-ai" hidden></i></a>
                 <a href="#admin" data-adtab="bdays"><span class="ad-ico">${ICON.cake}</span>Birthdays</a>
-                <a href="#admin" data-adtab="guides"><span class="ad-ico">${ICON.help}</span>Guides</a>
-            </div><a class="ad-dupes" href="#admin" data-adtab="dupes" id="ad-dupes" hidden></a><a class="ad-dupes" href="#admin" data-adtab="ai" id="ad-pookie" hidden></a></section>` : isMod() ? `<section class="admin-dock coord-dock" aria-label="Coordinator">
+            </div><a class="ad-dupes" href="#admin" data-adtab="dupes" id="ad-dupes" hidden></a></section>` : isMod() ? `<section class="admin-dock coord-dock" aria-label="Coordinator">
             <div class="ad-head"><b>${ICON.shield} Coordinator</b><span class="small muted" id="ad-sum"></span><a href="#admin" data-adtab="motomart" class="ad-all">Open ›</a></div>
             <div class="ad-grid">
                 <a href="#admin" data-adtab="motomart"><span class="ad-ico">${ICON.cart}</span>MotoMart<i class="ad-n" id="ad-mm" hidden></i></a>
@@ -1526,10 +1564,7 @@ async function viewHome() {
         ${profileTodo(state.me)}
         ${docWarn ? `<a class="banner doc-warn ${docWarn.st.level}" href="#docs"><span class="b-ico">${ICON.file}</span><span class="grow"><b>${esc(docName(docWarn.d))}</b> ${docWarn.st.days < 0 ? `expired on ${fmtDate(docWarn.d.expiry_date)}` : docWarn.st.days === 0 ? 'expires today' : `expires in ${docWarn.st.days} day${docWarn.st.days === 1 ? '' : 's'}`}. Renew it and update My documents.</span>${ICON.chev}</a>` : ''}
         ${nextEvt ? `<div class="home-evt">${eventCard(nextEvt, evd)}</div>` : ''}
-        ${today.length ? `<div class="banner bday"><span class="b-ico">${ICON.cake}</span><span class="grow"><b>${esc(names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0])}</b> ${names.length > 1 ? 'have' : 'has'} a birthday today</span><button class="btn sm wa" data-act="wish">Wish</button></div>` : ''}
         ${pushAsk ? `<div class="banner"><span class="b-ico">${ICON.bell}</span><span class="grow">${isMod() ? 'Get birthdays, MotoMart posts and ride news as notifications' : 'Get ride news, events and MotoMart posts as notifications'}</span><button class="btn sm" data-act="push-on">Turn on</button><button class="icon-btn" data-act="push-later" aria-label="Not now">✕</button></div>` : ''}
-        ${vrnCheckCard()}
-        ${feed.length ? `<section class="section"><h2>Latest from RWB <span class="h-acts"><button data-act="clear-feed">Clear</button><a href="#news">See all</a></span></h2><div class="group news-mini">${feed.slice(0, 3).map(n => newsRow(n, false, true)).join('')}</div></section>` : ''}
         <section class="section"><h2>Fresh on MotoMart <a href="#motomart">See all</a></h2>
             ${fresh.length ? `<div class="strip">${fresh.map(listingCard).join('')}</div>` : `<a class="group-row-card" href="#motomart"><span class="g-ico">${ICON.tag}</span><span class="grow"><b>Nothing for sale yet</b><span class="small muted">Selling old gear? Post it here for fellow riders.</span></span>${ICON.chev}</a>`}</section>
         ${galSection()}
@@ -1539,14 +1574,12 @@ async function viewHome() {
             <a href="#motomart/new"><span class="g-ico">${ICON.helmet}</span><span class="grow"><b>Accessories</b><span class="small muted">Picked by the RWB team, in MotoMart</span></span>${ICON.chev}</a>
             <a href="https://roninwb.in" target="_blank" rel="noopener"><span class="g-ico">${ICON.globe}</span><span class="grow"><b>roninwb.in</b><span class="small muted">Rides, events, gallery and the team</span></span>${ICON.out}</a>
         </div></section>`;
-    swipeToDismiss(app, () => { if (!app.querySelector('.news-mini [data-swipe]')) render(); });
     bindVrnCheck(); bindRideWidget(); teachUrgent('#teach-sub'); watchPreviews(app); bindHomeGallery(navN);
     actions = {
         evt: el => location.hash = '#events/' + el.dataset.id,
         'push-on': b => busy(b, async () => { await enablePush(); toast('Notifications are on'); render(); }),
         'push-later': () => { try { localStorage.setItem('rwb-push-dismissed', '1'); } catch { /* ignore */ } render(); },
         sell: () => listingForm(),
-        'clear-feed': () => clearNews(news),
         listing: el => location.hash = '#motomart/' + el.dataset.id
     };
     if (isMod() && !isAdmin()) coordDock(listings);
@@ -1556,14 +1589,12 @@ async function viewHome() {
             a.innerHTML = `<span class="b-ico">${ICON.alert}</span><span class="grow"><b>${g.length} possible duplicate${g.length > 1 ? 's' : ''}</b> in the sheet · you choose which entry stays</span>${ICON.chev}`; a.hidden = false;
             app.querySelector('.admin-dock')?.classList.add('busy'); }).catch(() => {});
         api.admin.waTodo().then(l => { const c = $('#wa-count'); if (c && l.length) c.textContent = ` (${l.length})`; }).catch(() => {});
-    api.admin.pookiePending?.().then(n => { pookieBadge(n); const a = $('#ad-pookie'); if (!a || !n) return;
-            a.innerHTML = `<span class="b-ico">${ICON.chat}</span><span class="grow"><b>${n} Pookie answer${n > 1 ? 's' : ''}</b> to check · approve what's right</span>${ICON.chev}`; a.hidden = false;
-            app.querySelector('.admin-dock')?.classList.add('busy'); }).catch(() => {});
-        api.admin.stats().then(s => {
+        /* Pookie answers waiting for approval: a count on the Pookie tile, part of "N waiting for you" */
+        Promise.all([api.admin.stats(), (api.admin.pookiePending?.() || Promise.resolve(0)).catch(() => 0)]).then(([s, ai]) => {
             const mm = listings.filter(l => l.status === 'pending').length, set = (id, n) => { const el = $('#' + id); if (el) { el.textContent = n; el.hidden = !n; } };
-            set('ad-req', s.pending); set('ad-mm', mm);
-            const sum = $('#ad-sum'); if (sum) sum.textContent = s.pending || mm ? `${s.pending + mm} waiting for you` : `${s.members} members · all clear`;
-            const dock = app.querySelector('.admin-dock'); if (dock) dock.classList.toggle('busy', !!(s.pending || mm || state.dupes?.length));
+            set('ad-req', s.pending); set('ad-mm', mm); set('ad-ai', ai);
+            const all = (s.pending || 0) + mm + (ai || 0), sum = $('#ad-sum'); if (sum) sum.textContent = all ? `${all} waiting for you` : `${s.members} members · all clear`;
+            const dock = app.querySelector('.admin-dock'); if (dock) dock.classList.toggle('busy', !!(all || state.dupes?.length));
         }).catch(() => {});
     }
 }
@@ -2317,11 +2348,10 @@ async function viewEvents() {
     const list = tab === 'up' ? up : past;
     app.innerHTML = top('Events') + `
         ${isMod() ? '<button class="btn block evt-create" data-act="evt-new">＋ Create event</button>' : ''}
-        ${isAdmin() ? '<button class="btn ghost block" data-act="evt-import" style="margin-top:8px">⇩ Import past events from the website sheet</button>' : ''}
         <div class="seg" role="tablist" style="margin-top:${isMod() ? 14 : 0}px"><button role="tab" aria-selected="${tab === 'up'}" data-act="evt-tab" data-t="up">Upcoming${up.length ? ` (${up.length})` : ''}</button><button role="tab" aria-selected="${tab === 'past'}" data-act="evt-tab" data-t="past">Past</button></div>
         ${list.length ? `<div class="list">${list.map(e => eventCard(e, d)).join('')}</div>`
             : `<div class="card empty"><b>${tab === 'up' ? 'No upcoming events' : 'No past events yet'}</b>${tab === 'up' ? (isMod() ? 'Create a ride or meet-up and every member gets a notification.' : 'Rides and meet-ups posted by the RWB team show up here.') : ''}</div>`}`;
-    actions = { evt: el => location.hash = '#events/' + el.dataset.id, 'evt-new': () => eventForm(), 'evt-import': () => importSheetEvents(), 'evt-tab': el => { state.evtTab = el.dataset.t; viewEvents(); } };
+    actions = { evt: el => location.hash = '#events/' + el.dataset.id, 'evt-new': () => eventForm(), 'evt-tab': el => { state.evtTab = el.dataset.t; viewEvents(); } };
     if (isMod() && !isFam() && !state.needAttAt) { state.needAttAt = Date.now(); api.needAttendance?.().then(ids => { const was = JSON.stringify(state.needAtt || []); state.needAtt = ids || []; if (stillHere(n) && JSON.stringify(state.needAtt) !== was) viewEvents(); }).catch(() => { state.needAtt = []; }); }
 }
 function faceStack(faces = [], more = 0) {
@@ -2561,47 +2591,6 @@ function gcalUrl(e) {
     const z = iso => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
     const end = e.ends_at || new Date(new Date(e.starts_at).getTime() + 2 * 36e5).toISOString();
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${z(e.starts_at)}/${z(end)}&details=${encodeURIComponent((e.description || '') + '\n\nhttps://roninwb.in/app/#events/' + e.id)}&location=${encodeURIComponent(e.location || '')}`;
-}
-/* One-time move: the website's old events sheet → past events in the app (no notifications) */
-function csvRows(text) {
-    const rows = []; let row = [], cur = '', q = false;
-    for (let i = 0; i < text.length; i++) { const c = text[i];
-        if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
-        else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; }
-        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; rows.push(row); row = []; } else cur += c; }
-    if (cur || row.length) { row.push(cur); rows.push(row); }
-    const heads = (rows.shift() || []).map(h => h.trim().toLowerCase().replace(/[\s_]+/g, ''));
-    return rows.filter(r => r.some(v => v.trim())).map(r => Object.fromEntries(heads.map((h, i) => [h, (r[i] || '').trim()])));
-}
-function sheetDate(d, t) {
-    let m = String(d || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), y, mo, da;
-    if (m) [, y, mo, da] = m; else { m = String(d || '').match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); if (!m) return null; [, da, mo, y] = m; }
-    const tm = String(t || '').match(/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i);
-    let h = tm ? +tm[1] : 6; const mi = tm && tm[2] ? +tm[2] : 0; if (tm && tm[3]) { if (/pm/i.test(tm[3]) && h < 12) h += 12; if (/am/i.test(tm[3]) && h === 12) h = 0; }
-    const pad = x => String(x).padStart(2, '0');
-    return `${y}-${pad(mo)}-${pad(da)}T${pad(h)}:${pad(mi)}:00+05:30`;
-}
-async function importSheetEvents() {
-    const SITE = typeof CONFIG !== 'undefined' ? CONFIG : {};   /* the website's settings (js/data.js) */
-    const url = SITE.EVENTS_SHEET_URL; if (!url) return toast('The website events sheet link was not found', true);
-    toast('Reading the website events sheet…');
-    let text = '';
-    try { text = await fetch(url).then(r => { if (!r.ok) throw 0; return r.text(); }); }
-    catch { try { text = await fetch(SITE.CORS_PROXY + encodeURIComponent(url)).then(r => r.text()); } catch { return toast('Could not read the sheet. Check your internet and try again.', true); } }
-    const today = todayISO();
-    const rows = csvRows(text).filter(r => r.title).map(r => {
-        const d1 = r.eventdate || r.date, d2 = r.enddate, times = String(r.time || '').split(/[–—-]|\bto\b/i);
-        const starts_at = sheetDate(d1, times[0]);
-        let ends_at = d2 && d2 !== d1 ? sheetDate(d2, times[1] || '8 PM') : times[1] ? sheetDate(d1, times[1]) : null;
-        return { title: r.title, description: r.description || r.desc || '', location: r.location || '', tag: r.tag || '', capacity: r.totalslots || '', starts_at, ends_at, past: (d2 || d1 || '') < today && !!starts_at };
-    }).filter(x => x.starts_at);
-    const past = rows.filter(x => new Date(x.ends_at || x.starts_at) < new Date());
-    openSheet('Import past events', `<p class="small muted" style="margin-bottom:10px">${past.length} past event${past.length === 1 ? '' : 's'} found in the website sheet. They're added to the app as past events (no notifications), and stay on roninwb.in. Events already imported are skipped.${rows.length > past.length ? ` ${rows.length - past.length} upcoming one${rows.length - past.length === 1 ? ' is' : 's are'} left out: create upcoming events in the app.` : ''}</p>
-        <div class="group">${past.map(x => `<div class="bike-row"><span class="g-ico">📅</span><span class="grow"><b>${esc(x.title)}</b><span class="small muted">${esc(fmtDate(x.starts_at.slice(0, 10)))}${x.location ? ' · ' + esc(x.location) : ''}${x.tag ? ' · ' + esc(x.tag) : ''}</span></span></div>`).join('') || '<p class="small muted" style="padding:12px">Nothing to import.</p>'}</div>
-        ${past.length ? `<button class="btn block" data-x="go" style="margin-top:14px">Import ${past.length} event${past.length === 1 ? '' : 's'}</button>` : ''}`, body => {
-        const go = body.querySelector('[data-x=go]');
-        if (go) go.onclick = () => busy(go, async () => { const n = await api.importEvents(past.map(({ past: _, ...x }) => x)); await loadEvents(true); closeSheet(); toast(n ? `${n} past event${n === 1 ? '' : 's'} added` : 'Already imported'); state.evtTab = 'past'; render(); });
-    });
 }
 /* event cover: crop to 16:9 (pos 0–1 slides the crop along the long side) and shrink to ≤ ~260 KB WebP (JPEG where WebP can't be made) */
 async function makeCover(img, pos = .5) {
@@ -4394,13 +4383,13 @@ async function viewAdmin() {
         <div class="sync-row" id="sync-row" hidden><span class="grow small" id="sync-txt"></span><button class="btn sm ghost" data-act="sheet-sync">Sync sheet now</button></div>
         <div class="seg section scroll" role="tablist">
             <button role="tab" aria-selected="${tab === 'requests'}" data-act="tab" data-tab="requests">Approvals${s.pending ? ` (${s.pending})` : ''}</button>
-            <button role="tab" aria-selected="${tab === 'motomart'}" data-act="tab" data-tab="motomart">MotoMart<span id="mm-count"></span></button>
-            <button role="tab" aria-selected="${tab === 'dupes'}" data-act="tab" data-tab="dupes">Duplicates<span id="dupe-count"></span></button>
             <button role="tab" aria-selected="${tab === 'members'}" data-act="tab" data-tab="members">Members</button>
-            <button role="tab" aria-selected="${tab === 'whatsapp'}" data-act="tab" data-tab="whatsapp">WhatsApp<span id="wa-count"></span></button>
-            <button role="tab" aria-selected="${tab === 'bdays'}" data-act="tab" data-tab="bdays">Birthdays</button>
-            <button role="tab" aria-selected="${tab === 'reports'}" data-act="tab" data-tab="reports">Reports<span id="rep-count"></span></button>
+            <button role="tab" aria-selected="${tab === 'motomart'}" data-act="tab" data-tab="motomart">MotoMart<span id="mm-count"></span></button>
             <button role="tab" aria-selected="${tab === 'ai'}" data-act="tab" data-tab="ai">Pookie<span id="ai-count"></span></button>
+            <button role="tab" aria-selected="${tab === 'bdays'}" data-act="tab" data-tab="bdays">Birthdays</button>
+            <button role="tab" aria-selected="${tab === 'whatsapp'}" data-act="tab" data-tab="whatsapp">WhatsApp<span id="wa-count"></span></button>
+            <button role="tab" aria-selected="${tab === 'reports'}" data-act="tab" data-tab="reports">Reports<span id="rep-count"></span></button>
+            <button role="tab" aria-selected="${tab === 'dupes'}" data-act="tab" data-tab="dupes">Duplicates<span id="dupe-count"></span></button>
             <button role="tab" aria-selected="${tab === 'guides'}" data-act="tab" data-tab="guides">Guides</button></div>
         <div id="admin-body">${SKEL(4)}</div>`;
     actions = { tab: el => { state.adminTab = el.dataset.tab; viewAdmin(); }, mfilter: el => { state.adminTab = 'members'; state.memberFilter = el.dataset.f; state.adminSearch = ''; viewAdmin(); } };
@@ -5080,9 +5069,12 @@ async function adminMembers() {
     $('#admin-body').innerHTML = `<div class="chips" style="margin-bottom:10px">${Object.entries(F).map(([k, v]) => `<button class="chip" data-act="mf" data-f="${k}" aria-pressed="${state.memberFilter === k}">${v}</button>`).join('')}<button class="chip fam-chip" data-act="fam-all">👨‍👩‍👧 RWB FAM${state.famAll?.length ? ` (${state.famAll.length})` : ''}</button></div>
     ${state.memberFilter === 'admins' ? `<p class="small muted" style="margin-bottom:10px">Tap a person to ${state.me.role === 'superadmin' ? 'make them an admin or a coordinator' : 'make them a coordinator'} or change their role. Coordinators can approve MotoMart posts.</p>` : ''}${state.memberFilter === 'gone' ? '<p class="small muted" style="margin-bottom:10px">Members who left or were removed, newest first. Their app account and data are deleted; this record stays so you know who left and when. Tap someone to <b>restore</b> them.</p>' : ''}${state.memberFilter === 'new' ? '<p class="small muted" style="margin-bottom:10px">Joined in the last 7 days, through the join form or the app. Add them to the RWB WhatsApp group; the <b>New Member</b> tag goes away after 7 days.</p>' : ''}
     <div class="row" style="gap:8px;margin-bottom:12px"><input class="search" type="search" id="mq" placeholder="Search name, number, bike no. or place" value="${esc(state.adminSearch)}" aria-label="Search members" style="margin:0;flex:1">
-        <select id="msort" aria-label="Sort" style="width:auto;flex:none;max-width:44%">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${state.memberSort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-    <p class="small muted" id="mcount" style="margin:-4px 0 10px"></p><div class="list" id="ml"></div><button class="btn ghost block section" id="more" hidden>Show more</button>`;
-    let limit = 50;
+        <select id="msort" aria-label="Sort" style="width:auto;flex:none;max-width:40%">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${state.memberSort === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        <button class="btn sm ghost mp-toggle" id="mpick" aria-pressed="${!!state.memberPick}">${state.memberPick ? 'Done' : 'Select'}</button></div>
+    <p class="small muted" id="mcount" style="margin:-4px 0 10px"></p><div class="list${state.memberPick ? ' picking' : ''}" id="ml"></div><button class="btn ghost block section" id="more" hidden>Show more</button>
+    ${state.memberPick ? '<div class="mp-bar" id="mp-bar"></div>' : ''}`;
+    let limit = 50, shown = [];
+    const sel = state.memberSel ??= new Set();
     const draw = () => {
         const q = state.adminSearch.trim().toLowerCase(), qd = q.replace(/\D/g, '');
         const gone = state.memberFilter === 'gone';
@@ -5093,21 +5085,103 @@ async function adminMembers() {
         const pool = gone ? [...picked].sort((a, b) => sort === 'old' ? gt(a) - gt(b) : gt(b) - gt(a)) : sort === 'new' ? [...picked].sort((a, b) => jt(b) - jt(a)) : sort === 'old' ? [...picked].sort((a, b) => jt(a) - jt(b)) : teamFirst(picked);
         const hits = pool.filter(m => !q || m.full_name.toLowerCase().includes(q) || (m.nickname || '').toLowerCase().includes(q) || (qd.length >= 3 && (m.phone || '').includes(qd)) || (vrnKey(q).length >= 2 && [m.vrn, ...(m.member_bikes || []).map(b => b.vrn)].some(v => vrnKey(v).includes(vrnKey(q)))) || (m.locality || '').toLowerCase().includes(q) || (m.hideout || '').toLowerCase().includes(q));
         $('#mcount').textContent = `${hits.length} ${state.memberFilter === 'app' ? 'on the app' : state.memberFilter === 'noapp' ? 'not on the app yet' : state.memberFilter === 'admins' ? 'in the RWB team' : state.memberFilter === 'new' ? 'new in the last 7 days' : gone ? 'left or removed' : 'member' + (hits.length === 1 ? '' : 's')}`;
-        $('#ml').innerHTML = hits.slice(0, limit).map(m => isGone(m) ? `<button class="card tap row member-row gone-row" data-act="member" data-id="${m.id}">${face(m, 'avatar sm')}
+        shown = hits;
+        const pick = m => state.memberPick ? ` data-act="mpick" aria-pressed="${sel.has(m.id)}"` : ' data-act="member"', chk = state.memberPick ? '<span class="mp-chk" aria-hidden="true"></span>' : '';
+        $('#ml').innerHTML = hits.slice(0, limit).map(m => isGone(m) ? `<button class="card tap row member-row gone-row"${pick(m)} data-id="${m.id}">${chk}${face(m, 'avatar sm')}
             <div class="grow"><div class="who">${esc(m.full_name)} <span class="badge gone-tag ${m.status}">${GONE_TXT[m.status]}</span></div>
             <div class="meta">${GONE_TXT[m.status]} ${m.removed_at ? fmtDate(String(m.removed_at).slice(0, 10)) : ''}${m.removed_by ? ` · by ${esc(m.removed_by)}` : ''}${m.removed_note ? ` · “${esc(m.removed_note)}”` : ''} · ${esc(m.phone || '')}</div></div></button>`
-            : `<button class="card tap row member-row" data-act="member" data-id="${m.id}">${lvFace(m, 'avatar sm')}
+            : `<button class="card tap row member-row"${pick(m)} data-id="${m.id}">${chk}${lvFace(m, 'avatar sm')}
             <div class="grow"><div class="who">${esc(m.full_name)} ${lvTag(m)} ${roleBadge(m)}${RONIN_TAG[roninKind(m)]}${isNewMember(m) ? ' <span class="badge new-tag">New Member</span>' : ''}</div>
             <div class="meta">${sort !== 'team' || isNewMember(m) ? `<span class="joined">Joined ${fmtDate(String(m.joined_at || m.created_at).slice(0, 10))}</span> · ` : ''}${m.avg_kmpl ? `<b class="kmpl-tag">${kmplTxt(m.avg_kmpl)}</b> · ` : ''}${esc([m.phone, m.vrn, m.locality].filter(Boolean).join(' · '))}</div></div>
             ${famOf(m.id).length ? `<span class="badge fam-badge" title="RWB FAM">👨‍👩‍👧 ${famOf(m.id).length}</span>` : ''}${m.user_id ? '<span class="badge ok">On app</span>' : ''}</button>`).join('') || '<div class="card empty">No one matches.</div>';
         $('#more').hidden = hits.length <= limit;
+        drawBar();
     };
+    /* bulk actions (Dec 2026, Bodhi): Select → tick members → act on all of them at once */
+    const drawBar = () => { const bar = $('#mp-bar'); if (!bar) return;
+        const gone = state.memberFilter === 'gone', n = sel.size, allOn = shown.length && shown.every(m => sel.has(m.id));
+        bar.innerHTML = `<div class="mp-top"><b>${n}</b><span>selected</span><button class="mp-all" data-act="mp-all">${allOn ? 'Clear' : `Select all ${shown.length}`}</button></div>
+            <div class="mp-acts">${gone ? `<button data-act="mp-do" data-k="restore"${n ? '' : ' disabled'}>Restore</button>`
+                : `<button data-act="mp-do" data-k="level"${n ? '' : ' disabled'}>Warrior Level</button><button data-act="mp-do" data-k="role"${n ? '' : ' disabled'}>Role</button><button data-act="mp-do" data-k="vrn"${n ? '' : ' disabled'}>Verify VRN</button><button data-act="mp-do" data-k="copy"${n ? '' : ' disabled'}>Copy numbers</button><button class="danger" data-act="mp-do" data-k="remove"${n ? '' : ' disabled'}>Remove</button>`}</div>`; };
+    $('#mpick').onclick = () => { state.memberPick = !state.memberPick; sel.clear(); adminMembers(); };
+    actions.mpick = el => { const id = Number(el.dataset.id); sel.has(id) ? sel.delete(id) : sel.add(id); el.setAttribute('aria-pressed', sel.has(id)); drawBar(); };
+    actions['mp-all'] = () => { const allOn = shown.every(m => sel.has(m.id)); shown.forEach(m => allOn ? sel.delete(m.id) : sel.add(m.id)); draw(); };
+    actions['mp-do'] = el => bulkMembers(el.dataset.k, all.filter(m => sel.has(m.id)), () => { sel.clear(); state.memberPick = false; state.adminMembers = null; state.dir = null; state.board = null; adminMembers(); });
     $('#mq').oninput = e => { state.adminSearch = e.target.value; limit = 50; draw(); };
     $('#more').onclick = () => { limit += 100; draw(); };
     draw();
     actions.member = el => memberSheet(all.find(m => String(m.id) === el.dataset.id));
     actions.mf = el => { state.memberFilter = el.dataset.f; adminMembers(); };
     $('#msort').onchange = e => { state.memberSort = e.target.value; limit = 50; draw(); };
+}
+/* bulk member actions: the same rules as one member's sheet (nobody changes themselves or the super admin; admins only by
+   the super admin); runs one by one so every server check still applies, then says what was done and what was skipped */
+function bulkMembers(kind, list, done) {
+    const superA = state.me.role === 'superadmin', self = m => m.user_id && m.user_id === state.me.user_id;
+    const touch = m => !self(m) && m.role !== 'superadmin' && (m.role !== 'admin' || superA);
+    const run = async (btn, ms, fn, word) => busy(btn, async () => {
+        let ok = 0, bad = 0;
+        for (const m of ms) { try { await fn(m); ok++; } catch { bad++; } }
+        closeSheet(); toast(`${word} ${ok} member${ok === 1 ? '' : 's'}${bad ? ` · ${bad} couldn't be changed` : ''}${list.length - ms.length ? ` · ${list.length - ms.length} skipped` : ''}`, !!bad); done();
+    });
+    const skipNote = n => n ? `<p class="small muted" style="margin:0 0 12px">${n} of the selected can't be changed by you (you, the super admin${superA ? '' : ' or other admins'}) and will be skipped.</p>` : '';
+    if (kind === 'copy') {
+        const nums = list.map(m => String(m.phone || '').replace(/\D/g, '').slice(-10)).filter(x => x.length === 10).map(x => '+91' + x);
+        navigator.clipboard?.writeText(nums.join('\n')).then(() => toast(`${nums.length} number${nums.length === 1 ? '' : 's'} copied`)).catch(() => toast('Couldn\'t copy', true));
+        return;
+    }
+    if (kind === 'level') {
+        const ms = list.filter(m => touch(m) && (!['admin', 'superadmin'].includes(m.role) || superA));
+        openSheet(`Warrior Level · ${ms.length} member${ms.length === 1 ? '' : 's'}`, `${skipNote(list.length - ms.length)}
+            <div class="lv-set bulk" role="radiogroup" aria-label="Warrior Level">${[1, 2, 3, 4].map(k => `<button class="lv-opt lv${k}" data-lv="${k}">${k}</button>`).join('')}</div>
+            <p class="small muted" style="margin-top:12px">Everyone moved up gets a notification (RWB sends at most 20 an hour).</p>`, body =>
+            body.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const k = Number(b.dataset.lv), go = ms.filter(m => lvOf(m) !== k);
+                if (!go.length) return toast(`They're all at Level ${k} already`);
+                if (confirmBox(`Set ${go.length} member${go.length === 1 ? '' : 's'} to Warrior Level ${k}?`)) run(b, go, m => api.admin.setLevel(m.id, k), `Level ${k}:`); }));
+        return;
+    }
+    if (kind === 'role') {
+        const ms = list.filter(touch), opts = [['coordinator', 'Make coordinator', m => m.role === 'member' || !m.role], ['member', 'Remove coordinator role', m => m.role === 'coordinator'],
+            ...(superA ? [['admin', 'Make admin', m => m.role !== 'admin'], ['member', 'Remove admin rights', m => m.role === 'admin']] : [])];
+        openSheet(`Role · ${ms.length} member${ms.length === 1 ? '' : 's'}`, `${skipNote(list.length - ms.length)}
+            <div class="btns col">${opts.map(([to, t, f], i) => { const n = ms.filter(f).length; return `<button class="btn ghost block" data-i="${i}"${n ? '' : ' disabled'}>${t} <span class="muted">(${n})</span></button>`; }).join('')}</div>`, body =>
+            body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const [to, t, f] = opts[Number(b.dataset.i)], go = ms.filter(f);
+                const off = go.filter(m => !m.user_id).length;
+                if (confirmBox(`${t}: ${go.length} member${go.length === 1 ? '' : 's'}?${off && to !== 'member' ? ` ${off} aren't on the app yet; they get the rights when they sign in.` : ''}`)) run(b, go, m => api.admin.setRole(m.id, to), `${t}:`); }));
+        return;
+    }
+    if (kind === 'vrn') {
+        const go = list.filter(m => m.vrn && !m.vrn_verified);
+        if (!go.length) return toast('Their VRNs are already verified (or missing)');
+        openSheet('Verify VRN', `<p class="small" style="margin-bottom:12px">Mark the main bike's VRN as verified for <b>${go.length}</b> member${go.length === 1 ? '' : 's'}. Only do this after checking them.</p>
+            <div class="list" style="margin-bottom:12px">${go.slice(0, 30).map(m => `<div class="small">${esc(m.full_name)} · <b>${esc(m.vrn)}</b></div>`).join('')}${go.length > 30 ? `<div class="small muted">+${go.length - 30} more</div>` : ''}</div>
+            <button class="btn block" data-x="go">Mark ${go.length} verified</button>`, body =>
+            body.querySelector('[data-x=go]').onclick = e => run(e.target, go, m => api.admin.setVrnVerified(m.id, 1, true), 'VRN verified:'));
+        return;
+    }
+    if (kind === 'restore') {
+        openSheet(`Restore ${list.length}?`, `<p class="small" style="margin-bottom:12px">They come back to the member list and the RWB contact sheet with a New Member tag, and go on the WhatsApp to-do list (Admin → WhatsApp) to be added to the group.</p>
+            <button class="btn block" data-x="go">Restore ${list.length}</button>`, body =>
+            body.querySelector('[data-x=go]').onclick = e => run(e.target, list, async m => { await api.admin.restore(m.id); await api.admin.waTodoAdd(m.id, 'add').catch(() => {}); }, 'Restored'));
+        return;
+    }
+    if (kind === 'remove') {
+        const ms = list.filter(touch);
+        openSheet(`Remove ${ms.length} from RWB?`, `<form id="brm">${skipNote(list.length - ms.length)}
+            <fieldset><legend>Why?</legend>
+                <label class="wish-opt"><input type="radio" name="why" value="left" checked><span><b>Left the group</b></span></label>
+                <label class="wish-opt"><input type="radio" name="why" value="removed"><span><b>Removed by admin</b></span></label></fieldset>
+            <label>Note <span class="hint">(optional, only admins see it)</span><input name="note" maxlength="200"></label>
+            <div class="warn">Their app accounts, service records, bills, fuel logs, documents and MotoMart posts are <b>deleted</b>, and their rows leave the RWB contact sheet. They stay under <b>Left / removed</b> and can be restored. They go on the WhatsApp to-do list to be removed from the group.</div>
+            <label>Type <b>REMOVE</b> to confirm<input name="ok" autocomplete="off" autocapitalize="characters"></label>
+            <button class="btn danger block">Remove ${ms.length}</button></form>`, body => {
+            const f = body.querySelector('#brm');
+            f.onsubmit = e => { e.preventDefault();
+                if (f.ok.value.trim().toUpperCase() !== 'REMOVE') return toast('Type REMOVE to confirm', true);
+                const why = f.why.value, note = f.note.value.trim();
+                run(e.submitter, ms, async m => { await api.admin.remove(m.id, m.user_id, why, note); await api.admin.waTodoAdd(m.id, 'remove').catch(() => {}); }, 'Removed'); };
+        });
+    }
 }
 function memberSheet(m) {
     if (isGone(m)) return goneSheet(m);
@@ -5328,6 +5402,16 @@ function newsCard(n, del = false) {
         <p class="small muted" style="margin-top:6px">${timeAgo(n.created_at)}${n.audience === 'admins' ? ' · admins only' : n.audience === 'moderators' ? ' · team only' : ''}${go ? ` · <a href="${esc(safeUrl(n.url))}">Open</a>` : ''}</p></div>
         ${del ? `<button class="icon-btn" data-act="del-news" data-id="${n.id}" aria-label="Delete">🗑</button>` : ''}</div></article>`;
 }
+/* Notifications screen sections (Dec 2026, Bodhi: Home's "Latest from RWB" is gone, the bell holds everything) */
+const NEWS_GROUPS = [['important', 'Important'], ['you', 'For you'], ['team', 'Team'], ['rides', 'Rides and events'], ['members', 'Members'], ['shop', 'MotoMart']];
+function newsGroup(n) {
+    if (['announcement', 'event', 'sos'].includes(n.kind)) return 'important';
+    if (['personal', 'reminder'].includes(n.kind)) return 'you';
+    if (n.kind === 'admin' || n.audience === 'admins' || n.audience === 'moderators') return 'team';
+    if (['rsvp', 'track', 'level'].includes(n.kind)) return 'rides';
+    if (n.kind === 'motomart') return 'shop';
+    return 'members';
+}
 async function viewNews() {
     const all = await load.news(true);
     try { if (all[0]) localStorage.setItem('rwb-news-seen', String(Math.max(...all.map(n => n.id)))); } catch { /* ignore */ }
@@ -5339,8 +5423,9 @@ async function viewNews() {
             <label>Message<textarea name="body" maxlength="1000" placeholder="Meeting point, time, anything members should know"></textarea></label>
             <p class="small muted">Goes to everyone's feed and as a notification to every phone that has them on.</p>
             <button class="btn block">Send to all members</button></form></details>` : ''}
-        <section class="section">${news.length ? `<div class="news-bar"><p class="small muted swipe-hint">Swipe an alert left or right to hide it.</p>${canClear ? '<button class="clear-all" data-act="clear-news">Clear all</button>' : ''}</div><div class="group">${news.map(n => newsRow(n, isAdmin())).join('')}</div>` : `<div class="card empty"><b>${all.length ? 'All caught up' : 'No news yet'}</b>${isFam() ? 'Important announcements from the RWB admins show up here.' : 'Announcements, birthdays and new MotoMart posts show up here.'}</div>`}</section>`;
-    swipeToDismiss(app, () => { if (!app.querySelector('[data-swipe]')) render(); });
+        <section class="section">${news.length ? `<div class="news-bar"><p class="small muted swipe-hint">Swipe an alert left or right to hide it.</p>${canClear ? '<button class="clear-all" data-act="clear-news">Clear all</button>' : ''}</div>
+            ${NEWS_GROUPS.map(([key, title]) => { const l = news.filter(n => newsGroup(n) === key); return l.length ? `<h3 class="news-h">${title}<span>${l.length}</span></h3><div class="group">${l.map(n => newsRow(n, isAdmin())).join('')}</div>` : ''; }).join('')}` : `<div class="card empty"><b>${all.length ? 'All caught up' : 'No news yet'}</b>${isFam() ? 'Important announcements from the RWB admins show up here.' : 'Announcements, birthdays and new MotoMart posts show up here.'}</div>`}</section>`;
+    swipeToDismiss(app, () => { if ([...app.querySelectorAll('.section .group')].some(g => !g.querySelector('[data-swipe]'))) render(); });
     actions = {
         'clear-news': () => clearNews(all), 'del-news': b => { if (confirmBox('Delete this from the feed?')) busy(b, async () => { await api.deleteNews(Number(b.dataset.id)); render(); }); } };
     const f = $('#ann');
@@ -6147,38 +6232,54 @@ function riderContext() {
 async function viewChat() {
     loadChat();
     await Promise.all([load.services().catch(() => []), load.fuel().catch(() => [])]);
-    app.innerHTML = top('Pookie', (chat.msgs.length ? '<button class="btn sm ghost" data-act="clear">New chat</button>' : '') + '<button class="icon-btn chat-close" data-act="chat-close" aria-label="Close Pookie">✕</button>') + `
-        <a class="teach-chip" href="#teach"><span>${ICON.book}</span><span class="grow" id="chip-sub"><b>Teach Pookie</b> · answer Ronin questions, earn XP</span>${ICON.chev}</a>
+    /* Dec 2026 (Bodhi): a full-screen chat like WhatsApp / ChatGPT: own header (back, Pookie, new chat), no tab bar,
+       Pookie's replies as plain full-width text (easier to read), the rider's as bubbles, one pill composer docked
+       on top of the keyboard (photo inside the pill, send appears when there's something to send). */
+    app.innerHTML = `${demoBar()}<header class="top chat-top">
+            <button class="icon-btn chat-back" data-act="chat-close" aria-label="Close Pookie">${CHAT_BACK}</button>
+            <span class="chat-ava" aria-hidden="true">${POOKIE_FACE}</span>
+            <div class="grow chat-who"><b>Pookie</b><span>RWB AI</span></div>
+            <a class="icon-btn chat-teach" href="#teach" aria-label="Teach Pookie">${ICON.book}<i class="dot" id="teach-dot" hidden></i></a>
+            <button class="icon-btn" data-act="clear" id="chat-new" aria-label="New chat"${chat.msgs.length ? '' : ' hidden'}>${CHAT_NEW}</button>
+        </header>
         <div id="chatlog" class="chatlog" aria-live="polite"></div>
         <form id="ask" class="askbar">
             <div id="att" class="att" hidden></div>
-            <div class="row">
-                <label class="icon-btn" aria-label="Add a photo" title="Add a photo">📷<input type="file" accept="image/*,.heic,.heif" id="aphoto" hidden></label>
-                <textarea id="q" rows="1" maxlength="1500" placeholder="Ask Pookie…" aria-label="Your question"></textarea>
-                <button class="btn send" aria-label="Send">➤</button>
+            <div class="ask-pill">
+                <label class="ask-photo" aria-label="Add a photo">${CAM_ICON}<input type="file" accept="image/*,.heic,.heif" id="aphoto" hidden></label>
+                <textarea id="q" rows="1" maxlength="1500" placeholder="Message Pookie" aria-label="Your question" enterkeyhint="send"></textarea>
+                <button class="send" aria-label="Send" disabled>${CHAT_SEND}</button>
             </div>
-            <p class="muted ai-note">Pookie answers from what RWB warriors taught it.<span id="left"></span></p>
+            <p class="ai-note" id="left" hidden></p>
         </form>`;
-    drawChat(); teachUrgent('#chip-sub', true);
-    const q = $('#q'), form = $('#ask');
-    const grow = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; };
-    q.oninput = grow;
+    drawChat();
+    api.teach?.stats().then(st => { pookieDot(st?.urgent || 0); const d = $('#teach-dot'); if (d) d.hidden = !st?.urgent; }).catch(() => {});
+    const q = $('#q'), form = $('#ask'), send = form.querySelector('.send');
+    const can = () => { send.disabled = chat.busy || (!q.value.trim() && !chat.image); };
+    const grow = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 132) + 'px'; can(); };
+    q.oninput = grow; chat.can = can;
+    /* keyboard opening: keep the newest message in view (the composer sits on the keyboard) */
+    q.addEventListener('focus', () => setTimeout(() => window.scrollTo({ top: document.body.scrollHeight }), 250));
     q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); form.requestSubmit(); } };
     $('#aphoto').onchange = async e => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        try { const c = await compressImage(f, 1024, 180e3); chat.image = { file: c, url: URL.createObjectURL(c) }; drawAttach(); }
+        try { const c = await compressImage(f, 1024, 180e3); chat.image = { file: c, url: URL.createObjectURL(c) }; drawAttach(); can(); }
         catch (err) { toast(err.message, true); }
     };
     form.onsubmit = e => { e.preventDefault(); sendChat(q.value); };
     actions = {
         clear: () => { if (confirmBox('Start a new chat? This clears the conversation on this phone.')) { chat.msgs = []; saveChat(); viewChat(); } },
         suggest: el => sendChat(el.textContent),
-        'rm-att': () => { URL.revokeObjectURL(chat.image.url); chat.image = null; drawAttach(); }
+        'rm-att': () => { URL.revokeObjectURL(chat.image.url); chat.image = null; drawAttach(); can(); }
     };
-    if (state.param === 'new') { /* opened from a "help" link */ }
-    drawAttach();
-    if (chat.left != null) $('#left').textContent = ` ${chat.left} question${chat.left === 1 ? '' : 's'} left today.`;
+    drawAttach(); chatLeft();
 }
+/* "N questions left today" only when it's getting low */
+function chatLeft() { const l = $('#left'); if (!l) return; const n = chat.left; l.hidden = n == null || n > 3; l.textContent = n === 0 ? 'No questions left today. Back tomorrow!' : `${n} question${n === 1 ? '' : 's'} left today`; }
+const CHAT_BACK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+const CHAT_NEW = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h8"/><path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7.5 18.3 3.5 19.5l1.2-4z"/></svg>';
+const CHAT_SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
+const POOKIE_FACE = '<svg viewBox="0 0 24 24"><path class="pk-shell" d="M3.6 15.2A8.4 8.4 0 0 1 20.4 14v3.2a2.3 2.3 0 0 1-2.3 2.3H5.9a2.3 2.3 0 0 1-2.3-2.3z"/><rect class="pk-visor" x="6" y="11.2" width="12" height="5" rx="2.5"/><circle class="pk-eye" cx="9.7" cy="13.7" r="1.05"/><circle class="pk-eye" cx="14.3" cy="13.7" r="1.05"/></svg>';
 function drawAttach() {
     const a = $('#att'); if (!a) return;
     a.hidden = !chat.image;
@@ -6186,6 +6287,7 @@ function drawAttach() {
 }
 function drawChat() {
     const log = $('#chatlog'); if (!log) return;
+    const nb = $('#chat-new'); if (nb) nb.hidden = !chat.msgs.length;
     log.innerHTML = chat.msgs.length ? chat.msgs.map(m => `<div class="msg ${m.role}">${m.img ? `<img src="${esc(m.img)}" alt="" class="msg-img">` : ''}${m.role === 'model' ? md(m.text) : `<p>${esc(m.text).replace(/\n/g, '<br>')}</p>`}${m.err ? '<p class="small" style="margin-top:6px"><button class="btn sm ghost" data-act="retry">Try again</button></p>' : ''}</div>`).join('')
         + (chat.busy ? '<div class="msg model typing"><span></span><span></span><span></span></div>' : '')
         : `<div class="chat-hello"><div class="ai-badge">${AI_ICON}</div><h2>Hey ${esc(firstName(state.me))}, Pookie here 🏍️</h2>
@@ -6205,7 +6307,7 @@ async function sendChat(text) {
     }
     chat.msgs.push({ role: 'user', text, img: imgUrl && imgUrl.length < 400e3 ? imgUrl : null });
     const q = $('#q'); if (q) { q.value = ''; q.style.height = 'auto'; }
-    chat.busy = true; drawChat();
+    chat.busy = true; drawChat(); chat.can?.();
     let live = null, frame = 0;
     const onText = t => {
         if (!live) { live = { role: 'model', text: '' }; chat.msgs.push(live); chat.busy = false; drawChat(); }
@@ -6220,19 +6322,19 @@ async function sendChat(text) {
         const r = await api.ask(history, riderContext(), imgB64, onText);
         if (live) live.text = r.reply; else chat.msgs.push({ role: 'model', text: r.reply });
         chat.left = r.left;
-        const l = $('#left'); if (l && r.left != null) l.textContent = ` ${r.left} question${r.left === 1 ? '' : 's'} left today.`;
+        chatLeft();
     } catch (e) {
         if (live && live.text) live.text += '\n\n*(Connection lost. The answer may be incomplete.)*';
         else { if (live) chat.msgs.pop(); chat.msgs.push({ role: 'model', text: (e.message || 'Something went wrong. Please try again.') + (isAdmin() && e.detail ? `\n\n*Admin info: ${e.detail}*` : ''), err: true }); }
     } finally {
-        chat.busy = false; saveChat(); drawChat();
+        chat.busy = false; saveChat(); drawChat(); chat.can?.();
     }
 }
 
 /* "N URGENT questions" on the Teach Pookie links (questions riders asked that Pookie didn't know) */
 function teachUrgent(sel, chip) {
     if (isFam()) return;
-    api.teach?.stats().then(st => { const el = $(sel); if (!el || !st?.urgent) return;
+    api.teach?.stats().then(st => { if (!isFam()) pookieDot(st?.urgent || 0); const el = $(sel); if (!el || !st?.urgent) return;
         el.innerHTML = chip ? `<b>Teach Pookie</b> · <span class="tq-urgent">URGENT</span> ${st.urgent} question${st.urgent > 1 ? 's' : ''} to answer`
             : `<span class="tq-urgent">URGENT</span> ${st.urgent} rider question${st.urgent > 1 ? 's' : ''} Pookie couldn't answer. Can you?`; }).catch(() => {});
 }
@@ -6245,6 +6347,7 @@ async function viewTeach() {
     let d; try { d = await api.teach.next(skip); } catch (e) {
         app.innerHTML = top('Teach Pookie') + `<div class="card empty"><b>Teach Pookie isn't set up yet</b>${/function|could not find/i.test(e.message) ? 'An admin needs to run setup file 56 in Supabase.' : esc(e.message)}</div>`; return; }
     const st = d.stats || {}, lv = teachLevel(st.xp || 0), q = d.question;
+    pookieDot(st.urgent || 0);
     app.innerHTML = top('Teach Pookie') + `
         <section class="teach-hero card">
             <div class="th-row"><span class="th-badge" aria-hidden="true">${ICON[lv.ico]}</span><div class="grow"><b class="th-level">${lv.name}</b>
@@ -6299,11 +6402,15 @@ async function coordAI() {
         const ok = b.dataset.x === 'ok'; await api.admin.teachReview(Number(r.dataset.id), ok, r.querySelector('textarea').value.trim());
         r.remove(); toast(ok ? 'Approved. Pookie knows it now 🎓' : 'Rejected'); draw(); })));
 }
-/* the little number on the floating Pookie bubble: answers waiting for an admin */
-function pookieBadge(n) {
+/* Dec 2026 (Bodhi): the floating Pookie bubble shows no numbers. Answers waiting for approval are counted on the admin
+   dock's Pookie tile; the bubble only gets a red dot when riders' URGENT questions (Pookie didn't know) need answering. */
+function pookieBadge() { /* kept for older callers: the admin count lives on the dock now */ }
+function pookieDot(n) {
     const fab = document.getElementById('pookie-fab'); if (!fab) return;
-    let b = fab.querySelector('.fab-n'); if (!b) { b = document.createElement('i'); b.className = 'fab-n'; fab.appendChild(b); }
-    b.textContent = n > 99 ? '99+' : n || ''; b.hidden = !n; fab.setAttribute('aria-label', n ? `Ask Pookie (${n} answer${n > 1 ? 's' : ''} waiting for admins)` : 'Ask Pookie, the RWB AI');
+    fab.querySelector('.fab-n')?.remove();
+    let d = fab.querySelector('.fab-dot'); if (!d && n) { d = document.createElement('i'); d.className = 'fab-dot'; fab.appendChild(d); }
+    if (d) d.hidden = !n;
+    fab.setAttribute('aria-label', n ? `Ask Pookie (${n} rider question${n > 1 ? 's' : ''} to answer in Teach Pookie)` : 'Ask Pookie, the RWB AI');
 }
 async function adminAI() {
     if (!isAdmin()) return coordAI();
@@ -6397,6 +6504,7 @@ function boardHtml(key, raw) {
 }
 /* Warriorboards by period (file 87): everyone (members + RWB FAM) can switch; the numbers for a period come in one small call,
    kept for 10 minutes (and offline). "All time" uses the boards as before. */
+const lbDefPer = k => k === 'service' ? '365' : '30';
 const LB_PERIODS = [['7', 'Week'], ['30', 'Month'], ['90', '3M'], ['180', '6M'], ['365', 'Year'], ['all', 'All']];
 const lbPerLabel = p => p === 'all' ? 'All time' : ({ 7: 'Last 7 days', 30: 'Last 30 days', 90: 'Last 3 months', 180: 'Last 6 months', 365: 'Last 12 months' })[p];
 async function lbPeriodLoad(p) {
@@ -6516,7 +6624,7 @@ function lbCount(root) {
 async function viewCrew() {
     const raw = state.board ??= await api.boards().catch(() => api.leaderboard().then(rs => rs.map(r => ({ ...r, services: 0, kmpl: null }))).catch(() => []));
     if (!state.gps || Date.now() - (state.gpsAt || 0) > 120e3) { [state.gps, state.pookieBoard] = await Promise.all([api.gpsBoard().catch(() => []), api.pookieBoard?.().catch(() => []) ?? []]); state.gpsAt = Date.now(); }
-    state.boardKey ??= 'gps'; state.boardPer ??= '30';   /* every visit opens on Month (Bodhi, Nov 28 2026); reset when leaving #crew */
+    state.boardKey ??= 'gps'; state.boardPer ??= lbDefPer(state.boardKey);   /* every visit opens on Month, Service on Year (Bodhi); reset when leaving #crew */
     if (state.boardPer !== 'all') await lbPeriodLoad(state.boardPer).catch(() => { state.boardPer = 'all'; });
     const keys = Object.keys(BOARDS);
     const mine = Object.fromEntries(keys.map(k => [k, lbRows(k, raw).find(r => r.is_me)?.rank || 0]));
@@ -6540,7 +6648,11 @@ async function viewCrew() {
         app.querySelectorAll('.board-dots i').forEach((d, i) => d.classList.toggle('on', keys[i] === k));
         el.classList.remove('slide-l', 'slide-r'); void el.offsetWidth; if (dir) el.classList.add(dir > 0 ? 'slide-l' : 'slide-r');
         lbCount(el); };
-    actions = { board: el => { if (el.dataset.b !== state.boardKey) showBoard(el.dataset.b, Math.sign(keys.indexOf(el.dataset.b) - keys.indexOf(state.boardKey))); },
+    /* the Service board opens on Year every time; leaving it goes back to Month (Bodhi, Dec 2026) */
+    const openBoard = (k, dir) => { const want = k === 'service' ? '365' : state.boardKey === 'service' ? '30' : state.boardPer;
+        if (want === state.boardPer) return showBoard(k, dir);
+        state.boardKey = k; lbPeriodLoad(want).then(() => { state.boardPer = want; }).catch(() => {}).finally(() => { if (location.hash === '#crew') render(); }); };
+    actions = { board: el => { if (el.dataset.b !== state.boardKey) openBoard(el.dataset.b, Math.sign(keys.indexOf(el.dataset.b) - keys.indexOf(state.boardKey))); },
         'lb-per': el => { const p = el.dataset.p; if (p === state.boardPer) return;
             app.querySelectorAll('.lb-per button').forEach(b => b.setAttribute('aria-selected', b === el));
             lbPeriodLoad(p).then(() => { state.boardPer = p; if (location.hash === '#crew') render(); })
@@ -6553,7 +6665,7 @@ async function viewCrew() {
         if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
         if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
         const i = keys.indexOf(state.boardKey), j = Math.min(keys.length - 1, Math.max(0, i + (dx < 0 ? 1 : -1)));
-        if (j !== i) showBoard(keys[j], dx < 0 ? 1 : -1);
+        if (j !== i) openBoard(keys[j], dx < 0 ? 1 : -1);
     }, { passive: true });
 }
 /* =================== RWB members (directory; admins get their member tools) =================== */

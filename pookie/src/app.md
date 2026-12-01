@@ -86,8 +86,8 @@ An RWB FAM member must sign in with the same Google account they used when joini
 ## Home screen in the RWB app
 k: home page, dashboard, odometer dial, ride health, shortcuts, quick buttons
 b: app
-Home shows your bike at a glance: the odometer dial (tap it to type the km your bike shows; the ring fills as the next service comes closer), km/l average, fuel cost per km and service spend this year.
-Below: My Ride (part wear), quick buttons (Add fuel, Log service, FAM, Sell gear, Documents), the next RWB event, birthdays, the VRN check, Latest from RWB, Fresh on MotoMart, the RWB Gallery strip and Explore (Teach Pookie, Maintenance guides, Accessories, roninwb.in).
+Home shows your bike at a glance: the odometer dial (tap it to type the km your bike shows; the ring fills as the next service comes closer), Fuel left under it (≈ litres and km left, worked out from your last fill-ups, Full tank/DTE readings, your own mileage and the odometer; update the odometer for a fresher number; it hides until the app has a Full tank or DTE reading to start from), km/l average, fuel cost per km and service spend this year.
+Below: My Ride (part wear), quick buttons (Add fuel, Log service, FAM, Sell gear, Documents), the VRN check, the next RWB event, Fresh on MotoMart, the RWB Gallery strip and Explore (Teach Pookie, Maintenance guides, Accessories, roninwb.in).
 Admins and coordinators also get their panel shortcuts on Home.
 
 ## How to update my odometer km in the app

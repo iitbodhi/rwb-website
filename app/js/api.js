@@ -326,7 +326,6 @@ async function supabaseApi(url, key) {
             if (res.error && /tag|capacity|on_website/.test(res.error.message || '')) { const { tag, capacity, on_website, ...old } = row; res = await go(old); }   /* before setup file 38 */
             return must(res);
         },
-        importEvents: async rows => must(await sb.rpc('admin_import_events', { p_rows: rows })),
         deleteEvent: async id => must(await sb.from('events').delete().eq('id', id)),
         expenses: async id => must(await sb.from('event_expenses').select('*').eq('event_id', id).order('created_at')),
         async saveExpense(rec) {
@@ -1001,7 +1000,6 @@ function demoApi() {
         async rsvp(eventId, status, guests = 0) { db.rsvps ||= []; const e = db.events.find(x => x.id === eventId); if (status !== 'going') { db.rsvps = db.rsvps.filter(x => !(x.event_id === eventId && x.user_id === 'me')); save(); return wait({ status: null, guests: 0 }); } if (!e.allow_guests) guests = 0; if (e.capacity && (db.rsvps.filter(x => x.event_id === eventId && x.status === 'going' && x.user_id !== 'me').reduce((a, x) => a + 1 + (x.guests || 0), 0) + 1 + guests) > e.capacity) throw new Error('Sorry, this event is full.'); const r = db.rsvps.find(x => x.event_id === eventId && x.user_id === 'me'); if (r) Object.assign(r, { status, guests, set_by: null }); else db.rsvps.push({ event_id: eventId, user_id: 'me', status, guests }); save(); return wait({ status, guests }); },
         async saveEvent(rec) { let row; if (rec.id) { row = db.events.find(e => e.id === rec.id); Object.assign(row, rec); } else { row = { status: 'live', ...rec, id: nid(), created_by: 'me' }; db.events.push(row); } save(); return wait(row); },
         async deleteEvent(id) { db.events = db.events.filter(e => e.id !== id); save(); },
-        importEvents: rows => { let n = 0; rows.forEach(r => { const key = (r.title + r.starts_at.slice(0, 10)).toLowerCase(); if (db.events.some(e => (e.title + String(e.starts_at).slice(0, 10)).toLowerCase() === key)) return; db.events.push({ ...r, id: nid(), status: 'live', capacity: r.capacity ? +r.capacity : null, on_website: true, created_by: 'me' }); n++; }); save(); return wait(n); },
         expenses: id => wait((db.expenses || []).filter(x => x.event_id === id)),
         async saveExpense(rec) { db.expenses ||= []; if (rec.id) Object.assign(db.expenses.find(x => x.id === rec.id), rec); else db.expenses.push({ ...rec, id: nid(), created_by: 'me', created_at: new Date().toISOString() }); save(); return wait(rec); },
         async deleteExpense(id) { db.expenses = db.expenses.filter(x => x.id !== id); save(); },
