@@ -3254,3 +3254,11 @@ body:has(.mp-bar) .pookie-fab{display:none}
 .rh-tacho .tc-v b{font-size:2rem}
 html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 @media (max-width:370px){.rw-tacho{width:96px;height:96px}.rw-tacho .tc-v b{font-size:1.45rem}}
+/* Home ride card (Dec 2 2026): name, odometer and fuel on the left, a bigger tacho on the right (it opens My Ride) */
+.ride-w .rw-mid{margin-top:0;align-items:center;gap:8px}
+.ride-w .rw-left{gap:9px}
+.ride-w .rw-left .rw-top{margin-bottom:1px}
+.rw-tacho{width:136px;height:136px;margin-right:-4px}
+.rw-tacho .tc-v b{font-size:2rem}
+.rw-tacho em{bottom:-2px}
+@media (max-width:370px){.rw-tacho{width:112px;height:112px}.rw-tacho .tc-v b{font-size:1.6rem}}

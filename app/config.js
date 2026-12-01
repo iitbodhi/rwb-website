@@ -24,7 +24,7 @@ const APP_CONFIG = {
         'Front brake pads', 'Rear brake pads', 'Brake shoe', 'Brake fluid',
         'Chain clean & lube', 'Chain adjustment', 'Chain sprocket kit',
         'Clutch adjustment', 'Clutch plates', 'Clutch cable', 'Accelerator cable',
-        'Throttle body cleaning', 'Valve clearance', 'Battery',
+        'Throttle body cleaning', 'Air filter cleaning', 'Spark plug cleaning', 'Valve clearance', 'Battery',
         'Front tyre', 'Rear tyre', 'Wheel balancing', 'Fork oil', 'Fork seals',
         'Bulbs / lights', 'Electrical check', 'ECU / software update',
         'General check-up', 'Wash & polish'

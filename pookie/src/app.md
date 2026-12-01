@@ -103,6 +103,12 @@ Tap a part to set its brand, size, date and km fitted and expected life. Life fi
 When you change a part, open it → "I replaced it: start a new one" (the old one stays in history).
 Accessories & mods: add crash guard, top rack, exhaust, aux lights etc. with cost. Rename your ride (e.g. "Black Pearl"); only you see the name.
 
+## Ride health: why isn't my health 100%? Which basics must I add?
+k: health percent, tacho, 100 percent, basics to add, air filter cleaning, spark plug cleaning, throttle body cleaning, BMC, K&N, Ferrox, iridium plug
+b: app
+The health dial (tacho) on Home and My Ride counts the basics every rider should keep up to date, even if you haven't added them: engine oil, oil filter, front tyre, rear tyre, chain lube, chain & sprockets, front and rear brake pads, air filter, air filter cleaning, spark plug, spark plug cleaning, throttle body cleaning and brake fluid. A basic that isn't added (or has no km/date) counts as not OK, so health shows 100% only when every basic is filled in and none is past its life. My Ride lists them under "Add these for 100% health". Tap the dial to open My Ride.
+Life depends on the brand you pick: stock TVS paper air filter = replace every 12,000 km, blown clean every 6,000 km. Washable filters (BMC, K&N, Ferrox, DNA) aren't replaced; cleaning: BMC every 20,000 km, K&N every 12,000 km, others every 10,000 km. Stock spark plug (Bosch UR4KE) = replace every 12,000 km or 1 year, cleaned every 6,000 km; iridium plugs (NGK Iridium IX, Denso Iridium) last ~24,000 km and aren't cleaned (that job drops off). Throttle body cleaning isn't in the TVS manual; workshops do it about every 12,000 km. Fitting a new filter or plug counts as its cleaning. Log cleanings in the Service form ("Air filter cleaning", "Spark plug cleaning", "Throttle body cleaning") and My Ride updates itself.
+
 ## Service screen: how to log a service and bill
 k: add service, service history, service record, bill photo, service centre, free service, paid service, AMC, edit service, delete service
 b: app

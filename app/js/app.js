@@ -1180,15 +1180,58 @@ const WEAR = [   /* key, name, icon, typical km, typical days, where the figure 
     ['front_pads', 'Front brake pads', 'disc', 15000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /front (brake )?pad|^brake pads?$/i],
     ['rear_pads', 'Rear brake pads', 'disc', 20000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /rear (brake )?pad/i],
     ['chain_kit', 'Chain & sprockets', 'chain', 20000, null, 'Typical with regular lube', 'O-ring 520', CHAIN_BRANDS, /chain (kit|set|sprocket)|sprocket/i],
-    ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: 12,000 km; sooner if dusty', 'Paper element', ['TVS genuine', 'K&N', 'BMC', 'DNA', 'Uno Minda', 'Pipercross'], /air filter/i],
-    ['spark_plug', 'Spark plug', 'plug', 12000, 365, 'TVS manual: 12,000 km or 1 year', '', ['TVS genuine', 'NGK', 'NGK Iridium IX', 'Denso Iridium Power', 'Bosch'], /spark plug/i],
+    ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: replace every 12,000 km; sooner if dusty', 'Paper element', ['TVS genuine', 'BMC', 'K&N', 'Ferrox', 'DNA', 'Uno Minda', 'Pipercross'], /air filter(?! clean)/i],
+    ['af_clean', 'Air filter cleaning', 'air', 6000, null, 'Blown clean at every 6,000 km service', '', [], /air filter clean/i],
+    ['spark_plug', 'Spark plug', 'plug', 12000, 365, 'TVS manual: replace every 12,000 km or 1 year', '', ['TVS genuine (Bosch UR4KE)', 'NGK Iridium IX', 'Denso Iridium Power', 'NGK', 'Bosch'], /spark plug(?! clean)/i],
+    ['plug_clean', 'Spark plug cleaning', 'plug', 6000, null, 'Cleaned and gap checked at every 6,000 km service', '', [], /spark plug clean/i],
+    ['tb_clean', 'Throttle body cleaning', 'wrench', 12000, null, 'Not in the TVS manual; workshops clean it about every 12,000 km', '', [], /throttle body/i],
     ['brake_fluid', 'Brake fluid', 'drop', 21000, 730, 'TVS manual: 21,000 km or 2 years', 'DOT 4', ['TVS genuine DOT 4', 'Motul DOT 4', 'Motul RBF 600', 'Castrol React Performance DOT 4', 'Liqui Moly DOT 4', 'Bosch DOT 4'], /brake fluid|brake oil/i],
     ['battery', 'Battery', 'batt', null, 1095, 'Typical: about 3 years', '12 V 6 Ah', ['TVS genuine', 'Exide Xplore', 'Amaron Pro Bike Rider', 'Bosch', 'Livguard', 'Yuasa', 'SF Sonic'], /battery/i],
     ['clutch_cable', 'Clutch cable', 'cable', 20000, null, 'Typical; replace if frayed or stiff', '', ['TVS genuine', 'Uno Minda', 'Rolon', 'Local'], /clutch cable/i],
     ['throttle_cable', 'Accelerator cable', 'cable', 25000, null, 'Typical; replace if frayed or sticky', '', ['TVS genuine', 'Uno Minda', 'Rolon', 'Local'], /(accelerator|throttle) cable/i],
     ['clutch_plates', 'Clutch plates', 'gear', 30000, null, 'Typical; replace if the clutch slips', '', ['TVS genuine', 'Rolon', 'EBC', 'FCC'], /clutch plate/i],
     ['fork_oil', 'Front fork oil', 'fork', 36000, null, 'TVS manual: 36,000 km, if needed', '', ['TVS genuine', 'Motul Fork Oil Expert 10W', 'Motul Fork Oil Factory Line', 'Liqui Moly Fork Oil 10W', 'Castrol Fork Oil'], /fork oil/i]
-].map(([key, name, ico, km, days, src, spec, brands, re]) => ({ key, name, ico, km, days, src, spec, brands, re }));
+].map(([key, name, ico, km, days, src, spec, brands, re]) => ({ key, name, ico, km, days, src, spec, brands, re, task: /_clean$|^chain_lube$/.test(key) }));
+/* ---------- Ride health: the basics every rider keeps up to date (Dec 2 2026, Bodhi) ----------
+   Health counts these whether they're filled in or not, so a new rider starts below 100% until they add them:
+   a basic that isn't tracked yet (or has no km/date) counts as not OK. Extra parts they track count too.
+   Spark plug cleaning only counts for a standard plug (iridium plugs aren't cleaned). */
+const BASICS = ['engine_oil', 'oil_filter', 'front_tyre', 'rear_tyre', 'chain_lube', 'chain_kit', 'front_pads', 'rear_pads', 'air_filter', 'af_clean', 'spark_plug', 'plug_clean', 'tb_clean', 'brake_fluid'];
+/* aftermarket filters and plugs last longer (sources: TVS Ronin owner's manual; BMC: wash + oil every 20,000–25,000 km,
+   never replaced; K&N: clean every 8,000–16,000 km; washable filters in general: clean by 10,000 km, replace ~80,000 km;
+   iridium plugs last at least twice a standard plug) */
+const AF_WASH = /bmc|k\s*&\s*n|\bkn\b|dna|ferrox|pipercross|sprint|schl?orr?|cotton|washable|reusable/i, IRIDIUM = /iridium|\bix\b|eix|platinum/i;
+const afKind = b => !b ? 'paper' : /bmc/i.test(b) ? 'bmc' : /k\s*&\s*n|\bkn\b/i.test(b) ? 'kn' : AF_WASH.test(b) ? 'wash' : 'paper';
+function lifeFor(key, brand, rel = {}) {
+    if (key === 'air_filter') return afKind(brand) === 'paper' ? { km: 12000, days: 365, src: 'TVS manual: replace every 12,000 km; sooner if dusty' } : { km: 80000, days: null, src: 'Washable filter: lasts years, only needs cleaning' };
+    if (key === 'spark_plug') return IRIDIUM.test(brand || '') ? { km: 24000, days: 730, src: 'Iridium plug: lasts about twice a standard one' } : { km: 12000, days: 365, src: 'TVS manual: replace every 12,000 km or 1 year' };
+    if (key === 'af_clean') { const k = afKind(rel.air_filter); return k === 'bmc' ? { km: 20000, src: 'BMC: wash and re-oil every 20,000–25,000 km' } : k === 'kn' ? { km: 12000, src: 'K&N: clean every 8,000–16,000 km' } : k === 'wash' ? { km: 10000, src: 'Washable filter: clean by 10,000 km, sooner if dusty' } : { km: 6000, src: 'Blown clean at every 6,000 km service; replaced at 12,000' }; }
+    if (key === 'plug_clean') return IRIDIUM.test(rel.spark_plug || '') ? { km: null, src: 'Iridium plugs aren\'t cleaned', skip: true } : { km: 6000, src: 'Cleaned and gap checked at every 6,000 km service' };
+    const w = wearOf(key); return w ? { km: w.km, days: w.days, src: w.src } : { km: null, days: null };
+}
+/* every wear part / cleaning job with its effective life, wear and whether it counts for health */
+function rideState(parts, odo) {
+    const cur = curParts(parts).filter(p => p.kind === 'wear'), by = k => cur.find(p => p.part === k);
+    const rel = { air_filter: by('air_filter')?.brand || '', spark_plug: by('spark_plug')?.brand || '' };
+    const items = WEAR.map(w => {
+        let p = by(w.key) || null;
+        const base = w.task && by(w.key === 'af_clean' ? 'air_filter' : w.key === 'plug_clean' ? 'spark_plug' : '');
+        /* a new filter / plug is a clean one: its fitting counts as the last cleaning */
+        const implied = base && base.installed_km != null && (!p || p.installed_km == null || Number(base.installed_km) > Number(p.installed_km));
+        if (implied) p = { ...(p || {}), kind: 'wear', part: w.key, installed_km: base.installed_km, installed_on: base.installed_on, implied: true };
+        const def = lifeFor(w.key, p?.brand, rel);
+        const generic = !p || p.life_km == null || Number(p.life_km) === w.km;
+        const e = p && { ...p, life_km: w.task ? (p.implied || generic ? def.km : p.life_km) : generic && def.km ? def.km : p.life_km, life_days: w.task ? null : generic && def.km ? def.days : p.life_days };
+        const s = e ? partWear(e, odo) : null;
+        const need = BASICS.includes(w.key) && !def.skip;
+        return { w, p, e, s, need, def, skip: !!def.skip };
+    });
+    const counted = items.filter(x => !x.skip && (x.need || x.s?.known));
+    const ok = counted.filter(x => x.s?.known && x.s.lvl !== 'bad').length;
+    return { items, pct: counted.length ? Math.round(100 * ok / counted.length) : null, missing: items.filter(x => x.need && !x.s?.known),
+        tracked: items.filter(x => !x.skip && x.s?.known), bad: items.filter(x => !x.skip && x.s?.lvl === 'bad'), warn: items.filter(x => !x.skip && x.s?.lvl === 'warn') };
+}
+const dueWord = w => w?.task ? 'due' : 'replace';
 const ACCS = [['nav', 'Navigation screen / phone mount'], ['crash_guard', 'Crash guard'], ['bash_plate', 'Bash plate'], ['saddle_stay', 'Saddle stay'], ['top_rack', 'Top rack'],
     ['top_box', 'Top box'], ['saddle_bags', 'Saddle bags'], ['tank_bag', 'Tank bag'], ['knuckle_guards', 'Knuckle guards'], ['handlebar', 'Handlebar'], ['exhaust', 'Exhaust'],
     ['aux_lights', 'Aux / fog lights'], ['windscreen', 'Windscreen / visor'], ['seat', 'Seat / seat cover'], ['tank_pad', 'Tank pad'], ['usb_charger', 'USB charger'],
@@ -1218,7 +1261,7 @@ const curParts = parts => (parts || []).filter(p => !p.retired_on);
    the service updates it, and un-ticking the item or deleting the service removes it and puts the old part back. */
 const SVC_PART = { 'Engine oil change': 'engine_oil', 'Oil filter': 'oil_filter', 'Air filter': 'air_filter', 'Spark plug': 'spark_plug',
     'Front brake pads': 'front_pads', 'Rear brake pads': 'rear_pads', 'Brake fluid': 'brake_fluid', 'Chain clean & lube': 'chain_lube',
-    'Chain sprocket kit': 'chain_kit', 'Clutch plates': 'clutch_plates', 'Clutch cable': 'clutch_cable', 'Accelerator cable': 'throttle_cable',
+    'Chain sprocket kit': 'chain_kit', 'Air filter cleaning': 'af_clean', 'Spark plug cleaning': 'plug_clean', 'Throttle body cleaning': 'tb_clean', 'Clutch plates': 'clutch_plates', 'Clutch cable': 'clutch_cable', 'Accelerator cable': 'throttle_cable',
     'Battery': 'battery', 'Front tyre': 'front_tyre', 'Rear tyre': 'rear_tyre', 'Fork oil': 'fork_oil' };
 const svcPartOf = item => SVC_PART[item] || WEAR.find(w => w.re.test(item))?.key || null;
 const svcParts = s => [...new Set((s?.items || []).map(svcPartOf).filter(Boolean))];
@@ -1247,7 +1290,7 @@ async function syncServiceParts(rec, picks, old = null) {
             continue; }
         if (p && p.installed_km != null && Number(p.installed_km) > Number(rec.odometer_km)) continue;   /* an older service: the bike has a newer one */
         if (p) await api.saveRidePart({ id: p.id, retired_on: rec.service_date, retired_km: rec.odometer_km });
-        await api.saveRidePart({ kind: 'wear', part: key, brand, spec, ...at, life_km: p ? p.life_km : w.km, life_days: p ? p.life_days : w.days });
+        await api.saveRidePart({ kind: 'wear', part: key, brand, spec, ...at, life_km: p ? p.life_km : w.task ? null : w.km, life_days: p ? p.life_days : w.task ? null : w.days });
     }
     state.ride = null;
 }
@@ -1267,7 +1310,7 @@ function rideWidget(services, fuel, ride) {
     const fl = fuelNow(fuel, odo);
     const lastFill = mainLogs(fuel).sort((a, b) => b.fill_date.localeCompare(a.fill_date) || b.odometer_km - a.odometer_km)[0];
     const lastSvc = services[0];
-    const tracked = curParts(ride?.parts).filter(p => p.kind === 'wear').map(p => ({ p, w: partWear(p, odo) })).filter(x => x.w.known).sort((a, b) => b.w.pc - a.w.pc);
+    const rst = rideState(ride?.parts, odo), tracked = rst.tracked.map(x => ({ p: x.e, w: x.s, task: x.w.task, name: x.w.name })).sort((a, b) => b.w.pc - a.w.pc);
     /* odometer: mechanical-style digit wheels that roll into place */
     const digits = String(Math.max(0, Math.round(odo))).padStart(6, '0').split('');
     const firstReal = digits.findIndex(d => d !== '0');
@@ -1276,25 +1319,25 @@ function rideWidget(services, fuel, ride) {
     const pills = [];
     if (state_) pills.push(`<button class="rw-pill ${state_ === 'due' ? 'bad' : 'warn'}" data-act="add-service">${state_ === 'due' ? 'Service due' : 'Service soon'} · ${km(n.km)}</button>`);
     curParts(ride?.parts).filter(p => p.kind === 'wear' && svcAfter(p, services)).forEach(p => pills.push(`<a class="rw-pill warn" href="#ride">${esc(partName(p))}: update</a>`));
-    tracked.filter(x => x.w.lvl === 'bad').forEach(x => pills.push(`<a class="rw-pill bad" href="#ride">${esc(partName(x.p))}: replace</a>`));
-    tracked.filter(x => x.w.lvl === 'warn').forEach(x => pills.push(`<a class="rw-pill warn" href="#ride">${esc(partName(x.p))}: ${x.w.left != null ? km(x.w.left) + ' left' : 'nearly due'}</a>`));
+    tracked.filter(x => x.w.lvl === 'bad').forEach(x => pills.push(`<a class="rw-pill bad" href="#ride">${esc(x.name)}: ${x.task ? 'due' : 'replace'}</a>`));
+    if (ride?.parts !== null && rst.missing.length) pills.push(`<a class="rw-pill warn" href="#ride">Add ${rst.missing.length} basic${rst.missing.length === 1 ? '' : 's'} for 100%</a>`);
+    tracked.filter(x => x.w.lvl === 'warn').forEach(x => pills.push(`<a class="rw-pill warn" href="#ride">${esc(x.name)}: ${x.w.left != null ? km(x.w.left) + ' left' : 'nearly due'}</a>`));
     if (!pills.length && odo) pills.push(`<span class="rw-pill ok">${tracked.length ? 'All tracked parts OK' : 'Next: ' + dueText(n).replace(/^[A-Z]/, c => c.toLowerCase())}</span>`);
     /* parts: pages of 3, swipe left and right */
     const pages = []; for (let k = 0; k < tracked.length; k += 3) pages.push(tracked.slice(k, k + 3));
-    const row = ({ p, w }) => `<a class="rw-part ${w.lvl}" href="#ride"><span class="rw-ico">${pIco(wearOf(p.part)?.ico)}</span><span class="grow"><span class="rw-pn"><b>${esc(partName(p))}</b><em>${esc(p.brand || '')}</em><span class="rw-km">${w.lvl === 'bad' ? '<b>Replace</b>' : esc(w.txt)}</span></span>
+    const row = ({ p, w, task, name }) => `<a class="rw-part ${w.lvl}" href="#ride"><span class="rw-ico">${pIco(wearOf(p.part)?.ico)}</span><span class="grow"><span class="rw-pn"><b>${esc(name)}</b><em>${esc(p.brand || '')}</em><span class="rw-km">${w.lvl === 'bad' ? `<b>${task ? 'Due' : 'Replace'}</b>` : esc(w.txt)}</span></span>
         <span class="rw-bar"><i style="--w:${Math.min(100, Math.round(w.pc * 100))}%"></i></span></span></a>`;
     const partsHtml = ride?.parts === null ? '' : pages.length ? `<div class="rw-car" id="rw-car">${pages.map(pg => `<div class="rw-page">${pg.map(row).join('')}</div>`).join('')}</div>
         ${pages.length > 1 ? `<p class="rw-dots" aria-hidden="true">${pages.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</p>` : ''}`
       : `<a class="rw-empty" href="#ride">${pIco('tyre')}<span class="grow"><b>Track your tyres, oil, chain and brake pads</b><span>See how much life each part has left</span></span>${ICON.chev}</a>`;
     const stat = (ico, b, t) => `<span class="rw-st">${ico}<b>${b}</b>${t ? `<em>${t}</em>` : ''}</span>`;
     return `<section class="cluster ride-w ${state_}">
-        <div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div>
-            <a class="rw-btn" href="#ride">My Ride ${ICON.chev}</a></div>
-        <div class="rw-mid"><div class="rw-left"><button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
+        <div class="rw-mid"><div class="rw-left"><div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div></div>
+            <button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
             <span class="od-box">${wheels}<span class="od-km">km</span></span>
             <span class="od-sub">${last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
             ${fl ? fuelGauge(fl) : ''}</div>
-            ${tracked.length ? healthTacho(Math.round(100 * tracked.filter(x => x.w.lvl !== 'bad').length / tracked.length), tracked.map(x => ({ p: x.p, lvl: x.w.lvl })), 'rw-tacho') : ''}</div>
+            ${ride?.parts === null ? '' : healthTacho(rst, 'rw-tacho')}</div>
         <div class="rw-pills">${pills.slice(0, 3).join('')}${pills.length > 3 ? `<a class="rw-pill more" href="#ride">+${pills.length - 3}</a>` : ''}</div>
         <div class="rw-line">${stat(pIco('drop'), ms.avg ? ms.avg.toFixed(1) : '–', 'km/l')}${stat(ICON.fuel, lastFill ? fmtDayMonth(lastFill.fill_date) : '–', lastFill ? Number(lastFill.litres).toFixed(1) + ' L' : '')}${stat(ICON.wrench, lastSvc ? fmtDayMonth(lastSvc.service_date) : '–', lastSvc && odo ? km(Math.max(0, odo - lastSvc.odometer_km)).replace(' km', '') + ' km ago' : '')}</div>
         ${partsHtml}
@@ -1316,25 +1359,47 @@ function fuelGauge(fl) {
 /* Ride health as a rev-counter (Dec 2 2026, Bodhi picked "Tacho" with the ember ring's colours): 24 ticks on a 270° arc,
    lit ticks flow from RWB orange into the health colour (green ≥80%, amber ≥50%, red below), a soft glow, the % in the
    middle and one line saying what's up. On Home it's a link to My Ride. */
-function healthTacho(pct, parts, cls) {
-    const n = 24, on = pct == null ? 0 : Math.round(pct / 100 * n), end = pct == null ? '#7a6f68' : pct >= 80 ? '#7ad3a0' : pct >= 50 ? '#f2a33a' : '#ef5b4c';
+function healthTacho(rs, cls) {
+    const pct = rs.pct, n = 24, on = pct == null ? 0 : Math.round(pct / 100 * n), end = pct == null ? '#7a6f68' : pct >= 80 ? '#7ad3a0' : pct >= 50 ? '#f2a33a' : '#ef5b4c';
     const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = rgb('#f0712f'), B = rgb(end);
     const mix = t => `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
     let ticks = '';
     for (let i = 0; i < n; i++) {
         const a = (-225 + i * 270 / (n - 1)) * Math.PI / 180, big = i % 6 === 0, r1 = 54, r2 = big ? 45 : 48;
         const c = i < on ? mix(on > 1 ? i / (on - 1) : 1) : null;
-        ticks += `<line x1="${(59 + r1 * Math.cos(a)).toFixed(1)}" y1="${(59 + r1 * Math.sin(a)).toFixed(1)}" x2="${(59 + r2 * Math.cos(a)).toFixed(1)}" y2="${(59 + r2 * Math.sin(a)).toFixed(1)}"${c ? ` class="on" style="stroke:${c};color:${c}"` : ''} stroke-width="${big ? 3.4 : 2.6}"/>`;
+        ticks += `<line data-i="${i}" x1="${(59 + r1 * Math.cos(a)).toFixed(1)}" y1="${(59 + r1 * Math.sin(a)).toFixed(1)}" x2="${(59 + r2 * Math.cos(a)).toFixed(1)}" y2="${(59 + r2 * Math.sin(a)).toFixed(1)}"${c ? ` class="on" style="stroke:${c};color:${c}"` : ''} stroke-width="${big ? 3.4 : 2.6}"/>`;
     }
-    const bad = parts.filter(x => x.lvl === 'bad'), warn = parts.filter(x => x.lvl === 'warn');
-    const msg = pct == null ? 'Add parts' : bad.length === 1 ? 'Replace ' + partName(bad[0].p).toLowerCase() : bad.length ? `${bad.length} to replace` : warn.length ? `${warn.length} nearly due` : 'All good';
+    const bad = rs.bad, warn = rs.warn, miss = rs.missing.length;
+    const msg = pct == null ? 'Add parts' : bad.length === 1 ? (bad[0].w.task ? (bad[0].w.key === 'chain_lube' ? 'Lube the chain' : 'Clean ' + bad[0].w.name.replace(/ cleaning$/, '').toLowerCase()) : 'Replace ' + bad[0].w.name.toLowerCase()) : bad.length ? `${bad.length} due` : miss ? `${miss} to add` : warn.length ? `${warn.length} nearly due` : 'All good';
     const tag = cls === 'rw-tacho' ? 'a' : 'div';
-    return `<${tag} class="tacho ${cls}"${tag === 'a' ? ' href="#ride"' : ''} style="--glow:${end}33" aria-label="${pct == null ? 'Add parts to see ride health' : `Ride health ${pct}%. ${esc(msg)}`}">
+    return `<${tag} class="tacho ${cls}"${tag === 'a' ? ' href="#ride"' : ''} style="--glow:${end}33" data-pct="${pct ?? 0}" data-on="${on}" aria-label="${pct == null ? 'Add parts to see ride health' : `Ride health ${pct}%. ${esc(msg)}`}">
         <svg viewBox="0 0 118 118" aria-hidden="true">${ticks}</svg>
         <span class="tc-v"><b>${pct == null ? '–' : `${pct}<small>%</small>`}</b><span>health</span></span><em style="color:${end}">${esc(msg)}</em></${tag}>`;
 }
+/* Home tacho revs once each time the rider comes to Home: ticks sweep up to the red line, fall back to the
+   health value, the number counts up. One-shot (~1 s), so it's fine with the battery rules; skipped for reduced motion. */
+let tachoRevved = false;
+addEventListener('hashchange', () => { tachoRevved = false; });
+function revTacho(el) {
+    if (!el || tachoRevved) return; tachoRevved = true;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const lines = [...el.querySelectorAll('line')], n = lines.length, on = Number(el.dataset.on), pct = Number(el.dataset.pct), b = el.querySelector('.tc-v b');
+    const orig = lines.map(l => l.getAttribute('style')), num = b?.innerHTML, HOT = '#ff8a3d', DIM = 'rgba(255,255,255,.12)';
+    const go = () => { const t0 = performance.now(), UP = 420, DOWN = 520;
+        const step = now => { if (!el.isConnected) return; const t = now - t0;
+            const c = t < UP ? n * (1 - Math.pow(1 - t / UP, 3)) : on + (n - on) * Math.pow(1 - Math.min(1, (t - UP) / DOWN), 2);
+            lines.forEach((l, i) => { if (i < Math.round(c)) { const col = i < on ? orig[i]?.match(/stroke:([^;]+)/)?.[1] || HOT : HOT; l.setAttribute('style', `stroke:${col};color:${col}`); l.classList.add('on'); } else { l.setAttribute('style', `stroke:${DIM}`); l.classList.remove('on'); } });
+            if (b && num && pct) b.innerHTML = `${Math.round(pct * Math.min(1, t / (UP + DOWN)))}<small>%</small>`;
+            if (t < UP + DOWN) requestAnimationFrame(step);
+            else { lines.forEach((l, i) => { if (orig[i]) { l.setAttribute('style', orig[i]); l.classList.add('on'); } else { l.removeAttribute('style'); l.classList.remove('on'); } }); if (b && num) b.innerHTML = num; } };
+        requestAnimationFrame(step); };
+    /* wait for the intro to finish so the rev is seen */
+    const wait = (k = 0) => { const bt = document.getElementById('boot'); if (bt && !bt.dataset.out && k < 40) return setTimeout(() => wait(k + 1), 100); setTimeout(go, bt ? 350 : 120); };
+    wait();
+}
 /* Home dial: swipe pages of parts; the dots follow */
 function bindRideWidget() {
+    revTacho($('.rw-tacho'));
     const car = $('#rw-car'), dots = app.querySelectorAll('.rw-dots i'); if (!car || !dots.length) return;
     car.addEventListener('scroll', () => { const k = Math.round(car.scrollLeft / car.clientWidth); dots.forEach((d, i) => d.classList.toggle('on', i === k)); }, { passive: true });
 }
@@ -1345,8 +1410,7 @@ async function viewRide() {
     if (ride.parts === null) { app.innerHTML = top('My Ride') + `<div class="card empty"><b>My Ride isn't set up yet</b>An admin needs to run setup file 57 (my-ride.sql) in Supabase.</div>`; return; }
     const odo = latestOdo(services, fuel)?.km || 0, cur = curParts(ride.parts);
     const wear = WEAR.map(w => ({ w, p: cur.find(p => p.kind === 'wear' && p.part === w.key) }));
-    const tracked = wear.filter(x => x.p).map(x => ({ ...x, s: partWear(x.p, odo) }));
-    const health = tracked.filter(x => x.s.known).length ? Math.round(100 * tracked.filter(x => x.s.known && x.s.lvl !== 'bad').length / tracked.filter(x => x.s.known).length) : null;
+    const rst = rideState(ride.parts, odo), tracked = rst.tracked;
     const accs = cur.filter(p => p.kind === 'acc');
     const spent = (ride.parts || []).reduce((a, p) => a + Number(p.cost || 0), 0);
     const due = tracked.filter(x => x.s.lvl === 'bad' || x.s.lvl === 'warn').length;
@@ -1355,21 +1419,22 @@ async function viewRide() {
             <div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div>
                 <button class="rw-btn" data-act="ride-name">Rename</button></div>
             <div class="rh-row">
-                ${healthTacho(health, tracked.filter(x => x.s.known).map(x => ({ p: x.p, lvl: x.s.lvl })), 'rh-tacho')}
+                ${healthTacho(rst, 'rh-tacho')}
                 <div class="rh-facts"><div><b class="num">${odo ? odo.toLocaleString('en-IN') : '–'}</b><span>km on the odometer</span></div>
-                    <div><b>${tracked.length}</b><span>part${tracked.length === 1 ? '' : 's'} tracked${due ? ` · <em>${due} need${due === 1 ? 's' : ''} attention</em>` : ''}</span></div>
+                    <div><b>${tracked.length}</b><span>part${tracked.length === 1 ? '' : 's'} tracked${due ? ` · <em>${due} need${due === 1 ? 's' : ''} attention</em>` : ''}${rst.missing.length ? ` · <em>${rst.missing.length} basic${rst.missing.length === 1 ? '' : 's'} to add</em>` : ''}</span></div>
                     <div><b>${rs(spent)}</b><span>spent on parts and mods</span></div></div>
             </div>
         </section>
-        <section class="section"><h2>Wear parts</h2><p class="small muted" style="margin:-4px 0 10px">Life figures come from the TVS Ronin manual where it gives one, otherwise typical figures. Tap a part to set its brand, km and life.</p>
-            <div class="group ride-list">${wear.map(({ w, p }) => {
+        ${rst.missing.length ? `<section class="section"><h2>Add these for 100% health</h2>
+            <div class="group ride-list">${rst.missing.map(x => rlAdd(x.w, x.p, services)).join('')}</div></section>` : ''}
+        <section class="section"><h2>Parts and cleaning</h2><p class="small muted" style="margin:-4px 0 10px">Life figures come from the TVS Ronin manual where it gives one, otherwise the brand's figures. Tap a part to set its brand, km and life.</p>
+            <div class="group ride-list">${rst.items.filter(x => !x.skip && !rst.missing.includes(x)).map(({ w, p: p0, e, s: st }) => { const p = p0 || e;
                 const sv = p && svcAfter(p, services);
                 if (sv) return `<button class="rl-row warn rl-stale" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
                     <span class="rl-sub"><b>Changed at your service on ${esc(fmtDayMonth(sv.service_date))} (${km(sv.odometer_km)})</b> · tap to update</span></span>${ICON.chev}</button>`;
-                if (p) { const st = partWear(p, odo); return `<button class="rl-row ${st.lvl}" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
-                    ${st.known ? `<span class="rw-bar"><i style="--w:${Math.min(100, Math.round(st.pc * 100))}%"></i></span><span class="rl-sub">${st.lvl === 'bad' ? '<b>Past its life: replace soon</b> · ' : st.lvl === 'warn' ? '<b>Nearly due</b> · ' : ''}${esc(st.txt)}${st.left != null && st.left > 0 ? ` · ${km(st.left)} left` : ''}</span>` : '<span class="rl-sub">Add the km or date it was fitted to track it</span>'}</span>${ICON.chev}</button>`; }
-                const hint = fromLog(w, services);
-                return `<button class="rl-row add" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b></span><span class="rl-sub">${hint ? `In your service log at ${km(hint.odometer_km)} · tap to track` : 'Not tracked · tap to add'}</span></span><span class="rl-plus">+</span></button>`; }).join('')}</div></section>
+                if (p) { return `<button class="rl-row ${st.lvl}" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
+                    ${st.known ? `<span class="rw-bar"><i style="--w:${Math.min(100, Math.round(st.pc * 100))}%"></i></span><span class="rl-sub">${st.lvl === 'bad' ? (w.task ? '<b>Due now</b> · ' : '<b>Past its life: replace soon</b> · ') : st.lvl === 'warn' ? '<b>Nearly due</b> · ' : ''}${esc(st.txt)}${st.left != null && st.left > 0 ? ` · ${km(st.left)} left` : ''}</span>` : '<span class="rl-sub">Add the km or date it was fitted to track it</span>'}</span>${ICON.chev}</button>`; }
+                return rlAdd(w, null, services); }).join('')}</div></section>
         <section class="section"><h2>Accessories & mods</h2>
             <div class="group ride-list">${accs.map(p => `<button class="rl-row" data-acc="${p.id}"><span class="rw-ico">${pIco('star')}</span><span class="grow"><span class="rw-pn"><b>${esc(accName(p))}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · '))}</em></span>
                 <span class="rl-sub">${[p.installed_on ? 'Fitted ' + fmtDate(p.installed_on) : '', p.cost ? rs(p.cost) : ''].filter(Boolean).join(' · ') || 'Tap to add details'}</span></span>${ICON.chev}</button>`).join('')}
@@ -1383,8 +1448,16 @@ async function viewRide() {
         const sv = p && svcAfter(p, services);
         if (sv) return partSheet({ kind: 'wear', part: w.key, brand: p.brand, spec: p.spec, installed_on: sv.service_date, installed_km: sv.odometer_km, life_km: p.life_km, life_days: p.life_days, cost: null }, odo, ride, sv, p);
         const hint = !p && fromLog(w, services);
-        partSheet(p || { kind: 'wear', part: w.key, life_km: w.km, life_days: w.days, installed_km: hint ? hint.odometer_km : odo || null, installed_on: hint ? hint.service_date : todayISO(), cost: null }, odo, ride, !p && hint); });
+        const im = !p && rst.items.find(x => x.w.key === w.key && x.e?.implied);
+        if (im) return partSheet({ kind: 'wear', part: w.key, installed_on: im.e.installed_on, installed_km: im.e.installed_km, life_km: im.e.life_km, life_days: null, cost: null }, odo, ride);
+        const lf = lifeFor(w.key, null, { air_filter: cur.find(x => x.kind === 'wear' && x.part === 'air_filter')?.brand, spark_plug: cur.find(x => x.kind === 'wear' && x.part === 'spark_plug')?.brand });
+        partSheet(p || { kind: 'wear', part: w.key, life_km: lf.km, life_days: w.task ? null : lf.days, installed_km: hint ? hint.odometer_km : odo || null, installed_on: hint ? hint.service_date : todayISO(), cost: null }, odo, ride, !p && hint); });
     app.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => partSheet(cur.find(x => x.id === Number(b.dataset.acc)), odo, ride));
+}
+function rlAdd(w, p, services) {
+    const hint = fromLog(w, services);
+    const sub = p ? (w.task ? 'Add when it was last done' : 'Add the km or date it was fitted') : hint ? `In your service log at ${km(hint.odometer_km)} · tap to track` : w.task ? 'When was it last done? Tap to add' : 'Not tracked · tap to add';
+    return `<button class="rl-row add" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b></span><span class="rl-sub">${sub}</span></span><span class="rl-plus">+</span></button>`;
 }
 /* add / edit one part; "Replaced it" keeps the old one as history and starts a fresh one */
 /* swap: the part on the bike before fromHint's service (it's retired there when this one is saved) */
@@ -1395,30 +1468,30 @@ function partSheet(p, odo, ride, fromHint = null, swap = null) {
     openSheet(title, `<form id="ptf">
         ${fromHint ? `<p class="small banner-lite">Filled in from your service log (${fmtDate(fromHint.service_date)}, ${km(fromHint.odometer_km)}). Check and save.</p>` : ''}
         ${p.kind === 'acc' && p.part === 'custom' ? `<label>What is it?<input name="name" maxlength="60" required value="${esc(p.name || '')}" placeholder="e.g. Fog lamp switch"></label>` : ''}
-        ${(() => { const list = w?.brands || ACC_BRANDS, cur = p.brand || '', known = !cur || list.includes(cur);
+        ${w?.task && !w.brands.length ? '' : (() => { const list = w?.brands || ACC_BRANDS, cur = p.brand || '', known = !cur || list.includes(cur);
             return `<label>Brand<select name="brand_pick"><option value="">Choose…</option>${list.map(b => `<option${b === cur ? ' selected' : ''}>${esc(b)}</option>`).join('')}<option value="__other"${known ? '' : ' selected'}>Other (type the name)</option></select></label>
             <label class="pt-other"${known ? ' hidden' : ''}>Brand name<input name="brand_other" maxlength="60" value="${known ? '' : esc(cur)}" placeholder="Type the brand and model"></label>`; })()}
-        <label>${w ? 'Grade / size / type' : 'Model'}<input name="spec" maxlength="60" value="${esc(p.spec || '')}" placeholder="${w ? esc(w.spec || '') : 'Model or variant'}"></label>
-        <div class="row2"><label>Fitted on<input type="date" name="installed_on" value="${esc(p.installed_on || '')}" max="${todayISO()}"></label>
+        ${w?.task && !w.brands.length ? '' : `<label>${w ? 'Grade / size / type' : 'Model'}<input name="spec" maxlength="60" value="${esc(p.spec || '')}" placeholder="${w ? esc(w.spec || '') : 'Model or variant'}"></label>`}
+        <div class="row2"><label>${w?.task ? 'Last done on' : 'Fitted on'}<input type="date" name="installed_on" value="${esc(p.installed_on || '')}" max="${todayISO()}"></label>
             <label>At odometer (km)<input type="number" inputmode="numeric" name="installed_km" min="0" value="${p.installed_km ?? ''}" placeholder="${odo || ''}"></label></div>
         <label>Cost (₹)<input type="number" inputmode="decimal" name="cost" min="0" value="${p.cost ?? ''}" placeholder="optional"></label>
-        ${w ? `<div class="row2"><label>Expected life (km)<input type="number" inputmode="numeric" name="life_km" min="0" value="${p.life_km ?? ''}" placeholder="${w.km ?? ''}"></label>
+        ${w ? `<div class="row2"><label>${w.task ? 'Every (km)' : 'Expected life (km)'}<input type="number" inputmode="numeric" name="life_km" min="0" value="${p.life_km ?? ''}" placeholder="${w.km ?? ''}"></label>
             <label>or months<input type="number" inputmode="numeric" name="life_m" min="0" value="${p.life_days ? Math.round(p.life_days / 30) : ''}" placeholder="${w.days ? Math.round(w.days / 30) : ''}"></label></div>
             <p class="small muted" style="margin-top:-6px">${esc(w.src)}${w.km ? ` (${km(w.km)}${w.days ? ` or ${Math.round(w.days / 30)} months` : ''})` : w.days ? ` (${Math.round(w.days / 30)} months)` : ''}. Whichever comes first counts.</p>` : ''}
         <label>Notes<textarea name="notes" maxlength="1000" rows="2" placeholder="Where you bought it, warranty, anything useful">${esc(p.notes || '')}</textarea></label>
         <button class="btn block">${isNew ? 'Save' : 'Save changes'}</button>
-        ${!isNew && w ? '<button type="button" class="btn ghost block" data-x="replaced" style="margin-top:8px">I replaced it: start a new one</button>' : ''}
+        ${!isNew && w ? `<button type="button" class="btn ghost block" data-x="replaced" style="margin-top:8px">${w.task ? 'I did it today' : 'I replaced it: start a new one'}</button>` : ''}
         ${!isNew ? `<button type="button" class="btn ghost block danger" data-x="del" style="margin-top:8px">Remove</button>` : ''}
         ${hist.length ? `<details class="pt-hist"><summary class="small">Earlier ${w ? w.name.toLowerCase() : 'ones'} (${hist.length})</summary>${hist.map(h => `<p class="small"><b>${esc([h.brand, h.spec].filter(Boolean).join(' · ') || title)}</b> · ${h.installed_km != null && h.retired_km != null ? km(h.retired_km - h.installed_km) + ' ridden' : ''}${h.retired_on ? ` · replaced ${fmtDate(h.retired_on)}` : ''}${h.cost ? ` · ${rs(h.cost)}` : ''}</p>`).join('')}</details>` : ''}
     </form>`, b => {
         const f = b.querySelector('#ptf');
-        f.brand_pick.onchange = () => { const o = f.querySelector('.pt-other'); o.hidden = f.brand_pick.value !== '__other'; if (!o.hidden) f.brand_other.focus(); };
+        if (f.brand_pick) f.brand_pick.onchange = () => { const o = f.querySelector('.pt-other'); o.hidden = f.brand_pick.value !== '__other'; if (!o.hidden) f.brand_other.focus(); };
         const read = () => { const d = Object.fromEntries(new FormData(f)); const num = v => v === '' || v == null ? null : Number(v);
             const brand = d.brand_pick === '__other' ? (d.brand_other || '').trim() : d.brand_pick || '';
             return { ...(p.id ? { id: p.id } : {}), kind: p.kind, part: p.part, name: p.part === 'custom' ? (d.name || '').trim() || null : null, brand: brand || null, spec: (d.spec || '').trim() || null,
                 installed_on: d.installed_on || null, installed_km: num(d.installed_km), cost: num(d.cost), notes: (d.notes || '').trim() || null,
                 ...(() => { if (!w) return { life_km: null, life_days: null }; const lk = num(d.life_km), lm = num(d.life_m);
-                    return lk == null && lm == null ? { life_km: w.km, life_days: w.days } : { life_km: lk, life_days: lm != null ? lm * 30 : null }; })() }; };
+                    return lk == null && lm == null ? (w.task ? { life_km: null, life_days: null } : { life_km: w.km, life_days: w.days }) : { life_km: lk, life_days: lm != null ? lm * 30 : null }; })() }; };
         const done = msg => { state.ride = null; closeSheet(); toast(msg); render(); };
         f.onsubmit = e => { e.preventDefault(); const r = read(); if (r.installed_km != null && odo && r.installed_km > odo + 50) return toast(`That's more than your odometer (${km(odo)}). Update the odometer on Home first.`, true);
             busy(e.submitter, async () => {
