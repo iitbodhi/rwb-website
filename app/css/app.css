@@ -3121,3 +3121,13 @@ html body .card.evt-card.v2.past,html body .card.evt-card.v2.cancelled{box-shado
 .pp-row select,.pp-row input{width:100%;min-width:0}
 .pp-other{margin-top:6px}
 .ride-list .rl-row.rl-stale .rl-sub b{color:var(--warn,#d98a00)}
+
+/* Scan a photo (Dec 2026): button at the top of Add fuel / Add service / Update odometer */
+.scan-btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:10px 14px;margin-bottom:14px;border-radius:14px;border:1.5px dashed color-mix(in srgb,var(--orange) 55%,transparent);background:color-mix(in srgb,var(--orange) 8%,transparent);color:var(--orange);font-weight:600;font-size:.92rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.scan-btn:active{transform:scale(.99)}
+.scan-ico svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.scan-btn.busy{opacity:.75;pointer-events:none}
+.scan-btn.busy .scan-ico{animation:scanPulse .9s ease-in-out infinite alternate}
+@keyframes scanPulse{from{opacity:.35}to{opacity:1}}
+input.scanned,textarea.scanned{animation:scanHit 1.6s ease-out}
+@keyframes scanHit{0%{box-shadow:0 0 0 3px color-mix(in srgb,var(--orange) 55%,transparent)}100%{box-shadow:0 0 0 3px transparent}}

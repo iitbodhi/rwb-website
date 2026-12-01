@@ -1016,11 +1016,13 @@ function latestOdo(services = [], fuel = []) {
 function odoSheet() {
     const cur = latestOdo(state.services || [], state.fuel || []);
     openSheet('Update odometer', `<form id="of">
+        ${scanBtn('Scan the dashboard')}
         <p class="small muted">Enter the km shown on your bike's odometer right now. It shows on Home and the leaderboard, and fills in by itself next time you add fuel or a service.</p>
         <label>Odometer (km)<input type="number" name="km" required min="0" max="2000000" inputmode="numeric" value="${cur?.km ?? ''}" autofocus></label>
         ${cur ? `<p class="small muted">Last reading: ${km(cur.km)} on ${fmtDayMonth(cur.d)}</p>` : ''}
         <button class="btn block">Save</button></form>`, body => {
         const f = body.querySelector('#of'); setTimeout(() => f.km.select(), 50);
+        bindScan(body, 'odo', d => setField(f.km, d.odometer_km));
         f.onsubmit = e => {
             e.preventDefault(); const v = Math.round(Number(f.km.value));
             if (cur && v < cur.km && !confirmBox(`${km(v)} is lower than your last reading (${km(cur.km)}). Save anyway?`)) return;
@@ -1955,12 +1957,35 @@ async function compressImage(file, maxSide = 1400, target = 220e3) {
     return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
 }
 
+/* ---------- Scan a photo (Dec 2026, file 112): petrol bill / pump screen / dashboard / service bill → the form fills itself.
+   rwb-scan asks Google Gemini (Pookie's free key) to read it; the photo is never stored. 30 scans a rider a day. ---------- */
+const CAM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.3-2h6l1.3 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
+const scanBtn = label => `<label class="scan-btn"><input type="file" accept="${PHOTO_ACCEPT}" hidden><span class="scan-ico">${CAM_ICON}</span><span class="scan-t">${esc(label)}</span></label>`;
+const setField = (inp, v) => { if (v == null || v === '' || !inp) return 0; inp.value = v; inp.classList.remove('scanned'); void inp.offsetWidth; inp.classList.add('scanned'); return 1; };
+function bindScan(body, kind, apply) {
+    const lab = body.querySelector('.scan-btn'), inp = lab?.querySelector('input'); if (!inp) return;
+    const t = lab.querySelector('.scan-t'), label = t.textContent;
+    inp.onchange = async () => {
+        const file = inp.files[0]; inp.value = ''; if (!file || lab.classList.contains('busy')) return;
+        if (!navigator.onLine) return toast('Scanning needs internet. Type the details for now.', true);
+        lab.classList.add('busy'); t.textContent = 'Reading the photo…';
+        try {
+            const img = await compressImage(file, 1600, 350e3);
+            const r = await api.scanPhoto(kind, await blobB64(img), kind === 'service' ? [...(C.SERVICE_ITEMS || [])] : []);
+            const n = await apply(r.fields || {});
+            toast(n ? 'Filled from the photo. Check and save' : 'Couldn\'t find the details in that photo. Try a clearer one', !n);
+        } catch (e) { toast(e.message || 'Couldn\'t read that photo', true); }
+        finally { lab.classList.remove('busy'); t.textContent = label; }
+    };
+}
+
 function serviceForm(s = null) {
     const r = s ? { ...s } : { service_date: todayISO(), service_type: 'paid', items: [], odometer_km: currentOdo() };
     const known = new Set(C.SERVICE_ITEMS || []);
     const extra = (r.items || []).filter(i => !known.has(i));
     let file = null;
     openSheet(s ? 'Edit service' : 'Add service', `<form id="sf">
+        ${scanBtn('Scan the service bill')}
         <div class="grid2">
             <label>Date<input type="date" name="service_date" required max="${todayISO()}" value="${esc(r.service_date)}"></label>
             <label>Odometer (km)<input type="number" name="odometer_km" required min="0" inputmode="numeric" value="${esc(r.odometer_km ?? '')}"></label>
@@ -2011,6 +2036,17 @@ function serviceForm(s = null) {
         chips.onclick = e => { const c = e.target.closest('.chip'); if (c) { c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); drawPP(); } };
         const addOther = () => { const v = body.querySelector('#other-item').value.trim(); if (!v) return; chips.insertAdjacentHTML('beforeend', `<button type="button" class="chip" aria-pressed="true">${esc(v)}</button>`); body.querySelector('#other-item').value = ''; drawPP(); };
         body.querySelector('#add-item').onclick = addOther;
+        bindScan(body, 'service', async d => {
+            let n = setField(f.service_date, d.date) + setField(f.odometer_km, d.odometer_km) + setField(f.cost, d.total_cost);
+            if (d.service_center) { await centre.fill(d.service_center); n++; }
+            (d.items || []).forEach(i => { const c = [...chips.querySelectorAll('.chip')].find(x => x.textContent === i); if (c && c.getAttribute('aria-pressed') !== 'true') { c.setAttribute('aria-pressed', 'true'); n++; } });
+            drawPP();
+            (d.parts || []).forEach(p => { const k = svcPartOf(p.item), row = k && pp.querySelector(`[data-pk="${k}"]`); if (!row) return;
+                const w = wearOf(k), sel = row.querySelector('select'), hit = p.brand && w.brands.find(b => b.toLowerCase() === p.brand.toLowerCase());
+                if (hit) sel.value = hit; else if (p.brand) { sel.value = '__other'; const o = row.querySelector('.pp-other'); o.hidden = false; o.value = p.brand; }
+                setField(row.querySelector('.pp-spec'), p.spec); n++; });
+            return n;
+        });
         body.querySelector('#other-item').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOther(); } };
         body.querySelectorAll('#pick input').forEach(inp => inp.onchange = async e => {
             const fl = e.target.files[0]; if (!fl) return;
@@ -2087,6 +2123,13 @@ function bindCentrePicker(body) {
         const c = all.find(x => String(x.id) === it.dataset.id); if (c) setVal(centreLabel(c));
     };
     return {
+        /* from a scanned bill: pick the listed centre whose name matches, else Other with the printed name */
+        fill: async name => {
+            try { all = state.centres ??= await api.centres(); } catch { all = []; }
+            const k = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), n = k(name);
+            const c = n.length >= 4 && (all.find(x => k(x.name) === n) || all.find(x => k(x.name).includes(n) || n.includes(k(x.name)) && k(x.name).length >= 5));
+            if (c) setVal(centreLabel(c)); else { setVal('Other (type below)', true); $b('#cp-name').value = name; }
+        },
         isOther: () => isOther,
         value: () => {
             if (!isOther) return chosen;
@@ -3200,6 +3243,7 @@ function fuelForm(f = null, slot = 1, opt = {}) {
     let bike = f ? bikeOf(f, bikes) : bikes.find(x => x.slot === slot) || bikes[0];
     const r = f ? { ...f } : { fill_date: todayISO(), odometer_km: bikeOdo(bike.slot), ...(opt.preset || {}) };
     openSheet(f ? 'Edit fill-up' : 'Add fuel', `<form id="ff">
+        ${scanBtn('Scan bill or dashboard')}
         ${bikes.length > 1 ? `<div class="chips bike-chips" id="ff-bikes">${bikes.map(x => `<button type="button" class="chip" data-slot="${x.slot}" aria-pressed="${x.slot === bike.slot}">${esc(x.name)}</button>`).join('')}</div>` : ''}
         <div class="grid2">
             <label>Litres filled<input type="number" name="litres" required min="0.1" max="99" step="0.01" inputmode="decimal" value="${esc(r.litres ?? '')}"></label>
@@ -3275,6 +3319,13 @@ function fuelForm(f = null, slot = 1, opt = {}) {
         });
         form.odometer_km.addEventListener('input', () => { odoTouched = true; });
         form.full_tank.addEventListener('input', () => { fullTouched = true; });   /* runs before form.oninput */
+        /* a bill gives litres, ₹ and date; the dashboard gives odometer, Trip A and DTE: scan one, then the other */
+        bindScan(body, 'fuel', d => {
+            const n = setField(form.litres, d.litres) + setField(form.amount, d.amount) + setField(form.fill_date, d.date)
+                + setField(form.odometer_km, d.odometer_km) + setField(form.trip_a_km, d.trip_a_km) + setField(form.range_km, d.dte_km);
+            if (d.odometer_km != null) odoTouched = true;
+            sure = {}; update(); return n;
+        });
         const chips = body.querySelector('#ff-bikes');
         if (chips) chips.onclick = e => { const c = e.target.closest('[data-slot]'); if (!c) return;
             bike = bikes.find(x => x.slot === Number(c.dataset.slot)) || bike;

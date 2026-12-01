@@ -10,7 +10,7 @@ const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
-const VERSION = "scan-1";
+const VERSION = "scan-2";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -62,7 +62,7 @@ async function ask(key: string, models: string[], kind: string, image: string, i
 }
 
 /* keep only sensible values */
-const num = (v: unknown, lo: number, hi: number, dp = 2) => { const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 10 ** dp) / 10 ** dp : null; };
+const num = (v: unknown, lo: number, hi: number, dp = 2) => { if (v == null || String(v).trim() === "") return null; const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 10 ** dp) / 10 ** dp : null; };
 const day = (v: unknown) => { const m = String(v ?? "").match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return null; const d = new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00Z`);
   const now = Date.now() + 864e5; return isNaN(+d) || +d > now || +d < now - 3 * 365 * 864e5 ? null : `${m[1]}-${m[2]}-${m[3]}`; };
 const txt = (v: unknown, max = 120) => { const s = String(v ?? "").replace(/\s+/g, " ").trim(); return s && s.toLowerCase() !== "null" ? s.slice(0, max) : null; };
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
     const { data, model } = await ask(cfg.key, models, kind, image, items);
     const fields = clean(kind, data || {}, items);
     console.log(JSON.stringify({ v: VERSION, kind, model, found: Object.keys(fields).filter((k) => fields[k] != null && !(Array.isArray(fields[k]) && !(fields[k] as unknown[]).length)) }));
-    return json({ fields, left: gate.data });
+    return json({ fields, left: gate.data, ...(test ? { raw: data, model } : {}) });
   } catch (e) {
     console.log(JSON.stringify({ v: VERSION, kind, error: String(e).slice(0, 400) }));
     return json({ error: /429|quota|exhaust/i.test(String(e)) ? "Photo reading is busy right now. Please type the details." : "Couldn't read that photo. Please try again or type the details." }, 502);

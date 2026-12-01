@@ -369,6 +369,14 @@ async function supabaseApi(url, key) {
         async rideParts() { const r = await sb.from('ride_parts').select('*').order('installed_km', { ascending: false, nullsFirst: false }); if (r.error) { if (/relation|does not exist|schema cache/i.test(r.error.message || '')) return null; throw new Error(r.error.message); } return r.data; },
         async saveRidePart(rec) { const { id, ...v } = rec; v.updated_at = new Date().toISOString(); return must(id ? await sb.from('ride_parts').update(v).eq('id', id).select().single() : await sb.from('ride_parts').insert(v).select().single()); },
         deleteRidePart: async id => must(await sb.from('ride_parts').delete().eq('id', id)),
+        /* photo → numbers (file 112, rwb-scan + Gemini; the photo isn't stored) */
+        async scanPhoto(kind, image, items = []) {
+            const token = (await sb.auth.getSession()).data.session?.access_token;
+            const r = await fetch(url + '/functions/v1/rwb-scan', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + token }, body: JSON.stringify({ kind, image, items }) })
+                .catch(() => { throw new Error('Scanning needs internet. Type the details for now.'); });
+            const b = await r.json().catch(() => ({ error: 'Couldn\'t read that photo. Please try again or type the details.' }));
+            if (b.error) throw new Error(b.error); return b;
+        },
         async rideName() { const r = await sb.from('ride_profile').select('name').maybeSingle(); return r.error ? null : r.data?.name || ''; },
         saveRideName: async name => must(await sb.from('ride_profile').upsert({ name, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })),
         fuel: async () => must(await sb.from('fuel_logs').select('*').order('odometer_km', { ascending: true }).order('fill_date', { ascending: true })),
@@ -831,6 +839,9 @@ function demoApi() {
             { id: 905, kind: 'acc', part: 'crash_guard', brand: 'Zana', spec: 'Engine guard', installed_on: daysAgo(150), cost: 2800 }]),
         async saveRidePart(rec) { db.ride ??= []; if (rec.id) Object.assign(db.ride.find(x => x.id === rec.id), rec); else db.ride.push(rec = { ...rec, id: nid() }); save(); return wait(rec); },
         async deleteRidePart(id) { db.ride = (db.ride || []).filter(x => x.id !== id); save(); },
+        async scanPhoto(kind) { await new Promise(r => setTimeout(r, 900));
+            return { fields: kind === 'service' ? { what: 'service_bill', date: new Date().toISOString().slice(0, 10), odometer_km: 8400, service_center: 'Demo TVS Service', total_cost: 1450, items: ['Engine oil change', 'Oil filter', 'Wash & polish'], parts: [{ item: 'Engine oil change', brand: 'TVS TRU4 Semi Synthetic', spec: '10W-30' }] }
+                : kind === 'odo' ? { what: 'dashboard', odometer_km: 8400, trip_a_km: 211.6, dte_km: 40 } : { what: 'fuel_bill', litres: 6.2, amount: 703.27, date: new Date().toISOString().slice(0, 10) } }; },
         rideName: () => wait(db.rideName || ''),
         async saveRideName(n) { db.rideName = n; save(); },
         vrnInfo: v => { const m = db.members.find(m => (!m.status || m.status === 'active') && (nk(m.vrn) === nk(v) || (m.member_bikes || []).some(b => nk(b.vrn) === nk(v))));
