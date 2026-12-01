@@ -3110,3 +3110,14 @@ html body .card.evt-card.v2.past,html body .card.evt-card.v2.cancelled{box-shado
 .mm-gexp[aria-expanded=true] svg{transform:rotate(90deg)}
 .mm-gexp:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .mm-gexp:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+
+/* Service form: parts fitted (Dec 2026, feeds My Ride) */
+.svc-pp{display:grid;gap:8px}
+.svc-pp .flabel{margin-bottom:0}
+.pp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--card) 70%,transparent)}
+.pp-row .rw-ico{flex:none;margin-top:2px}
+.pp-row b{display:block;font-size:.92rem;margin-bottom:6px}
+.pp-f{display:grid;grid-template-columns:1.4fr 1fr;gap:6px}
+.pp-row select,.pp-row input{width:100%;min-width:0}
+.pp-other{margin-top:6px}
+.ride-list .rl-row.rl-stale .rl-sub b{color:var(--warn,#d98a00)}

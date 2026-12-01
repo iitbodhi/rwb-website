@@ -225,7 +225,7 @@ const tankSpec = (b = mainBike()) => { const [lo, soft, hi] = KMPL_RANGE[b.ronin
    Same maths on the server: private.fuel_readings (file 99): keep both the same. */
 /* [lowest, highest normal, highest possible]: readings between the last two count only in a run of 3+ in a row (Bodhi, Nov 28 2026:
    owners online claim up to 55 km/l on gentle highway runs; one-off 50+ readings are usually a missed fill-up) */
-const KMPL_RANGE = { ronin: [25, 50, 55], other: [12, 80, 80] }, MIN_BOARD_KM = 200, HIGH_RUN = 3, RONIN_EMPTY = 2;
+const KMPL_RANGE = { ronin: [25, 50, 55], other: [12, 80, 80] }, MIN_BOARD_KM = 200, HIGH_RUN = 3, RONIN_EMPTY = 2, KLEARN_L = 3;
 const fuelKey = f => `${f.bike_slot ?? 1}|${f.fill_date}|${f.odometer_km}|${Number(f.litres)}|${!!f.full_tank}`;
 const dteOf = f => f.range_km == null || f.range_km === '' ? null : Number(f.range_km);
 const tripOf = f => f.trip_a_km == null || f.trip_a_km === '' ? 0 : Number(f.trip_a_km);
@@ -282,7 +282,9 @@ const sumKmpl = t => { const d = t.reduce((a, x) => a + x.dist, 0), l = t.reduce
 /* logs: ONE bike's fill-ups, sorted by odometer */
 function tanks(logs, spec = tankSpec()) {
     const avg = sumKmpl(fuelReadings(logs, spec).out) || 40, empty = spec.ronin ? RONIN_EMPTY : 0, size = spec.size;
-    const ks = size ? logs.filter(f => f.full_tank && dteOf(f) > 0 && size - Number(f.litres) - empty > 0.5)
+    /* learn k only from Full tank fill-ups with 3+ L above empty: near empty the dash's DTE is a rough guess and a few km
+       over a fraction of a litre gave silly k values (Bodhi, 1 Dec 2026: DTE 8 at 0.6 L → k 13 → 30.7 km/l instead of 37.6) */
+    const ks = size ? logs.filter(f => f.full_tank && dteOf(f) > 0 && size - Number(f.litres) - empty >= KLEARN_L)
         .map(f => dteOf(f) / (size - Number(f.litres) - empty)).filter(k => k >= 10 && k <= 90).sort((x, y) => x - y) : [];
     const k = Math.min(90, Math.max(10, ks.length ? (ks.length % 2 ? ks[ks.length >> 1] : (ks[ks.length / 2 - 1] + ks[ks.length / 2]) / 2) : avg));
     const r = fuelReadings(logs, spec, { k, avg });
@@ -1134,7 +1136,7 @@ const WEAR = [   /* key, name, icon, typical km, typical days, where the figure 
     ['chain_lube', 'Chain lube', 'chain', 500, null, 'TVS manual: about every 500 km', 'Spray', LUBE_BRANDS, /chain (clean|lube|lubric)/i],
     ['rear_tyre', 'Rear tyre', 'tyre', 18000, null, 'Typical; depends on riding and load', '130/70-17', TYRE_BRANDS, /rear tyre|rear tire|tyre change|new tyre/i],
     ['front_tyre', 'Front tyre', 'tyre', 25000, null, 'Typical; depends on riding', '110/70-17', TYRE_BRANDS, /front tyre|front tire/i],
-    ['front_pads', 'Front brake pads', 'disc', 15000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /front (brake )?pad|brake pad/i],
+    ['front_pads', 'Front brake pads', 'disc', 15000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /front (brake )?pad|^brake pads?$/i],
     ['rear_pads', 'Rear brake pads', 'disc', 20000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /rear (brake )?pad/i],
     ['chain_kit', 'Chain & sprockets', 'chain', 20000, null, 'Typical with regular lube', 'O-ring 520', CHAIN_BRANDS, /chain (kit|set|sprocket)|sprocket/i],
     ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: 12,000 km; sooner if dusty', 'Paper element', ['TVS genuine', 'K&N', 'BMC', 'DNA', 'Uno Minda', 'Pipercross'], /air filter/i],
@@ -1167,6 +1169,47 @@ function partWear(p, odo) {
 /* the newest service record that mentions this part (to suggest it when it isn't tracked yet) */
 const fromLog = (w, services) => services.filter(s => (s.items || []).some(i => w.re.test(i)) || w.re.test(s.notes || '')).sort((a, b) => b.odometer_km - a.odometer_km)[0];
 const curParts = parts => (parts || []).filter(p => !p.retired_on);
+
+/* ---------- Service log ↔ My Ride (Dec 2026, Bodhi: "make them talk to each other") ----------
+   A service item that is a My Ride wear part (engine oil, filters, tyres, pads, chain…) asks for the brand and grade in the
+   service form. Saving the service retires the part that was on the bike and starts a new one at the service's date and km
+   (same life figures). A part started by a service is recognised by its fitted date + km matching that service, so editing
+   the service updates it, and un-ticking the item or deleting the service removes it and puts the old part back. */
+const SVC_PART = { 'Engine oil change': 'engine_oil', 'Oil filter': 'oil_filter', 'Air filter': 'air_filter', 'Spark plug': 'spark_plug',
+    'Front brake pads': 'front_pads', 'Rear brake pads': 'rear_pads', 'Brake fluid': 'brake_fluid', 'Chain clean & lube': 'chain_lube',
+    'Chain sprocket kit': 'chain_kit', 'Clutch plates': 'clutch_plates', 'Clutch cable': 'clutch_cable', 'Accelerator cable': 'throttle_cable',
+    'Battery': 'battery', 'Front tyre': 'front_tyre', 'Rear tyre': 'rear_tyre', 'Fork oil': 'fork_oil' };
+const svcPartOf = item => SVC_PART[item] || WEAR.find(w => w.re.test(item))?.key || null;
+const svcParts = s => [...new Set((s?.items || []).map(svcPartOf).filter(Boolean))];
+const fromSvc = (p, s) => !!s && p.installed_on === s.service_date && Number(p.installed_km) === Number(s.odometer_km);
+const retiredAt = (p, s) => !!s && p.retired_on === s.service_date && Number(p.retired_km) === Number(s.odometer_km);
+/* the newest service that changed this part after it was fitted (an older record logged before this link existed) */
+const svcAfter = (p, services) => services.filter(s => svcParts(s).includes(p.part) && Number(s.odometer_km) > Number(p.installed_km ?? -1) + 50 && (!p.installed_on || s.service_date >= p.installed_on))
+    .sort((a, b) => b.odometer_km - a.odometer_km)[0];
+/* picks: { key: { brand, spec } } for the parts ticked in the service; old: the record before this edit (null when new) */
+async function syncServiceParts(rec, picks, old = null) {
+    const all = (await load.ride(true)).parts; if (!all) return;
+    const cur = curParts(all);
+    /* parts this service had started but are no longer ticked (or the service is gone): remove, bring back the old one */
+    for (const p of cur.filter(p => p.kind === 'wear' && fromSvc(p, old) && !(p.part in picks))) {
+        await api.deleteRidePart(p.id);
+        const prev = all.filter(x => x.part === p.part && x.kind === 'wear' && retiredAt(x, old)).sort((a, b) => b.id - a.id)[0];
+        if (prev) await api.saveRidePart({ id: prev.id, retired_on: null, retired_km: null });
+    }
+    for (const [key, v] of Object.entries(picks)) {
+        const w = wearOf(key), p = cur.find(x => x.kind === 'wear' && x.part === key), brand = v.brand || null, spec = v.spec || null;
+        const at = { installed_on: rec.service_date, installed_km: rec.odometer_km };
+        if (p && (fromSvc(p, old) || fromSvc(p, rec))) {
+            await api.saveRidePart({ id: p.id, brand, spec, ...at });
+            const prev = old && all.find(x => x.part === key && x.kind === 'wear' && retiredAt(x, old));
+            if (prev && !retiredAt(prev, rec)) await api.saveRidePart({ id: prev.id, retired_on: rec.service_date, retired_km: rec.odometer_km });
+            continue; }
+        if (p && p.installed_km != null && Number(p.installed_km) > Number(rec.odometer_km)) continue;   /* an older service: the bike has a newer one */
+        if (p) await api.saveRidePart({ id: p.id, retired_on: rec.service_date, retired_km: rec.odometer_km });
+        await api.saveRidePart({ kind: 'wear', part: key, brand, spec, ...at, life_km: p ? p.life_km : w.km, life_days: p ? p.life_days : w.days });
+    }
+    state.ride = null;
+}
 const rideTitle = r => (r?.name || '').trim() || 'My Ride';
 
 /* Home: mileage of the rider's other bikes (the main bike is in My Ride) */
@@ -1190,6 +1233,7 @@ function rideWidget(services, fuel, ride) {
     /* small alert pills: service due, then worn parts */
     const pills = [];
     if (state_) pills.push(`<button class="rw-pill ${state_ === 'due' ? 'bad' : 'warn'}" data-act="add-service">${state_ === 'due' ? 'Service due' : 'Service soon'} · ${km(n.km)}</button>`);
+    curParts(ride?.parts).filter(p => p.kind === 'wear' && svcAfter(p, services)).forEach(p => pills.push(`<a class="rw-pill warn" href="#ride">${esc(partName(p))}: update</a>`));
     tracked.filter(x => x.w.lvl === 'bad').forEach(x => pills.push(`<a class="rw-pill bad" href="#ride">${esc(partName(x.p))}: replace</a>`));
     tracked.filter(x => x.w.lvl === 'warn').forEach(x => pills.push(`<a class="rw-pill warn" href="#ride">${esc(partName(x.p))}: ${x.w.left != null ? km(x.w.left) + ' left' : 'nearly due'}</a>`));
     if (!pills.length && odo) pills.push(`<span class="rw-pill ok">${tracked.length ? 'All tracked parts OK' : 'Next: ' + dueText(n).replace(/^[A-Z]/, c => c.toLowerCase())}</span>`);
@@ -1245,6 +1289,9 @@ async function viewRide() {
         </section>
         <section class="section"><h2>Wear parts</h2><p class="small muted" style="margin:-4px 0 10px">Life figures come from the TVS Ronin manual where it gives one, otherwise typical figures. Tap a part to set its brand, km and life.</p>
             <div class="group ride-list">${wear.map(({ w, p }) => {
+                const sv = p && svcAfter(p, services);
+                if (sv) return `<button class="rl-row warn rl-stale" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
+                    <span class="rl-sub"><b>Changed at your service on ${esc(fmtDayMonth(sv.service_date))} (${km(sv.odometer_km)})</b> · tap to update</span></span>${ICON.chev}</button>`;
                 if (p) { const st = partWear(p, odo); return `<button class="rl-row ${st.lvl}" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
                     ${st.known ? `<span class="rw-bar"><i style="--w:${Math.min(100, Math.round(st.pc * 100))}%"></i></span><span class="rl-sub">${st.lvl === 'bad' ? '<b>Past its life: replace soon</b> · ' : st.lvl === 'warn' ? '<b>Nearly due</b> · ' : ''}${esc(st.txt)}${st.left != null && st.left > 0 ? ` · ${km(st.left)} left` : ''}</span>` : '<span class="rl-sub">Add the km or date it was fitted to track it</span>'}</span>${ICON.chev}</button>`; }
                 const hint = fromLog(w, services);
@@ -1259,12 +1306,15 @@ async function viewRide() {
     actions['acc-add'] = () => openSheet('Add an accessory', `<div class="acc-pick">${ACCS.map(a => `<button class="chip" data-k="${a.key}">${esc(a.name)}</button>`).join('')}<button class="chip" data-k="custom">Something else…</button></div>`, b =>
         b.querySelectorAll('[data-k]').forEach(c => c.onclick = () => partSheet({ kind: 'acc', part: c.dataset.k, name: c.dataset.k === 'custom' ? '' : null }, odo, ride)));
     app.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { const w = wearOf(b.dataset.part), p = cur.find(x => x.kind === 'wear' && x.part === w.key);
+        const sv = p && svcAfter(p, services);
+        if (sv) return partSheet({ kind: 'wear', part: w.key, brand: p.brand, spec: p.spec, installed_on: sv.service_date, installed_km: sv.odometer_km, life_km: p.life_km, life_days: p.life_days, cost: null }, odo, ride, sv, p);
         const hint = !p && fromLog(w, services);
         partSheet(p || { kind: 'wear', part: w.key, life_km: w.km, life_days: w.days, installed_km: hint ? hint.odometer_km : odo || null, installed_on: hint ? hint.service_date : todayISO(), cost: null }, odo, ride, !p && hint); });
     app.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => partSheet(cur.find(x => x.id === Number(b.dataset.acc)), odo, ride));
 }
 /* add / edit one part; "Replaced it" keeps the old one as history and starts a fresh one */
-function partSheet(p, odo, ride, fromHint = null) {
+/* swap: the part on the bike before fromHint's service (it's retired there when this one is saved) */
+function partSheet(p, odo, ride, fromHint = null, swap = null) {
     const w = p.kind === 'wear' ? wearOf(p.part) : null, isNew = !p.id;
     const hist = (ride.parts || []).filter(x => x.retired_on && x.part === p.part && x.kind === p.kind).sort((a, b) => (b.retired_on || '').localeCompare(a.retired_on || ''));
     const title = w ? w.name : p.part === 'custom' ? (p.name || 'Accessory') : accName(p);
@@ -1297,7 +1347,9 @@ function partSheet(p, odo, ride, fromHint = null) {
                     return lk == null && lm == null ? { life_km: w.km, life_days: w.days } : { life_km: lk, life_days: lm != null ? lm * 30 : null }; })() }; };
         const done = msg => { state.ride = null; closeSheet(); toast(msg); render(); };
         f.onsubmit = e => { e.preventDefault(); const r = read(); if (r.installed_km != null && odo && r.installed_km > odo + 50) return toast(`That's more than your odometer (${km(odo)}). Update the odometer on Home first.`, true);
-            busy(e.submitter, async () => { await api.saveRidePart(r); done('Saved'); }); };
+            busy(e.submitter, async () => {
+                if (swap) await api.saveRidePart({ id: swap.id, retired_on: fromHint.service_date, retired_km: fromHint.odometer_km });
+                await api.saveRidePart(r); done('Saved'); }); };
         f.querySelector('[data-x=replaced]')?.addEventListener('click', e => busy(e.target, async () => {
             await api.saveRidePart({ id: p.id, retired_on: todayISO(), retired_km: odo || null });
             await api.saveRidePart({ kind: p.kind, part: p.part, brand: p.brand, spec: p.spec, installed_on: todayISO(), installed_km: odo || null, life_km: p.life_km, life_days: p.life_days });
@@ -1834,7 +1886,7 @@ function serviceDetail(s) {
         <div class="btns" style="margin-bottom:10px">${s.bill_path ? '<button class="btn ghost" data-x="bill">🧾 View bill</button>' : ''}<button class="btn" data-x="edit">Edit</button></div>
         <button class="btn danger block" data-x="del">Delete this record</button>`, body => {
         body.querySelector('[data-x=edit]').onclick = () => serviceForm(s);
-        body.querySelector('[data-x=del]').onclick = e => { if (confirmBox('Delete this service record and its bill?')) busy(e.target, async () => { await api.deleteService(s); await load.services(true); state.board = null; closeSheet(); render(); toast('Deleted'); }); };
+        body.querySelector('[data-x=del]').onclick = e => { if (confirmBox('Delete this service record and its bill?')) busy(e.target, async () => { await api.deleteService(s); await syncServiceParts(s, {}, s).catch(() => {}); await load.services(true); state.board = null; closeSheet(); render(); toast('Deleted'); }); };
         const b = body.querySelector('[data-x=bill]'); if (b) b.onclick = () => showBill(s);
     });
 }
@@ -1922,6 +1974,7 @@ function serviceForm(s = null) {
             <div class="chips" id="items">${[...known, ...extra].map(i => `<button type="button" class="chip" aria-pressed="${r.items.includes(i)}">${esc(i)}</button>`).join('')}</div>
             <div class="row"><input id="other-item" placeholder="Something else? Type and add" class="grow"><button type="button" class="btn sm ghost" id="add-item">Add</button></div>
         </fieldset>
+        <div class="svc-pp" id="svc-pp" hidden></div>
         <label>Total cost (₹)<input type="number" name="cost" min="0" step="1" inputmode="numeric" value="${esc(r.cost ?? '')}"></label>
         <label>Notes<textarea name="notes" maxlength="2000" placeholder="Anything worth remembering">${esc(r.notes || '')}</textarea></label>
         <div>
@@ -1934,9 +1987,29 @@ function serviceForm(s = null) {
         const syncType = () => { sno.hidden = !['free', 'amc'].includes(type.value); body.querySelector('#sno-label').textContent = type.value === 'amc' ? 'Which AMC service?' : 'Which free service?'; };
         type.onchange = syncType; syncType();
         const centre = bindCentrePicker(body);
-        const chips = body.querySelector('#items');
-        chips.onclick = e => { const c = e.target.closest('.chip'); if (c) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); };
-        const addOther = () => { const v = body.querySelector('#other-item').value.trim(); if (!v) return; chips.insertAdjacentHTML('beforeend', `<button type="button" class="chip" aria-pressed="true">${esc(v)}</button>`); body.querySelector('#other-item').value = ''; };
+        const chips = body.querySelector('#items'), pp = body.querySelector('#svc-pp');
+        /* parts fitted: brand + grade for each ticked My Ride part, filled from what this service fitted, else what's on the bike now */
+        const picks = {};
+        const ticked = () => [...new Set([...chips.querySelectorAll('.chip[aria-pressed=true]')].map(c => svcPartOf(c.textContent)).filter(Boolean))];
+        const keep = () => pp.querySelectorAll('[data-pk]').forEach(row => { const k = row.dataset.pk, sel = row.querySelector('select').value;
+            picks[k] = { brand: sel === '__other' ? row.querySelector('.pp-other').value.trim() : sel, spec: row.querySelector('.pp-spec').value.trim(), other: sel === '__other' }; });
+        const drawPP = () => {
+            keep();
+            const keys = ticked(), parts = curParts(state.ride?.parts);
+            pp.hidden = !keys.length;
+            pp.innerHTML = keys.length ? `<p class="flabel">Parts fitted</p>` + keys.map(k => {
+                const w = wearOf(k), p = parts.find(x => x.kind === 'wear' && x.part === k);
+                picks[k] ??= { brand: p?.brand || '', spec: p?.spec || '' };
+                const v = picks[k], known = !v.other && (!v.brand || w.brands.includes(v.brand));
+                return `<div class="pp-row" data-pk="${k}"><span class="rw-ico">${pIco(w.ico)}</span><div class="grow"><b>${esc(w.name)}</b>
+                    <div class="pp-f"><select aria-label="${esc(w.name)} brand"><option value="">Brand…</option>${w.brands.map(b => `<option${b === v.brand ? ' selected' : ''}>${esc(b)}</option>`).join('')}<option value="__other"${known ? '' : ' selected'}>Other…</option></select>
+                    <input class="pp-spec" maxlength="60" value="${esc(v.spec || '')}" placeholder="${esc(w.spec || 'Grade / size')}" aria-label="${esc(w.name)} grade or size"></div>
+                    <input class="pp-other" maxlength="60" value="${known ? '' : esc(v.brand || '')}" placeholder="Brand and model"${known ? ' hidden' : ''}></div></div>`; }).join('') : '';
+            pp.querySelectorAll('select').forEach(sel => sel.onchange = () => { const o = sel.closest('.pp-row').querySelector('.pp-other'); o.hidden = sel.value !== '__other'; if (!o.hidden) o.focus(); });
+        };
+        load.ride().then(() => { if (s) { const mine = curParts(state.ride?.parts).filter(p => p.kind === 'wear' && fromSvc(p, s)); mine.forEach(p => { picks[p.part] = { brand: p.brand || '', spec: p.spec || '' }; }); } drawPP(); }).catch(() => {});
+        chips.onclick = e => { const c = e.target.closest('.chip'); if (c) { c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); drawPP(); } };
+        const addOther = () => { const v = body.querySelector('#other-item').value.trim(); if (!v) return; chips.insertAdjacentHTML('beforeend', `<button type="button" class="chip" aria-pressed="true">${esc(v)}</button>`); body.querySelector('#other-item').value = ''; drawPP(); };
         body.querySelector('#add-item').onclick = addOther;
         body.querySelector('#other-item').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOther(); } };
         body.querySelectorAll('#pick input').forEach(inp => inp.onchange = async e => {
@@ -1960,7 +2033,12 @@ function serviceForm(s = null) {
                 cost: num(d.cost), next_due_km: null, next_due_date: null, notes: d.notes.trim() || null
             };
             if (centre.isOther() && !rec.service_center) { toast('Type the service centre name, or pick one from the list', true); return; }
-            busy(e.submitter, async () => { await centre.remember(); await api.saveService(rec, file); await load.services(true); state.board = null; closeSheet(); location.hash === '#service' ? render() : (location.hash = '#service'); toast(s ? 'Saved' : 'Service added'); });
+            keep();
+            const fitted = Object.fromEntries(ticked().map(k => [k, { brand: picks[k]?.brand || null, spec: picks[k]?.spec || null }]));
+            busy(e.submitter, async () => { await centre.remember(); await api.saveService(rec, file);
+                let synced = true; try { await syncServiceParts(rec, fitted, s); } catch { synced = false; }
+                await load.services(true); state.board = null; closeSheet(); location.hash === '#service' ? render() : (location.hash = '#service');
+                toast(!synced ? 'Service saved. Update My Ride when you\'re online' : Object.keys(fitted).length ? (s ? 'Saved · My Ride updated' : 'Service added · My Ride updated') : (s ? 'Saved' : 'Service added')); });
         };
     });
 }
@@ -3143,7 +3221,7 @@ function fuelForm(f = null, slot = 1, opt = {}) {
         ${f ? '<button type="button" class="btn danger block" id="del">Delete this fill-up</button>' : ''}</div>
     </form>`, body => {
         const form = body.querySelector('#ff'), calc = body.querySelector('#calc'), ask = body.querySelector('#ff-ask'), btns = body.querySelector('#ff-btns');
-        let odoTouched = !!f, sure = {};
+        let odoTouched = !!f, fullTouched = !!f, sure = {};
         const others = () => bikeLogs(logs, bike).filter(x => !f || x.id !== f.id);
         const draftOf = () => {
             const d = Object.fromEntries(new FormData(form));
@@ -3178,7 +3256,10 @@ function fuelForm(f = null, slot = 1, opt = {}) {
             ask.hidden = true; btns.hidden = false;
             if (rec.litres && rec.amount) msg.push(`₹${(rec.amount / rec.litres).toFixed(2)}/L`);
             if (rec.litres && rec.odometer_km != null) {
-                const c = check(rec);
+                const c = check(rec), cap = tankSpec(bike).size;
+                /* the tank should have had ~est L left: est + these litres reaching the brim means a full tank (Bodhi, 1 Dec 2026:
+                   he had to tick it himself); ticked once, never again by itself, and the rider can untick it */
+                if (!f && !fullTouched && !rec.full_tank && cap && c.est != null && c.est + rec.litres >= cap - 0.8) { form.full_tank.checked = true; fullTouched = true; return update(); }
                 if (c.tripOff) { calc.innerHTML = (msg.length ? msg.join(' · ') + '<br>' : '') + (c.k ? `<b style="color:var(--orange)">${c.approx ? '≈ ' : ''}${c.k.toFixed(1)} km/l</b>` : '') + `<span class="ff-warn">${esc(c.tripOff)} Check the odometer.</span>`; return; }
                 if (c.note) { calc.innerHTML = (msg.length ? msg.join(' · ') : '') + `<span class="ff-note">${esc(c.note)}</span>`; return; }
                 if (c.why) { calc.innerHTML = (msg.length ? msg.join(' · ') : '') + `<span class="ff-warn">${esc(c.why)}</span>`; return; }
@@ -3193,6 +3274,7 @@ function fuelForm(f = null, slot = 1, opt = {}) {
             ask.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; ask.hidden = true; btns.hidden = false; done(a === 'yes'); };
         });
         form.odometer_km.addEventListener('input', () => { odoTouched = true; });
+        form.full_tank.addEventListener('input', () => { fullTouched = true; });   /* runs before form.oninput */
         const chips = body.querySelector('#ff-bikes');
         if (chips) chips.onclick = e => { const c = e.target.closest('[data-slot]'); if (!c) return;
             bike = bikes.find(x => x.slot === Number(c.dataset.slot)) || bike;
