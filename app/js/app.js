@@ -1378,9 +1378,13 @@ function revTacho(el) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const lines = [...el.querySelectorAll('line')], n = lines.length, on = Number(el.dataset.on), pct = Number(el.dataset.pct), b = el.querySelector('.tc-v b');
     const orig = lines.map(l => l.getAttribute('style')), num = b?.innerHTML, HOT = '#ff8a3d', DIM = 'rgba(255,255,255,.12)';
-    const go = () => { const t0 = performance.now(), UP = 420, DOWN = 520;
+    /* two revs: up to the top, drop back, up again, then settle on the health value */
+    const low = Math.round(n * .35), K = [[0, 0], [360, n], [600, low], [900, n], [1420, on]], END = K[K.length - 1][0];
+    const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    const at = t => { for (let j = 1; j < K.length; j++) if (t <= K[j][0]) { const [t1, a1] = K[j - 1], [t2, a2] = K[j]; return a1 + (a2 - a1) * ease((t - t1) / (t2 - t1)); } return on; };
+    const go = () => { const t0 = performance.now(), UP = END, DOWN = 0;
         const step = now => { if (!el.isConnected) return; const t = now - t0;
-            const c = t < UP ? n * (1 - Math.pow(1 - t / UP, 3)) : on + (n - on) * Math.pow(1 - Math.min(1, (t - UP) / DOWN), 2);
+            const c = at(t);
             lines.forEach((l, i) => { if (i < Math.round(c)) { const col = i < on ? orig[i]?.match(/stroke:([^;]+)/)?.[1] || HOT : HOT; l.setAttribute('style', `stroke:${col};color:${col}`); l.classList.add('on'); } else { l.setAttribute('style', `stroke:${DIM}`); l.classList.remove('on'); } });
             if (b && num && pct) b.innerHTML = `${Math.round(pct * Math.min(1, t / (UP + DOWN)))}<small>%</small>`;
             if (t < UP + DOWN) requestAnimationFrame(step);
