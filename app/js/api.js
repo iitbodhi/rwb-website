@@ -2,6 +2,8 @@
    One set of functions, two backends:
    - Supabase (real data) when APP_CONFIG has a URL and key
    - Demo (sample data in this browser) when it does not */
+/* parts saved before Dec 2 2026 say 'TVS genuine…'; RWB has many makes, so it's 'Company/Stock' now */
+const stockBrand = p => p && p.brand && /^tvs genuine/i.test(p.brand) ? { ...p, brand: p.brand.replace(/^tvs genuine/i, 'Company/Stock') } : p;
 
 import { withOffline, savedGet, savedSet } from './offline.js';
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
@@ -365,7 +367,7 @@ async function supabaseApi(url, key) {
         async syncReminders(items) { const r = await sb.rpc('sync_my_reminders', { p_items: items }); if (r.error) { if (/function|schema cache|does not exist/i.test(r.error.message || '')) return null; throw friendly(r.error); } return r.data; },
 
         /* My Ride (setup file 57): parts and accessories; null when that file isn't run yet */
-        async rideParts() { const r = await sb.from('ride_parts').select('*').order('installed_km', { ascending: false, nullsFirst: false }); if (r.error) { if (/relation|does not exist|schema cache/i.test(r.error.message || '')) return null; throw new Error(r.error.message); } return r.data; },
+        async rideParts() { const r = await sb.from('ride_parts').select('*').order('installed_km', { ascending: false, nullsFirst: false }); if (r.error) { if (/relation|does not exist|schema cache/i.test(r.error.message || '')) return null; throw new Error(r.error.message); } return r.data.map(stockBrand); },
         async saveRidePart(rec) { const { id, ...v } = rec; v.updated_at = new Date().toISOString(); return must(id ? await sb.from('ride_parts').update(v).eq('id', id).select().single() : await sb.from('ride_parts').insert(v).select().single()); },
         deleteRidePart: async id => must(await sb.from('ride_parts').delete().eq('id', id)),
         /* photo → numbers (file 112, rwb-scan + Gemini; the photo isn't stored) */
@@ -834,7 +836,7 @@ function demoApi() {
             { id: 901, kind: 'wear', part: 'engine_oil', brand: 'Motul 7100', spec: '10W-30', installed_on: daysAgo(95), installed_km: 4120, cost: 1150, life_km: 6000, life_days: 180 },
             { id: 902, kind: 'wear', part: 'rear_tyre', brand: 'TVS Eurogrip', spec: '130/70-17', installed_on: daysAgo(210), installed_km: 0, cost: null, life_km: 18000 },
             { id: 903, kind: 'wear', part: 'chain_lube', brand: 'Motul C2', spec: '', installed_on: daysAgo(12), installed_km: 6850, cost: 350, life_km: 500 },
-            { id: 904, kind: 'wear', part: 'front_pads', brand: 'TVS genuine', spec: '', installed_on: daysAgo(210), installed_km: 0, life_km: 15000 },
+            { id: 904, kind: 'wear', part: 'front_pads', brand: 'Company/Stock', spec: '', installed_on: daysAgo(210), installed_km: 0, life_km: 15000 },
             { id: 905, kind: 'acc', part: 'crash_guard', brand: 'Zana', spec: 'Engine guard', installed_on: daysAgo(150), cost: 2800 }]),
         async saveRidePart(rec) { db.ride ??= []; if (rec.id) Object.assign(db.ride.find(x => x.id === rec.id), rec); else db.ride.push(rec = { ...rec, id: nid() }); save(); return wait(rec); },
         async deleteRidePart(id) { db.ride = (db.ride || []).filter(x => x.id !== id); save(); },

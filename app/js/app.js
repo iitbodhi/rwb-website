@@ -1165,32 +1165,32 @@ const OIL_BRANDS = ['TVS TRU4 Fully Synthetic', 'TVS TRU4 Semi Synthetic', 'Motu
     'Apollo Tramplr XR', 'Apollo Tramplr ST', 'Apollo Alpha H1', 'Reise TourR', 'Reise TrailR', 'Reise TorqR', 'Michelin Road 6', 'Michelin Pilot Street 2', 'Michelin Anakee Street',
     'Pirelli Diablo Rosso III', 'Pirelli Angel GT II', 'Pirelli Scorpion Trail II', 'Metzeler Sportec M9 RR', 'Metzeler Tourance Next 2', 'Metzeler Roadtec 02', 'Bridgestone Battlax BT46',
     'Continental ContiRoadAttack 4', 'Dunlop Sportmax Roadsmart IV', 'Maxxis Victra'],
-    PAD_BRANDS = ['TVS genuine', 'Brembo', 'EBC (organic)', 'EBC Sintered HH', 'Vesrah', 'Rolon', 'Ferodo Platinum', 'Ferodo Sinter Grip', 'SBS', 'Galfer', 'Bendix', 'Endurance'],
-    CHAIN_BRANDS = ['TVS genuine', 'Rolon O-ring', 'Rolon Gold', 'DID 520 VX3', 'DID 520 ERV3', 'RK 520 XSO', 'EK 520 SRX2', 'Regina', 'JT Sprockets'],
+    PAD_BRANDS = ['Company/Stock', 'Brembo', 'EBC (organic)', 'EBC Sintered HH', 'Vesrah', 'Rolon', 'Ferodo Platinum', 'Ferodo Sinter Grip', 'SBS', 'Galfer', 'Bendix', 'Endurance'],
+    CHAIN_BRANDS = ['Company/Stock', 'Rolon O-ring', 'Rolon Gold', 'DID 520 VX3', 'DID 520 ERV3', 'RK 520 XSO', 'EK 520 SRX2', 'Regina', 'JT Sprockets'],
     LUBE_BRANDS = ['Motul C2 Chain Lube Road', 'Motul C4 Factory Line', 'Motul C3 Off Road', 'Liqui Moly Chain Lube', 'Liqui Moly Chain Spray White', 'Castrol Chain Spray O-R', 'Muc-Off Chain Lube',
     'WD-40 Specialist Motorbike Chain Lube', 'Ipone X-Trem Chain Road', 'Shell Advance Chain Lube', 'Gear oil (DIY)'],
     ACC_BRANDS = ['Zana', 'Rynox', 'ViaTerra', 'Autofy', 'Moto Torque', 'Bobo', 'GRS', 'HJG', 'Maddog', 'Hella', 'Philips', 'Osram', 'Givi', 'SW-Motech', 'Barkbusters', 'Quad Lock',
-    'Ultimateaddons', 'Raida', 'DSG', 'Carbon Racing', 'Oxford', 'TVS genuine accessory'];
+    'Ultimateaddons', 'Raida', 'DSG', 'Carbon Racing', 'Oxford', 'Company/Stock accessory'];
 const WEAR = [   /* key, name, icon, typical km, typical days, where the figure comes from, spec hint, brands, service-log words */
     ['engine_oil', 'Engine oil', 'drop', 6000, 180, 'TVS manual: every service', '10W-30', OIL_BRANDS, /engine oil|oil change/i],
-    ['oil_filter', 'Oil filter', 'drop', 6000, 180, 'TVS manual: every service', 'Paper element', ['TVS genuine', 'K&N', 'Uno Minda', 'Bosch', 'Hiflofiltro'], /oil filter/i],
+    ['oil_filter', 'Oil filter', 'drop', 6000, 180, 'TVS manual: every service', 'Paper element', ['Company/Stock', 'K&N', 'Uno Minda', 'Bosch', 'Hiflofiltro'], /oil filter/i],
     ['chain_lube', 'Chain lube', 'chain', 500, null, 'TVS manual: about every 500 km', 'Spray', LUBE_BRANDS, /chain (clean|lube|lubric)/i],
     ['rear_tyre', 'Rear tyre', 'tyre', 18000, null, 'Typical; depends on riding and load', '130/70-17', TYRE_BRANDS, /rear tyre|rear tire|tyre change|new tyre/i],
     ['front_tyre', 'Front tyre', 'tyre', 25000, null, 'Typical; depends on riding', '110/70-17', TYRE_BRANDS, /front tyre|front tire/i],
     ['front_pads', 'Front brake pads', 'disc', 15000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /front (brake )?pad|^brake pads?$/i],
     ['rear_pads', 'Rear brake pads', 'disc', 20000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /rear (brake )?pad/i],
     ['chain_kit', 'Chain & sprockets', 'chain', 20000, null, 'Typical with regular lube', 'O-ring 520', CHAIN_BRANDS, /chain (kit|set|sprocket)|sprocket/i],
-    ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: replace every 12,000 km; sooner if dusty', 'Paper element', ['TVS genuine', 'BMC', 'K&N', 'Schorl', 'Ferrox', 'DNA', 'Uno Minda', 'Pipercross'], /air filter(?! clean)/i],
+    ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: replace every 12,000 km; sooner if dusty', 'Paper element', ['Company/Stock', 'BMC', 'K&N', 'Schorl', 'Ferrox', 'DNA', 'Uno Minda', 'Pipercross'], /air filter(?! clean)/i],
     ['af_clean', 'Air filter cleaning', 'air', 6000, null, 'Blown clean at every 6,000 km service', '', [], /air filter clean/i],
-    ['spark_plug', 'Spark plug', 'plug', 12000, 365, 'TVS manual: replace every 12,000 km or 1 year', '', ['TVS genuine (Bosch UR4KE)', 'NGK Iridium IX', 'Denso Iridium Power', 'NGK', 'Bosch'], /spark plug(?! clean)/i],
+    ['spark_plug', 'Spark plug', 'plug', 12000, 365, 'TVS manual: replace every 12,000 km or 1 year', '', ['Company/Stock', 'NGK Iridium IX', 'Denso Iridium Power', 'NGK', 'Bosch'], /spark plug(?! clean)/i],
     ['plug_clean', 'Spark plug cleaning', 'plug', 6000, null, 'Cleaned and gap checked at every 6,000 km service', '', [], /spark plug clean/i],
     ['tb_clean', 'Throttle body cleaning', 'wrench', 8000, null, 'Not in the TVS manual; RWB rule: every 8,000 km', '', [], /throttle body/i],
-    ['brake_fluid', 'Brake fluid', 'drop', 21000, 730, 'TVS manual: 21,000 km or 2 years', 'DOT 4', ['TVS genuine DOT 4', 'Motul DOT 4', 'Motul RBF 600', 'Castrol React Performance DOT 4', 'Liqui Moly DOT 4', 'Bosch DOT 4'], /brake fluid|brake oil/i],
-    ['battery', 'Battery', 'batt', null, 1095, 'Typical: about 3 years', '12 V 6 Ah', ['TVS genuine', 'Exide Xplore', 'Amaron Pro Bike Rider', 'Bosch', 'Livguard', 'Yuasa', 'SF Sonic'], /battery/i],
-    ['clutch_cable', 'Clutch cable', 'cable', 20000, null, 'Typical; replace if frayed or stiff', '', ['TVS genuine', 'Uno Minda', 'Rolon', 'Local'], /clutch cable/i],
-    ['throttle_cable', 'Accelerator cable', 'cable', 25000, null, 'Typical; replace if frayed or sticky', '', ['TVS genuine', 'Uno Minda', 'Rolon', 'Local'], /(accelerator|throttle) cable/i],
-    ['clutch_plates', 'Clutch plates', 'gear', 30000, null, 'Typical; replace if the clutch slips', '', ['TVS genuine', 'Rolon', 'EBC', 'FCC'], /clutch plate/i],
-    ['fork_oil', 'Front fork oil', 'fork', 36000, null, 'TVS manual: 36,000 km, if needed', '', ['TVS genuine', 'Motul Fork Oil Expert 10W', 'Motul Fork Oil Factory Line', 'Liqui Moly Fork Oil 10W', 'Castrol Fork Oil'], /fork oil/i]
+    ['brake_fluid', 'Brake fluid', 'drop', 21000, 730, 'TVS manual: 21,000 km or 2 years', 'DOT 4', ['Company/Stock DOT 4', 'Motul DOT 4', 'Motul RBF 600', 'Castrol React Performance DOT 4', 'Liqui Moly DOT 4', 'Bosch DOT 4'], /brake fluid|brake oil/i],
+    ['battery', 'Battery', 'batt', null, 1095, 'Typical: about 3 years', '12 V 6 Ah', ['Company/Stock', 'Exide Xplore', 'Amaron Pro Bike Rider', 'Bosch', 'Livguard', 'Yuasa', 'SF Sonic'], /battery/i],
+    ['clutch_cable', 'Clutch cable', 'cable', 20000, null, 'Typical; replace if frayed or stiff', '', ['Company/Stock', 'Uno Minda', 'Rolon', 'Local'], /clutch cable/i],
+    ['throttle_cable', 'Accelerator cable', 'cable', 25000, null, 'Typical; replace if frayed or sticky', '', ['Company/Stock', 'Uno Minda', 'Rolon', 'Local'], /(accelerator|throttle) cable/i],
+    ['clutch_plates', 'Clutch plates', 'gear', 30000, null, 'Typical; replace if the clutch slips', '', ['Company/Stock', 'Rolon', 'EBC', 'FCC'], /clutch plate/i],
+    ['fork_oil', 'Front fork oil', 'fork', 36000, null, 'TVS manual: 36,000 km, if needed', '', ['Company/Stock', 'Motul Fork Oil Expert 10W', 'Motul Fork Oil Factory Line', 'Liqui Moly Fork Oil 10W', 'Castrol Fork Oil'], /fork oil/i]
 ].map(([key, name, ico, km, days, src, spec, brands, re]) => ({ key, name, ico, km, days, src, spec, brands, re, task: /_clean$|^chain_lube$/.test(key) }));
 /* ---------- Ride health: the basics every rider keeps up to date (Dec 2 2026, Bodhi) ----------
    Health counts these whether they're filled in or not, so a new rider starts below 100% until they add them:
@@ -1426,7 +1426,7 @@ async function viewRide() {
                 if (sv) return `<button class="rl-row warn rl-stale" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
                     <span class="rl-sub"><b>Changed at your service on ${esc(fmtDayMonth(sv.service_date))} (${km(sv.odometer_km)})</b> · tap to update</span></span>${ICON.chev}</button>`;
                 if (p) { return `<button class="rl-row ${st.lvl}" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
-                    ${st.known ? `<span class="rw-bar"><i style="--w:${Math.min(100, Math.round(st.pc * 100))}%"></i></span><span class="rl-sub">${st.lvl === 'bad' ? (w.task ? '<b>Due now</b> · ' : '<b>Past its life: replace soon</b> · ') : st.lvl === 'warn' ? '<b>Nearly due</b> · ' : ''}${esc(st.txt)}${st.left != null && st.left > 0 ? ` · ${km(st.left)} left` : ''}</span>` : '<span class="rl-sub">Add the km or date it was fitted to track it</span>'}</span>${ICON.chev}</button>`; }
+                    ${st.known ? `<span class="rw-bar"><i style="--w:${Math.min(100, Math.round(st.pc * 100))}%;--p:${Math.max(.02, Math.min(1, st.pc)).toFixed(3)}"></i></span><span class="rl-sub">${st.lvl === 'bad' ? (w.task ? '<b>Due now</b> · ' : '<b>Past its life: replace soon</b> · ') : st.lvl === 'warn' ? '<b>Nearly due</b> · ' : ''}${esc(st.txt)}${st.left != null && st.left > 0 ? ` · ${km(st.left)} left` : ''}</span>` : '<span class="rl-sub">Add the km or date it was fitted to track it</span>'}</span>${ICON.chev}</button>`; }
                 return rlAdd(w, null, services); }).join('')}</div></section>
         <section class="section"><h2>Accessories & mods</h2>
             <div class="group ride-list">${accs.map(p => `<button class="rl-row" data-acc="${p.id}"><span class="rw-ico">${pIco('star')}</span><span class="grow"><span class="rw-pn"><b>${esc(accName(p))}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · '))}</em></span>
