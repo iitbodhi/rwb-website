@@ -1180,11 +1180,11 @@ const WEAR = [   /* key, name, icon, typical km, typical days, where the figure 
     ['front_pads', 'Front brake pads', 'disc', 15000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /front (brake )?pad|^brake pads?$/i],
     ['rear_pads', 'Rear brake pads', 'disc', 20000, null, 'Typical; check pad thickness at service', 'Sintered / organic', PAD_BRANDS, /rear (brake )?pad/i],
     ['chain_kit', 'Chain & sprockets', 'chain', 20000, null, 'Typical with regular lube', 'O-ring 520', CHAIN_BRANDS, /chain (kit|set|sprocket)|sprocket/i],
-    ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: replace every 12,000 km; sooner if dusty', 'Paper element', ['TVS genuine', 'BMC', 'K&N', 'Ferrox', 'DNA', 'Uno Minda', 'Pipercross'], /air filter(?! clean)/i],
+    ['air_filter', 'Air filter', 'air', 12000, 365, 'TVS manual: replace every 12,000 km; sooner if dusty', 'Paper element', ['TVS genuine', 'BMC', 'K&N', 'Schorl', 'Ferrox', 'DNA', 'Uno Minda', 'Pipercross'], /air filter(?! clean)/i],
     ['af_clean', 'Air filter cleaning', 'air', 6000, null, 'Blown clean at every 6,000 km service', '', [], /air filter clean/i],
     ['spark_plug', 'Spark plug', 'plug', 12000, 365, 'TVS manual: replace every 12,000 km or 1 year', '', ['TVS genuine (Bosch UR4KE)', 'NGK Iridium IX', 'Denso Iridium Power', 'NGK', 'Bosch'], /spark plug(?! clean)/i],
     ['plug_clean', 'Spark plug cleaning', 'plug', 6000, null, 'Cleaned and gap checked at every 6,000 km service', '', [], /spark plug clean/i],
-    ['tb_clean', 'Throttle body cleaning', 'wrench', 12000, null, 'Not in the TVS manual; workshops clean it about every 12,000 km', '', [], /throttle body/i],
+    ['tb_clean', 'Throttle body cleaning', 'wrench', 8000, null, 'Not in the TVS manual; RWB rule: every 8,000 km', '', [], /throttle body/i],
     ['brake_fluid', 'Brake fluid', 'drop', 21000, 730, 'TVS manual: 21,000 km or 2 years', 'DOT 4', ['TVS genuine DOT 4', 'Motul DOT 4', 'Motul RBF 600', 'Castrol React Performance DOT 4', 'Liqui Moly DOT 4', 'Bosch DOT 4'], /brake fluid|brake oil/i],
     ['battery', 'Battery', 'batt', null, 1095, 'Typical: about 3 years', '12 V 6 Ah', ['TVS genuine', 'Exide Xplore', 'Amaron Pro Bike Rider', 'Bosch', 'Livguard', 'Yuasa', 'SF Sonic'], /battery/i],
     ['clutch_cable', 'Clutch cable', 'cable', 20000, null, 'Typical; replace if frayed or stiff', '', ['TVS genuine', 'Uno Minda', 'Rolon', 'Local'], /clutch cable/i],
@@ -1200,7 +1200,7 @@ const BASICS = ['engine_oil', 'oil_filter', 'front_tyre', 'rear_tyre', 'chain_lu
 /* aftermarket filters and plugs last longer (sources: TVS Ronin owner's manual; BMC: wash + oil every 20,000–25,000 km,
    never replaced; K&N: clean every 8,000–16,000 km; washable filters in general: clean by 10,000 km, replace ~80,000 km;
    iridium plugs last at least twice a standard plug) */
-const AF_WASH = /bmc|k\s*&\s*n|\bkn\b|dna|ferrox|pipercross|sprint|schl?orr?|cotton|washable|reusable/i, IRIDIUM = /iridium|\bix\b|eix|platinum/i;
+const AF_WASH = /bmc|k\s*&\s*n|\bkn\b|dna|ferrox|pipercross|sprint|scho?rl|schl?orr?|cotton|washable|reusable/i, IRIDIUM = /iridium|\bix\b|eix|platinum/i;
 const afKind = b => !b ? 'paper' : /bmc/i.test(b) ? 'bmc' : /k\s*&\s*n|\bkn\b/i.test(b) ? 'kn' : AF_WASH.test(b) ? 'wash' : 'paper';
 function lifeFor(key, brand, rel = {}) {
     if (key === 'air_filter') return afKind(brand) === 'paper' ? { km: 12000, days: 365, src: 'TVS manual: replace every 12,000 km; sooner if dusty' } : { km: 80000, days: null, src: 'Washable filter: lasts years, only needs cleaning' };
@@ -1310,6 +1310,7 @@ function rideWidget(services, fuel, ride) {
     const fl = fuelNow(fuel, odo);
     const lastFill = mainLogs(fuel).sort((a, b) => b.fill_date.localeCompare(a.fill_date) || b.odometer_km - a.odometer_km)[0];
     const lastSvc = services[0];
+    const odoOld = last ? Math.floor((Date.parse(todayISO()) - Date.parse(last.d)) / 864e5) : 0, odoOldN = odoOld >= 2 ? odoOld : 0;
     const rst = rideState(ride?.parts, odo), tracked = rst.tracked.map(x => ({ p: x.e, w: x.s, task: x.w.task, name: x.w.name })).sort((a, b) => b.w.pc - a.w.pc);
     /* odometer: mechanical-style digit wheels that roll into place */
     const digits = String(Math.max(0, Math.round(odo))).padStart(6, '0').split('');
@@ -1323,24 +1324,16 @@ function rideWidget(services, fuel, ride) {
     if (ride?.parts !== null && rst.missing.length) pills.push(`<a class="rw-pill warn" href="#ride">Add ${rst.missing.length} basic${rst.missing.length === 1 ? '' : 's'} for 100%</a>`);
     tracked.filter(x => x.w.lvl === 'warn').forEach(x => pills.push(`<a class="rw-pill warn" href="#ride">${esc(x.name)}: ${x.w.left != null ? km(x.w.left) + ' left' : 'nearly due'}</a>`));
     if (!pills.length && odo) pills.push(`<span class="rw-pill ok">${tracked.length ? 'All tracked parts OK' : 'Next: ' + dueText(n).replace(/^[A-Z]/, c => c.toLowerCase())}</span>`);
-    /* parts: pages of 3, swipe left and right */
-    const pages = []; for (let k = 0; k < tracked.length; k += 3) pages.push(tracked.slice(k, k + 3));
-    const row = ({ p, w, task, name }) => `<a class="rw-part ${w.lvl}" href="#ride"><span class="rw-ico">${pIco(wearOf(p.part)?.ico)}</span><span class="grow"><span class="rw-pn"><b>${esc(name)}</b><em>${esc(p.brand || '')}</em><span class="rw-km">${w.lvl === 'bad' ? `<b>${task ? 'Due' : 'Replace'}</b>` : esc(w.txt)}</span></span>
-        <span class="rw-bar"><i style="--w:${Math.min(100, Math.round(w.pc * 100))}%"></i></span></span></a>`;
-    const partsHtml = ride?.parts === null ? '' : pages.length ? `<div class="rw-car" id="rw-car">${pages.map(pg => `<div class="rw-page">${pg.map(row).join('')}</div>`).join('')}</div>
-        ${pages.length > 1 ? `<p class="rw-dots" aria-hidden="true">${pages.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</p>` : ''}`
-      : `<a class="rw-empty" href="#ride">${pIco('tyre')}<span class="grow"><b>Track your tyres, oil, chain and brake pads</b><span>See how much life each part has left</span></span>${ICON.chev}</a>`;
     const stat = (ico, b, t) => `<span class="rw-st">${ico}<b>${b}</b>${t ? `<em>${t}</em>` : ''}</span>`;
     return `<section class="cluster ride-w ${state_}">
         <div class="rw-mid"><div class="rw-left"><div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div></div>
             <button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
             <span class="od-box">${wheels}<span class="od-km">km</span></span>
-            <span class="od-sub">${last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
+            <span class="od-sub">${odoOldN ? `<b class="od-old">${odoOldN} days old</b>` : last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
             ${fl ? fuelGauge(fl) : ''}</div>
             ${ride?.parts === null ? '' : healthTacho(rst, 'rw-tacho')}</div>
         <div class="rw-pills">${pills.slice(0, 3).join('')}${pills.length > 3 ? `<a class="rw-pill more" href="#ride">+${pills.length - 3}</a>` : ''}</div>
         <div class="rw-line">${stat(pIco('drop'), ms.avg ? ms.avg.toFixed(1) : '–', 'km/l')}${stat(ICON.fuel, lastFill ? fmtDayMonth(lastFill.fill_date) : '–', lastFill ? Number(lastFill.litres).toFixed(1) + ' L' : '')}${stat(ICON.wrench, lastSvc ? fmtDayMonth(lastSvc.service_date) : '–', lastSvc && odo ? km(Math.max(0, odo - lastSvc.odometer_km)).replace(' km', '') + ' km ago' : '')}</div>
-        ${partsHtml}
     </section>`;
 }
 /* fuel left: 7 bars like the Ronin's dash, litres and range; tap to update the odometer for a fresher estimate.
@@ -1428,7 +1421,7 @@ async function viewRide() {
         ${rst.missing.length ? `<section class="section"><h2>Add these for 100% health</h2>
             <div class="group ride-list">${rst.missing.map(x => rlAdd(x.w, x.p, services)).join('')}</div></section>` : ''}
         <section class="section"><h2>Parts and cleaning</h2><p class="small muted" style="margin:-4px 0 10px">Life figures come from the TVS Ronin manual where it gives one, otherwise the brand's figures. Tap a part to set its brand, km and life.</p>
-            <div class="group ride-list">${rst.items.filter(x => !x.skip && !rst.missing.includes(x)).map(({ w, p: p0, e, s: st }) => { const p = p0 || e;
+            <div class="group ride-list">${rst.items.filter(x => !x.skip && !rst.missing.includes(x)).sort((a, b) => (b.s?.known ? b.s.pc : -1) - (a.s?.known ? a.s.pc : -1)).map(({ w, p: p0, e, s: st }) => { const p = p0 || e;
                 const sv = p && svcAfter(p, services);
                 if (sv) return `<button class="rl-row warn rl-stale" data-part="${w.key}"><span class="rw-ico">${pIco(w.ico)}</span><span class="grow"><span class="rw-pn"><b>${w.name}</b><em>${esc([p.brand, p.spec].filter(Boolean).join(' · ') || 'Brand not set')}</em></span>
                     <span class="rl-sub"><b>Changed at your service on ${esc(fmtDayMonth(sv.service_date))} (${km(sv.odometer_km)})</b> · tap to update</span></span>${ICON.chev}</button>`;
@@ -4380,7 +4373,7 @@ function viewMe() {
         <h2 class="st-title">Notifications</h2>
         <div class="card st-card" id="notif-card"><p id="push-state">Checking…</p><div id="push-btn" style="margin-top:10px"></div></div>
         <div class="group st-group">
-            ${[...(isMod() ? [['birthday', 'Birthdays']] : []), ['reminder', 'Renewal, service and my reminders'], ['track', 'Riders who start sharing on Track'], ['rsvp', 'Riders joining events'], ['level', 'Riders moving up a Warrior Level'], ['motomart', 'New MotoMart posts'], ['member', 'New members on the app']].map(([k, l]) => `<label class="toggle-row"><span class="grow">${l}</span><span class="switch-only"><input type="checkbox" data-pref="${k}"${(m.notify || {})[k] !== false ? ' checked' : ''}></span></label>`).join('')}
+            ${[...(isMod() ? [['birthday', 'Birthdays']] : []), ['reminder', 'Renewal, service and my reminders'], ['track', 'Riders who start sharing on Track'], ['rsvp', 'Riders joining events'], ['level', 'Riders moving up a Warrior Level'], ['motomart', 'New MotoMart posts'], ['member', 'New members on the app'], ['nudge', 'Come-back nudges']].map(([k, l]) => `<label class="toggle-row"><span class="grow">${l}</span><span class="switch-only"><input type="checkbox" data-pref="${k}"${(m.notify || {})[k] !== false ? ' checked' : ''}></span></label>`).join('')}
         </div>
         <p class="st-foot">RWB announcements always come through.</p>
 
@@ -4548,7 +4541,7 @@ const PLAY_TEST_URL = 'https://play.google.com/apps/testing/in.roninwb.twa';
 async function pingCopy() {
     if (!state.me || isFam() || api.demo) return;
     const copy = !NATIVE ? 'browser' : (await nativeInfo()).channel === 'play' ? 'play' : 'apk';
-    const key = new Date().toISOString().slice(0, 10) + copy;
+    const key = Math.floor(Date.now() / 216e5) + copy;   /* every 6 hours: the come-back nudge (file 113) goes out after 48 h away */
     try { if (localStorage.getItem('rwb-seen-2') === key) return; } catch { /* ignore */ }
     let build = null; if (NATIVE) try { build = Number((await Native('App').getInfo()).build) || null; } catch { /* ignore */ }
     try { await api.appSeen(copy, build); localStorage.setItem('rwb-seen-2', key); } catch { /* try again next time */ }
@@ -5510,7 +5503,7 @@ function newsCard(n, del = false) {
 const NEWS_GROUPS = [['important', 'Important'], ['you', 'For you'], ['team', 'Team'], ['rides', 'Rides and events'], ['members', 'Members'], ['shop', 'MotoMart']];
 function newsGroup(n) {
     if (['announcement', 'event', 'sos'].includes(n.kind)) return 'important';
-    if (['personal', 'reminder'].includes(n.kind)) return 'you';
+    if (['personal', 'reminder', 'nudge'].includes(n.kind)) return 'you';
     if (n.kind === 'admin' || n.audience === 'admins' || n.audience === 'moderators') return 'team';
     if (['rsvp', 'track', 'level'].includes(n.kind)) return 'rides';
     if (n.kind === 'motomart') return 'shop';

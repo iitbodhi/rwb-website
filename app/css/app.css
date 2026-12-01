@@ -3262,3 +3262,11 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 .rw-tacho .tc-v b{font-size:2rem}
 .rw-tacho em{bottom:-2px}
 @media (max-width:370px){.rw-tacho{width:112px;height:112px}.rw-tacho .tc-v b{font-size:1.6rem}}
+/* odometer older than 2 days (Dec 2 2026) */
+.od-sub .od-old{display:inline-flex;align-items:center;gap:5px;color:#f2a33a;font-weight:700}
+.od-sub .od-old::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+/* My Ride bars: the tacho's ember gradient, flowing into the health colour */
+.ride-list .rw-bar i{background:linear-gradient(90deg,#f0712f,#7ad3a0)}
+.ride-list .warn .rw-bar i{background:linear-gradient(90deg,#f0712f,#f2a33a)}
+.ride-list .bad .rw-bar i{background:linear-gradient(90deg,#f0712f,#ef5b4c)}
+.rw-odo .od-sub b.od-old{font:700 .72rem/1.3 var(--body);flex:none}
