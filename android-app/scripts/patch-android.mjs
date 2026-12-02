@@ -126,6 +126,15 @@ write(strings, s);
 const gw = path.join(android, 'gradle/wrapper/gradle-wrapper.properties');
 if (fs.existsSync(gw)) { let w = read(gw); w = /networkTimeout=/.test(w) ? w.replace(/networkTimeout=\d+/, 'networkTimeout=120000') : w + '\nnetworkTimeout=120000\n'; write(gw, w); }
 
+/* ---------- android/build.gradle: Google's Navigation SDK 7.9.x needs Android Gradle plugin 8.13.2+ ---------- */
+{
+  const rb = path.join(android, 'build.gradle');
+  let r = read(rb);
+  r = r.replace(/com\.android\.tools\.build:gradle:(\d+)\.(\d+)\.(\d+)/, (all, a, b, c) =>
+    (+a > 8 || (+a === 8 && (+b > 13 || (+b === 13 && +c >= 2)))) ? all : 'com.android.tools.build:gradle:8.13.2');
+  write(rb, r);
+}
+
 /* ---------- app/build.gradle: version and release signing ---------- */
 const bg = path.join(app, 'build.gradle');
 let g = read(bg);
