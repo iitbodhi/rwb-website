@@ -4414,7 +4414,7 @@ function viewMe() {
             <button data-act="out" class="danger-row"><span class="grow"><b>Sign out</b></span></button>
             <button data-del-acct class="danger-row"><span class="grow"><b>Delete my account</b><span class="small muted">Deletes your RWB App account and what you added in the app</span></span></button>
         </div>
-        <div class="me-foot"><img src="icons/app-icon-256.webp" alt=""><p><b>RWB App</b><br>Free for every warrior · Explore. Evolve. Inspire.<br><small class="muted" id="me-ver"></small></p></div>`;
+        <div class="me-foot"><img src="icons/app-icon-256.webp" alt=""><p><b>RWB App</b><br>Explore. Evolve. Inspire.<br><small class="muted" id="me-ver"></small></p></div>`;
     if (NATIVE) nativeInfo().then(i => { const el = $('#me-ver'); if (el && i?.version) el.textContent = `Version ${i.version}`; }).catch(() => {});
     let myBikes = [], myChanges = [];
     const drawBikes = async () => {
