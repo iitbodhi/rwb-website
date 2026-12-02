@@ -124,6 +124,12 @@ public class TrackPlugin extends Plugin {
         JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
     }
 
+    /** { text } (a pasted map link / location) → { name, addr, lat, lng } or { q, name } or { none }. Short links followed. */
+    @PluginMethod
+    public void navParse(PluginCall call) {
+        NavPlaces.parseText(call.getString("text", ""), (o, err) -> call.resolve(js(o)));
+    }
+
     /** Group ride plan (Part 3): { name, addr, lat, lng, placeId, stops: [{name, lat, lng, placeId}], event, title }
         → waits 6 h for the bike screen like navSet; the bike screen routes through the stops. */
     @PluginMethod

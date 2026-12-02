@@ -3322,3 +3322,30 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 .rt-route[aria-pressed=true] .rt-rdot{border-color:var(--orange)}
 .rt-route[aria-pressed=true] .rt-rdot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--orange)}
 .rt-km{font-weight:400;color:var(--muted)}
+/* ---------- Group ride plan (Android Auto Part 3, Dec 2026) ---------- */
+.rp-empty{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink)}
+.rp-empty .rt-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--orange) 14%,transparent);color:var(--orange)}
+.rp-empty .rt-tx{flex:1}
+.rp-steps{list-style:none;margin:0;padding:0;display:grid;gap:0;position:relative}
+.rp-steps li{display:flex;align-items:center;gap:12px;min-height:46px;position:relative}
+.rp-steps li:not(:last-child)::after{content:"";position:absolute;left:14px;top:34px;bottom:-12px;width:2px;background:color-mix(in srgb,var(--orange) 35%,transparent)}
+.rp-n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:color-mix(in srgb,var(--orange) 16%,var(--card));color:var(--orange);border:1.5px solid color-mix(in srgb,var(--orange) 45%,transparent);position:relative;z-index:1}
+.rp-n.end{background:var(--grad-o,var(--orange));color:#fff;border-color:transparent}
+.rp-steps .rt-tx{flex:1}
+.rp-by{margin:10px 0 0}
+.rp-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.rp-acts .btn{flex:1 1 auto}
+.rp-box{border:1px solid var(--line);border-radius:14px;padding:2px 6px;margin-bottom:14px}
+.rp-erow{cursor:default}
+.rp-erow .rt-tx{flex:1}
+.rp-mv{flex:none;display:flex;gap:4px}
+.rp-mv button{width:36px;height:36px;border-radius:50%;border:0;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:16px;cursor:pointer}
+.rp-mv button:disabled{opacity:.3;cursor:default}
+.rp-paste{display:flex;gap:8px;align-items:center}
+.rp-paste input{flex:1;min-width:0;font-size:16px}
+.rp-got{margin-top:12px;display:grid;gap:8px}
+.rp-got input{width:100%;font-size:16px;margin-top:4px}
+.rp-pin-wrap{background:none;border:0}
+.rp-pin{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 system-ui,sans-serif;color:#f0712f;background:#fff;border:2.5px solid #f0712f;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.rp-pin.end{background:#e53935;border-color:#fff;color:#fff}
+.evt-whohead.rp-head{display:flex}

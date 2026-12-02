@@ -412,6 +412,16 @@ final class NavPlaces {
         });
     }
 
+    /** Any pasted text (a map link, a WhatsApp location, "lat, lng"): the same reading as Share → RWB (Part 3 ride plan editor). */
+    static void parseText(String t, Done<JSONObject> done) {
+        io.execute(() -> {
+            JSONObject o = new JSONObject();
+            try { o = parse(t == null ? "" : t.trim()); } catch (Exception ignored) { }
+            final JSONObject out = o;
+            main.post(() -> done.done(out, null));
+        });
+    }
+
     private static final Pattern LL = Pattern.compile("(-?\\d{1,2}\\.\\d{3,})\\s*,\\s*\\+?(-?\\d{1,3}\\.\\d{3,})");
     private static final Pattern URL_RE = Pattern.compile("https?://[^\\s<>\"']+");
 
