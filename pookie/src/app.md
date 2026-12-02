@@ -33,6 +33,15 @@ Tap a rider for: km/h now, average speed, km ridden this ride, how long they've 
 Buttons on the map: full screen, map style (Street, Clean, Satellite), zoom, show everyone, and centre on me (tap again to follow yourself).
 An event link (from the event page) highlights only that ride; other riders are dimmed under "Also riding now".
 
+## RWB Track on Android Auto: riders and navigation on the car or bike screen
+k: android auto, car screen, bike screen, motorcycle display, carplay, head unit, navigation, turn by turn, directions on screen, chigee, carpe iter
+b: app
+The RWB App works on Android Auto screens (cars and motorcycle displays that support Android Auto; Apple CarPlay isn't supported). Open RWB from the Android Auto app list.
+The screen shows a Google navigation map with every RWB rider sharing on Track: green = moving, amber = stopped, red = SOS, blue = your family's rider (RWB FAM).
+Riders (top right) lists them: SOS first, then your event's riders, then the nearest. Tap a rider: Navigate (turn-by-turn on a motorcycle route with voice; it keeps following a rider who moves), Call (team only) or Google Maps.
+Buttons on the map: show everyone, centre on me, and Share / Stop sharing your own live location (members).
+First time: open the RWB App on your phone once and accept Google's navigation terms. If RWB's free navigation limit for the month is reached, Navigate opens Google Maps instead.
+
 ## Track ride lines: recent rides, ride replay, delete my ride line
 k: ride history, route replay, playback, recent rides, past ride, ride path, line, delete ride
 b: app
