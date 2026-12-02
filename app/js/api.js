@@ -251,6 +251,8 @@ async function supabaseApi(url, key) {
         trackRideDelete: async id => must(await sb.rpc('track_ride_delete', { p_ride: id })),
         trackLiveCount: async () => must(await sb.rpc('track_live_count')),
         trackToken: async () => must(await sb.rpc('track_token')),
+        trackCarKey: async () => must(await sb.rpc('track_car_key')),   /* Android Auto: a key for the car screen (file 114) */
+        trackCarDrop: async key => must(await sb.rpc('track_car_drop', { p_key: key })),
         trackSos: async (lat, lng, acc) => must(await sb.rpc('track_sos', { p_lat: lat, p_lng: lng, p_acc: acc })),
         trackSosResolve: async id => must(await sb.rpc('track_sos_resolve', { p_id: id })),
         gpsBoard: async () => must(await sb.rpc('gps_board')),
@@ -879,6 +881,8 @@ function demoApi() {
         trackPing: (lat, lng, acc, spd) => { if (!db.track) return wait('stopped'); Object.assign(db.track, { lat, lng, acc, spd, at: new Date().toISOString() }); save(); return wait('ok'); },
         trackStop: () => { db.track = null; save(); return wait('stopped'); },
         trackToken: () => wait('demo-key'),
+        trackCarKey: () => wait('demo-car-key'),
+        trackCarDrop: () => wait(null),
         trackLiveCount: () => wait(demoFam() ? 1 : 3 + (db.track && new Date(db.track.until) > new Date() ? 1 : 0)),   /* the sample riders + you */
         trackView: () => { const t = Date.now(), ago = s => new Date(t - s * 1000).toISOString(), m = me();
             if (demoFam()) { if (!db.famMe?.approved && db.famMe) return Promise.reject(new Error('Members only'));

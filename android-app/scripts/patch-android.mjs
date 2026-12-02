@@ -56,6 +56,19 @@ m = m.replace(/(<application[^>]*>)/, `$1
         <service android:name=".RwbMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>`);
+// Android Auto: RWB Track in the car (CarService.java, point-of-interest category; the map is drawn by Android Auto)
+if (!m.includes('androidx.car.app.CarAppService')) {
+  m = m.replace('</application>', `    <service android:name=".CarService" android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+    </application>`);
+  m = m.replace('</manifest>', '    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />\n</manifest>');
+}
 // event share cards (TrackPlugin.shareImage): our own FileProvider for pictures in the app's cache
 if (!m.includes('.rwbshare"')) m = m.replace('</application>', `    <provider android:name=".ShareProvider" android:authorities="\${applicationId}.rwbshare" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rwb_share_paths" />
@@ -151,6 +164,8 @@ g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true').replace(/getDefault
 }
 /* Google's fused location provider for RWB Track (the same location engine WhatsApp live location uses) */
 if (!g.includes('play-services-location')) g = must(g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.android.gms:play-services-location:21.3.0'"), 'dependencies block');
+/* Android Auto: Google's Car App Library (templates for the car screen) */
+if (!g.includes('androidx.car.app:app:')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'androidx.car.app:app:1.7.0'");
 /* our Firebase message handler (Track's wake-up with the app closed) builds on Capacitor's */
 if (!g.includes('firebase-messaging')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'");
 /* Play Store app: Google's in-app update screen ("New Update Available" → update without leaving the app) */

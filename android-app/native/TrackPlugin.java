@@ -179,6 +179,21 @@ public class TrackPlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) { call.resolve(state()); }
 
+    /** Android Auto (RWB Track in the car): { url, anon, key, uid } saves the car key; { clear: true } forgets it and
+        returns the old key (the app tells the server); {} just answers { has, uid }. */
+    @PluginMethod
+    public void car(PluginCall call) {
+        JSObject r = new JSObject();
+        if (Boolean.TRUE.equals(call.getBoolean("clear", false))) { String old = CarApi.clear(getContext()); r.put("old", old == null ? "" : old); }
+        else {
+            String url = call.getString("url"), anon = call.getString("anon"), key = call.getString("key"), uid = call.getString("uid");
+            if (url != null && anon != null && key != null) CarApi.save(getContext(), url, anon, key, uid);
+        }
+        r.put("has", CarApi.signedIn(getContext()));
+        r.put("uid", CarApi.uid(getContext()) == null ? "" : CarApi.uid(getContext()));
+        call.resolve(r);
+    }
+
     /** Gallery (Nov 2026): while RWB Gallery photos are on screen, Android blocks screenshots and screen recording
         (and the photos show blank in the Recent apps view). Turned off again as soon as the rider leaves the gallery. */
     @PluginMethod
@@ -265,6 +280,8 @@ public class TrackPlugin extends Plugin {
         r.put("running", TrackService.running);
         r.put("battery", ignoring());
         r.put("version", 3);
+        r.put("until", (Object) Long.valueOf(getContext().getSharedPreferences(TrackService.PREFS, 0).getLong("until", 0)));   /* sharing started from the car: the app picks it up */
+        r.put("car", true);
         try {
             android.content.SharedPreferences st = getContext().getSharedPreferences(TrackService.STATS, 0);
             for (String k : new String[] { "started", "fix", "sent", "acc", "code", "stopped" }) r.put(k, (Object) Long.valueOf(st.getLong(k, 0)));

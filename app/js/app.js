@@ -6956,7 +6956,7 @@ async function boot() {
                 api.linkAccount().then(st => { if (st === 'moved') location.reload(); }).catch(() => {});
             });
         }
-        if (!trk.resumed) { trk.resumed = true; resumeShare(); if (NATIVE) { nativePushOn(false).catch(() => {}); setTimeout(nativeUpdateAsk, 2500); if (sharing()) setTimeout(() => RwbTrack()?.perms?.().then(p => notifCheck({ notif: p?.notifications })).catch(() => {}), 1500); } else setTimeout(appPromo, 1500); setTimeout(rateAsk, 4000); }
+        if (!trk.resumed) { trk.resumed = true; resumeShare(); if (NATIVE) { nativePushOn(false).catch(() => {}); setTimeout(carLink, 3000); setTimeout(nativeUpdateAsk, 2500); if (sharing()) setTimeout(() => RwbTrack()?.perms?.().then(p => notifCheck({ notif: p?.notifications })).catch(() => {}), 1500); } else setTimeout(appPromo, 1500); setTimeout(rateAsk, 4000); }
     } catch (e) {
         tabbar.hidden = true;
         const off = !navigator.onLine || /offline|internet/i.test(e.message || '');
@@ -7184,7 +7184,7 @@ async function stopShare(quiet = false) {
 setTimeout(() => { try { if (localStorage.getItem(STOP_KEY) && !sharing() && state.me) stopSend(); } catch { /* ignore */ } }, 4000);
 /* after reopening the app: carry on sharing if the time isn't up */
 function resumeShare() {
-    const s = trackSaved(); if (!s) return;
+    const s = trackSaved(); if (!s) { carAdopt(); return; }
     if (s.until <= Date.now()) { trackSave(null); return; }
     trk.until = s.until; trk.event = s.event || null; trk.note = s.note || ''; trk.svc = !!s.svc; startWatch();
     if (!trk.svc && NATIVE) hasSvc().then(ok => ok && svcStart().then(() => { trackSave({ ...s, svc: true }); }).catch(e => { svcErr = String(e?.message || e); })).catch(() => {});
@@ -7193,6 +7193,7 @@ function resumeShare() {
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     { const back = takeReturn(); if (back && state.me && !location.hash.startsWith(back)) location.hash = back; }
+    if (!sharing() && NATIVE && state.me) carAdopt();
     if (sharing() && trk.svc) { if (trk.watch == null) startWatch(); svcCheck(); }
     else if (sharing()) { keepAwake(true); if (trk.watch == null && trk.native == null) startWatch(); gpsFix(20000).then(sendFix).catch(() => {}); }
     if (location.hash.startsWith('#track')) refreshTrack();
@@ -7209,6 +7210,31 @@ async function svcStart() {
     const key = await api.trackToken();      /* a sharing key that works only while you share (setup file 46) */
     const r = await RwbTrack().start({ url: C.SUPABASE_URL, anon: C.SUPABASE_ANON_KEY, key, until: trk.until });
     trk.svc = true; return r;
+}
+/* ---------- Android Auto (Play build with RwbTrack.car + setup file 114) ----------
+   The car screen is native: it gets its own key once per Google account (the WebView's sign-in can't reach it).
+   Sharing started from the car runs the same background service: the app picks it up here. */
+async function carLink() {
+    const T = RwbTrack(); if (!NATIVE || !T) return;
+    try {
+        const st = await T.car({}), uid = await api.myId();
+        if (!uid || (st?.has && st.uid === uid)) return;
+        const key = await api.trackCarKey();
+        await T.car({ url: C.SUPABASE_URL, anon: C.SUPABASE_ANON_KEY, key, uid });
+    } catch { /* older app build, or file 114 not run yet: the car screen asks to sign in */ }
+}
+function carUnlink() {
+    if (!NATIVE) return;
+    RwbTrack()?.car({ clear: true }).then(r => r?.old && api.trackCarDrop(r.old)).catch(() => {});
+}
+async function carAdopt() {
+    if (!NATIVE || sharing()) return;
+    let st; try { st = await RwbTrack().status(); } catch { return; }
+    if (!st?.running || !(st.until > Date.now()) || sharing()) return;
+    trk.until = st.until; trk.svc = true;
+    trackSave({ until: trk.until, event: null, note: '', svc: true });
+    startWatch();
+    if (location.hash.startsWith('#track')) refreshTrack();
 }
 /* the service stopped (phone restarted it, killed it…) but the time isn't up: start it again */
 let svcBusy = false;
@@ -8604,6 +8630,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     catch { app.innerHTML = `<section class="signin"><h1>Can't load</h1><p class="lead">Please check your internet connection.</p><button class="btn block" onclick="location.reload()">Try again</button></section>`; return; }
     if (location.hash === '#install') { history.replaceState(history.state, '', location.pathname); setTimeout(installSheet, 1200); }
     if (api.offline) initOffline();
-    api.onAuthChange(ev => { if (ev === 'SIGNED_OUT') { trk.until = 0; trackSave(null); stopWatch(); trk.resumed = false; if (trk.svc) RwbTrack()?.stop().catch(() => {}); trk.svc = false; } chat.msgs = null; chat.left = null; Object.assign(state, { me: null, fam: null, services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); delete document.body.dataset.fam; if (ev === 'SIGNED_OUT') history.replaceState(history.state, '', location.pathname); boot(); });
+    api.onAuthChange(ev => { if (ev === 'SIGNED_OUT') { carUnlink(); trk.until = 0; trackSave(null); stopWatch(); trk.resumed = false; if (trk.svc) RwbTrack()?.stop().catch(() => {}); trk.svc = false; } chat.msgs = null; chat.left = null; Object.assign(state, { me: null, fam: null, services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); delete document.body.dataset.fam; if (ev === 'SIGNED_OUT') history.replaceState(history.state, '', location.pathname); boot(); });
     boot();
 })();

@@ -97,6 +97,15 @@ public class TrackService extends Service {
         c.stopService(new Intent(c, TrackService.class));
     }
 
+    /** Stopped somewhere else (the car screen): the phone app sees "stopped" + why and doesn't start it again. */
+    public static void stopFrom(Context c, String why) {
+        log(c, why);
+        running = false;
+        c.getSharedPreferences(STATS, 0).edit().putLong("stopped", System.currentTimeMillis()).putString("why", why).apply();
+        c.getSharedPreferences(PREFS, 0).edit().clear().apply();
+        c.stopService(new Intent(c, TrackService.class));
+    }
+
     /** The RWB server's wake-up push: get a position out now, or restart the service if Android stopped it. */
     public static void wake(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREFS, 0);
