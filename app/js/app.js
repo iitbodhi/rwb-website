@@ -81,7 +81,10 @@ const closeSheet = () => sheet.open && sheet.close();
 $('#sheet-close').addEventListener('click', closeSheet);
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 let sheetClosedAt = 0;
-sheet.addEventListener('close', () => { $('#sheet-body').innerHTML = ''; sheetClosedAt = Date.now(); });
+sheet.addEventListener('close', () => { $('#sheet-body').innerHTML = ''; sheetClosedAt = Date.now();
+    /* the browser gives focus back to the button that opened the sheet; after typing in the sheet it draws an orange
+       focus box around it (Bodhi saw it on the Track tab, 2 Dec 2026). Touch app: just drop that focus. */
+    setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && !a.matches('input, textarea, select')) a.blur(); }, 0); });
 
 /* Photos, videos and guide PDFs can't be saved: no long-press "Download image", no right-click, no dragging out,
    no download button on videos (Nov 2026). A member's OWN bills and documents (.bill-view, .doc-page) keep their
