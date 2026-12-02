@@ -3273,3 +3273,9 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 /* My Ride bars (Bodhi, Dec 2 2026): green while fresh, turning amber then red as a part nears its limit.
    The gradient spans the whole track, so each bar shows only the colours it has reached. */
 .ride-list .rw-bar i,.ride-list .warn .rw-bar i,.ride-list .bad .rw-bar i{background:linear-gradient(90deg,#3fbf7f,#7ad3a0 45%,#f2a33a 80%,#ef5b4c);background-size:calc(100% / var(--p,1)) 100%;background-repeat:no-repeat}
+/* Scan: camera button + a small gallery button beside it (Dec 2 2026) */
+.scan-row{display:flex;gap:8px;margin-bottom:14px}
+.scan-row .scan-btn{flex:1;margin-bottom:0}
+.scan-gal{flex:none;width:52px;display:flex;align-items:center;justify-content:center;border-radius:14px;border:1.5px dashed color-mix(in srgb,var(--orange) 55%,transparent);background:color-mix(in srgb,var(--orange) 8%,transparent);color:var(--orange);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.scan-gal svg{width:22px;height:22px}
+.scan-row:has(.scan-btn.busy) .scan-gal{opacity:.4;pointer-events:none}

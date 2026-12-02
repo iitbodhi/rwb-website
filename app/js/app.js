@@ -2092,12 +2092,15 @@ async function compressImage(file, maxSide = 1400, target = 220e3) {
 /* ---------- Scan a photo (Dec 2026, file 112): petrol bill / pump screen / dashboard / service bill → the form fills itself.
    rwb-scan asks Google Gemini (Pookie's free key) to read it; the photo is never stored. 30 scans a rider a day. ---------- */
 const CAM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.3-2h6l1.3 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
-const scanBtn = label => `<label class="scan-btn"><input type="file" accept="${PHOTO_ACCEPT}" hidden><span class="scan-ico">${CAM_ICON}</span><span class="scan-t">${esc(label)}</span></label>`;
+/* Scan opens the camera straight away (capture: the Android app's file chooser only offers the camera when it's set);
+   the small gallery button next to it picks a photo already on the phone (a UPI bill screenshot, an older photo) */
+const GAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 9"/></svg>';
+const scanBtn = label => `<div class="scan-row"><label class="scan-btn"><input type="file" accept="image/*" capture="environment" hidden><span class="scan-ico">${CAM_ICON}</span><span class="scan-t">${esc(label)}</span></label><label class="scan-gal" aria-label="Choose a photo from the gallery"><input type="file" accept="${PHOTO_ACCEPT}" hidden>${GAL_ICON}</label></div>`;
 const setField = (inp, v) => { if (v == null || v === '' || !inp) return 0; inp.value = v; inp.classList.remove('scanned'); void inp.offsetWidth; inp.classList.add('scanned'); return 1; };
 function bindScan(body, kind, apply) {
-    const lab = body.querySelector('.scan-btn'), inp = lab?.querySelector('input'); if (!inp) return;
+    const lab = body.querySelector('.scan-btn'), inps = [...(body.querySelector('.scan-row')?.querySelectorAll('input') || [])]; if (!lab || !inps.length) return;
     const t = lab.querySelector('.scan-t'), label = t.textContent;
-    inp.onchange = async () => {
+    inps.forEach(inp => inp.onchange = async () => {
         const file = inp.files[0]; inp.value = ''; if (!file || lab.classList.contains('busy')) return;
         if (!navigator.onLine) return toast('Scanning needs internet. Type the details for now.', true);
         lab.classList.add('busy'); t.textContent = 'Reading the photo…';
@@ -2108,7 +2111,7 @@ function bindScan(body, kind, apply) {
             toast(n ? 'Filled from the photo. Check and save' : 'Couldn\'t find the details in that photo. Try a clearer one', !n);
         } catch (e) { toast(e.message || 'Couldn\'t read that photo', true); }
         finally { lab.classList.remove('busy'); t.textContent = label; }
-    };
+    });
 }
 
 function serviceForm(s = null) {
