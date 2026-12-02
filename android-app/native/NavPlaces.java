@@ -129,22 +129,40 @@ final class NavPlaces {
             return ai.metaData == null ? null : ai.metaData.getString("com.google.android.geo.API_KEY");
         } catch (Exception e) { return null; }
     }
-    private static String certSha1;
+    /* Every signing certificate the phone reports for this app (current, past, APK signers), as SHA-1 in capitals
+       without colons: the form Google wants in X-Android-Cert (checked 2 Dec 2026 against the RWB key). The one Google
+       accepts is remembered. */
+    private static java.util.List<String> certs;
+    private static int certOk = 0;
     @SuppressWarnings("deprecation")
-    static String cert(Context c) {
-        if (certSha1 != null) return certSha1;
+    static java.util.List<String> certs(Context c) {
+        if (certs != null) return certs;
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        PackageManager pm = c.getPackageManager();
         try {
-            PackageManager pm = c.getPackageManager();
-            Signature[] sigs;
             if (Build.VERSION.SDK_INT >= 28) {
                 PackageInfo pi = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-                sigs = pi.signingInfo.hasMultipleSigners() ? pi.signingInfo.getApkContentsSigners() : pi.signingInfo.getSigningCertificateHistory();
-            } else sigs = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNATURES).signatures;
-            if (sigs == null || sigs.length == 0) return null;
-            byte[] d = MessageDigest.getInstance("SHA-1").digest(sigs[sigs.length - 1].toByteArray());
+                if (pi.signingInfo != null) {
+                    Signature[] h = pi.signingInfo.getSigningCertificateHistory();
+                    if (h != null) for (int i = h.length - 1; i >= 0; i--) out.add(sha1(h[i]));
+                    Signature[] a = pi.signingInfo.getApkContentsSigners();
+                    if (a != null) for (Signature x : a) out.add(sha1(x));
+                }
+            }
+        } catch (Throwable ignored) { }
+        try {
+            Signature[] old = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNATURES).signatures;
+            if (old != null) for (Signature x : old) out.add(sha1(x));
+        } catch (Throwable ignored) { }
+        out.remove(null);
+        return certs = new java.util.ArrayList<>(out);
+    }
+    private static String sha1(Signature s) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-1").digest(s.toByteArray());
             StringBuilder sb = new StringBuilder();
             for (byte b : d) sb.append(String.format(Locale.ROOT, "%02X", b));
-            return certSha1 = sb.toString();
+            return sb.toString();
         } catch (Exception e) { return null; }
     }
 
@@ -169,7 +187,7 @@ final class NavPlaces {
                     String[] r = http(app, "POST", "https://places.googleapis.com/v1/places:autocomplete", k, null, body.toString());
                     int code = Integer.parseInt(r[0]);
                     if (code <= 0) err = "net";
-                    else if (code >= 300) err = "google:" + code;
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
                     else {
                         JSONArray s = new JSONObject(r[1]).optJSONArray("suggestions");
                         if (s != null) for (int i = 0; i < s.length(); i++) {
@@ -206,7 +224,7 @@ final class NavPlaces {
                     String[] r = http(app, "POST", "https://places.googleapis.com/v1/places:searchText", k, "places.id", body.toString());
                     int code = Integer.parseInt(r[0]);
                     if (code <= 0) err = "net";
-                    else if (code >= 300) err = "google:" + code;
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
                     else {
                         JSONArray a = new JSONObject(r[1]).optJSONArray("places");
                         id = a == null || a.length() == 0 ? null : a.optJSONObject(0).optString("id", null);
@@ -233,7 +251,7 @@ final class NavPlaces {
                     String[] r = http(app, "GET", url, k, "location", null);
                     int code = Integer.parseInt(r[0]);
                     if (code <= 0) err = "net";
-                    else if (code >= 300) err = "google:" + code;
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
                     else {
                         JSONObject loc = new JSONObject(r[1]).optJSONObject("location");
                         if (loc == null) err = "none";
@@ -247,6 +265,12 @@ final class NavPlaces {
         });
     }
 
+    /** Google's own reason, e.g. ": Requests from this Android client application in.roninwb.twa are blocked." */
+    private static String why(String body) {
+        try { String m = new JSONObject(body).optJSONObject("error").optString("message", ""); return m.isEmpty() ? "" : ": " + (m.length() > 160 ? m.substring(0, 160) : m); }
+        catch (Exception e) { return ""; }
+    }
+
     private static int count(String token) {
         synchronized (used) {
             if (token == null) return MAX + 1;
@@ -258,12 +282,24 @@ final class NavPlaces {
     }
 
     private static String[] http(Context c, String method, String url, String key, String fields, String body) {
+        java.util.List<String> cs = certs(c);
+        int n = Math.max(1, cs.size());
+        String[] r = null;
+        for (int t = 0; t < n; t++) {
+            int i = (certOk + t) % n;
+            r = http1(c, method, url, key, fields, body, cs.isEmpty() ? null : cs.get(i));
+            if (!"403".equals(r[0])) { certOk = i; return r; }
+        }
+        if (cs.isEmpty()) r[1] = "{\"error\":{\"message\":\"no signing certificate found\"}}";
+        return r;
+    }
+    private static String[] http1(Context c, String method, String url, String key, String fields, String body, String cert) {
         try {
             HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
             h.setRequestMethod(method); h.setConnectTimeout(10000); h.setReadTimeout(12000);
             h.setRequestProperty("X-Goog-Api-Key", key);
             h.setRequestProperty("X-Android-Package", c.getPackageName());
-            String cert = cert(c); if (cert != null) h.setRequestProperty("X-Android-Cert", cert);
+            if (cert != null) h.setRequestProperty("X-Android-Cert", cert);
             if (fields != null) h.setRequestProperty("X-Goog-FieldMask", fields);
             if (body != null) {
                 h.setDoOutput(true); h.setRequestProperty("Content-Type", "application/json");
