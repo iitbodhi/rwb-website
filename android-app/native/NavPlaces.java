@@ -169,7 +169,7 @@ final class NavPlaces {
                     String[] r = http(app, "POST", "https://places.googleapis.com/v1/places:autocomplete", k, null, body.toString());
                     int code = Integer.parseInt(r[0]);
                     if (code <= 0) err = "net";
-                    else if (code >= 300) err = "google:" + code;
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
                     else {
                         JSONArray s = new JSONObject(r[1]).optJSONArray("suggestions");
                         if (s != null) for (int i = 0; i < s.length(); i++) {
@@ -206,7 +206,7 @@ final class NavPlaces {
                     String[] r = http(app, "POST", "https://places.googleapis.com/v1/places:searchText", k, "places.id", body.toString());
                     int code = Integer.parseInt(r[0]);
                     if (code <= 0) err = "net";
-                    else if (code >= 300) err = "google:" + code;
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
                     else {
                         JSONArray a = new JSONObject(r[1]).optJSONArray("places");
                         id = a == null || a.length() == 0 ? null : a.optJSONObject(0).optString("id", null);
@@ -233,7 +233,7 @@ final class NavPlaces {
                     String[] r = http(app, "GET", url, k, "location", null);
                     int code = Integer.parseInt(r[0]);
                     if (code <= 0) err = "net";
-                    else if (code >= 300) err = "google:" + code;
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
                     else {
                         JSONObject loc = new JSONObject(r[1]).optJSONObject("location");
                         if (loc == null) err = "none";
@@ -245,6 +245,12 @@ final class NavPlaces {
             final Place out = p; final String e2 = err;
             main.post(() -> done.done(out, e2));
         });
+    }
+
+    /** Google's own reason, e.g. ": Requests from this Android client application in.roninwb.twa are blocked." */
+    private static String why(String body) {
+        try { String m = new JSONObject(body).optJSONObject("error").optString("message", ""); return m.isEmpty() ? "" : ": " + (m.length() > 160 ? m.substring(0, 160) : m); }
+        catch (Exception e) { return ""; }
     }
 
     private static int count(String token) {
