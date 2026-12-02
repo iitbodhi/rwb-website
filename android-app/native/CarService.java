@@ -350,7 +350,7 @@ public class CarService extends CarAppService {
             }
             ActionStrip mapStrip = new ActionStrip.Builder()
                 .addAction(Action.PAN)
-                .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_group)).setOnClickListener(this::fitRiders).build())
+                .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders)).setOnClickListener(this::fitRiders).build())   /* show everyone (like the app's Track button) */
                 .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow).build())
                 .build();
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(strip.build()).setMapActionStrip(mapStrip);
@@ -588,9 +588,10 @@ public class CarService extends CarAppService {
             ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Share live location").setHeaderAction(Action.BACK);
             if (busy) return t.setLoading(true).build();
             ItemList.Builder l = new ItemList.Builder();
-            for (int hrs : new int[] { 2, 4, 8, 12 }) {
+            /* the same choices as the app's Share sheet (TRACK_HOURS): 12 h = "Until I stop" */
+            for (int hrs : new int[] { 1, 4, 8, 12 }) {
                 final int hh = hrs;
-                l.addItem(new Row.Builder().setTitle("For " + hrs + " hours").setOnClickListener(() -> start(hh)).build());
+                l.addItem(new Row.Builder().setTitle(hrs == 12 ? "Until I stop" : hrs == 1 ? "1 hour" : hrs + " hours").setOnClickListener(() -> start(hh)).build());
             }
             return t.setSingleList(l.build()).build();
         }
@@ -618,7 +619,7 @@ public class CarService extends CarAppService {
                 if (o.has("error") || key == null || until == 0) { fail("net".equals(o.optString("error")) ? "No internet. Try again" : "Couldn't start sharing. Try on your phone"); return; }
                 try {
                     TrackService.start(c, CarApi.url(c), CarApi.anon(c), key, until);
-                    CarToast.makeText(c, "Sharing your live location till " + clock(until), CarToast.LENGTH_LONG).show();
+                    CarToast.makeText(c, hours >= 12 ? "Sharing your live location until you stop" : "Sharing your live location till " + clock(until), CarToast.LENGTH_LONG).show();
                 } catch (Exception e) {
                     CarApi.call(c, "stop", null, x -> { });
                     fail("Open the RWB App on your phone to share");
