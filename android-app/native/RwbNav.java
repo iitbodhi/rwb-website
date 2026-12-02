@@ -76,23 +76,32 @@ final class RwbNav {
 
     /** Navigate to a place or a rider. done(true) = guidance started; done(false) + why. */
     interface Done { void done(boolean ok, String why); }
-    static void start(Context c, String name, double lat, double lng, long riderId, Done done) {
+    static void start(Context c, String name, double lat, double lng, long riderId, Done done) { start(c, name, lat, lng, riderId, null, done); }
+    /** placeId (from "Ride to…" search): Google routes to the place's real entrance. */
+    static void start(Context c, String name, double lat, double lng, long riderId, String placeId, Done done) {
         CarApi.call(c, "nav", null, o -> {
             if (!o.optBoolean("ok", false)) { done.done(false, o.optString("why", o.optString("error", "fail"))); return; }
             init(c, () -> {
                 if (navigator == null) { done.done(false, "sdk"); return; }
-                route(c, name, lat, lng, riderId, done);
+                route(c, name, lat, lng, riderId, placeId, done);
             });
         });
     }
 
-    private static void route(Context c, String name, double lat, double lng, long riderId, Done done) {
+    private static void route(Context c, String name, double lat, double lng, long riderId, String placeId, Done done) {
         try {
-            Waypoint w = Waypoint.builder().setLatLng(lat, lng).setTitle(name).build();
+            Waypoint w = null;
+            if (placeId != null && riderId == 0) {
+                try { w = Waypoint.builder().setPlaceIdString(placeId).setTitle(name).build(); } catch (Throwable ignored) { w = null; }
+            }
+            if (w == null) w = Waypoint.builder().setLatLng(lat, lng).setTitle(name).build();
             RoutingOptions ro = new RoutingOptions().travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
             ListenableResultFuture<Navigator.RouteStatus> f = navigator.setDestinations(Collections.singletonList(w), ro);
             f.setOnResultListener(status -> main.post(() -> {
-                if (status != Navigator.RouteStatus.OK) { done.done(false, "route:" + status); return; }
+                if (status != Navigator.RouteStatus.OK) {
+                    if (placeId != null && riderId == 0 && !Double.isNaN(lat)) { route(c, name, lat, lng, riderId, null, done); return; }   /* try the point itself */
+                    done.done(false, "route:" + status); return;
+                }
                 boolean fresh = destName == null;
                 destName = name; destLat = lat; destLng = lng; destRider = riderId; routedAt = System.currentTimeMillis();
                 if (fresh) {
@@ -120,7 +129,7 @@ final class RwbNav {
         android.location.Location.distanceBetween(destLat, destLng, r.lat, r.lng, d);
         if (d[0] < 1500) return;
         reroutes++; routedAt = System.currentTimeMillis();
-        start(c, destName, r.lat, r.lng, destRider, (ok, why) -> { });
+        start(c, destName, r.lat, r.lng, destRider, null, (ok, why) -> { });
     }
 
     static void stop(Context c) {

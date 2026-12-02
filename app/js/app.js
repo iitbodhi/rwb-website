@@ -7607,6 +7607,117 @@ function layersSheet() {
     });
 }
 
+/* ---------- Ride to… (Android Auto Part 1, Dec 2026; Play build with RwbTrack.placeSearch) ----------
+   Pick where to ride: search (Google Places, called by the Android side with the app's key, no Supabase egress),
+   Share → RWB from Google Maps / WhatsApp, or Recent. The place then waits 6 h for the bike screen (Start card there),
+   or opens in Google Maps on the phone. Every search box asks the server for a pass first (file 115, monthly cap). */
+const rtDemo = () => { try { return !NATIVE && localStorage.getItem('rwb-demo-rideto') === '1'; } catch { return false; } };   /* browser preview of the screens */
+const navHas = m => rtDemo() || (NATIVE && !!(window.Capacitor?.PluginHeaders || []).find(h => h.name === 'RwbTrack')?.methods?.some(x => x.name === m));
+const RT_DEMO = [{ placeId: 'd1', name: 'Gangtok', addr: 'Sikkim', m: 586000, lat: 27.3314, lng: 88.6138 }, { placeId: 'd2', name: 'Gangtok MG Marg', addr: 'Gangtok, Sikkim', m: 587000, lat: 27.3289, lng: 88.6122 },
+    { placeId: 'd3', name: 'Ganga Sagar', addr: 'Sagar Island, West Bengal', m: 98000, lat: 21.6355, lng: 88.0753 }];
+const rtStore = { dest: null, recent: [{ name: 'Digha Sea Beach', addr: 'Digha, West Bengal', lat: 21.6266, lng: 87.5074 }, { name: 'Mandarmani', addr: 'Purba Medinipur, West Bengal', lat: 21.6633, lng: 87.6939 }] };
+const RT = () => rtDemo() ? {
+    navGet: async () => ({ ...rtStore }), navClear: async () => { rtStore.dest = null; },
+    navSet: async p => { rtStore.dest = p; rtStore.recent = [p, ...rtStore.recent.filter(x => x.name !== p.name)].slice(0, 10); return { ok: true }; },
+    placeSearch: async ({ q }) => { await new Promise(r => setTimeout(r, 300)); return { list: RT_DEMO.filter(x => x.name.toLowerCase().includes(q.toLowerCase().slice(0, 3))) }; },
+    placePick: async ({ placeId }) => RT_DEMO.find(x => x.placeId === placeId), placeFind: async () => RT_DEMO[0],
+    navShared: async () => ({}), mapsNav: async () => toast('Google Maps would open here'), addListener: async () => {},
+} : RwbTrack();
+const rto = { token: null, q: '', seq: 0, timer: 0 };
+const NAV_WHY = { month: 'RWB search is resting for this month.', off: 'RWB search is resting for now.', rider: "That's today's RWB search limit.",
+    signin: 'Sign in again to search.', key: 'Search needs the latest RWB app from Google Play.', net: 'No internet right now.' };
+const RT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>';
+const PIN_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-7.6 7-13a7 7 0 10-14 0c0 5.4 7 13 7 13z"/><circle cx="12" cy="9" r="2.5"/></svg>';
+const CLOCK_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const rtHere = () => { const p = trk.vfix || trk.last; return p ? { lat: p.lat, lng: p.lng } : {}; };
+const rtDist = p => { const h = trk.vfix || trk.last; return h && p?.lat != null ? distTxt(distM(h, p)) : ''; };
+async function rtPass() {
+    if (rto.token) return true;
+    let r; try { r = await api.navSearchPass(); } catch (e) { r = { ok: false, why: /fetch|network|internet/i.test(e?.message || '') ? 'net' : 'fail' }; }
+    if (!r?.ok) { rto.why = r?.why || 'fail'; return false; }
+    rto.token = (crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`); rto.why = null; return true;
+}
+async function rideToSheet() {
+    let saved = {}; try { saved = await RT().navGet(); } catch { /* older build */ }
+    const recent = (saved.recent || []).filter(p => p.lat != null).slice(0, 8), dest = saved.dest;
+    rto.q = ''; rto.seq++;
+    const row = (p, i, kind) => `<button type="button" class="rt-row" data-${kind}="${i}"><span class="rt-ic">${kind === 'r' ? CLOCK_ICON : PIN_ICON}</span><span class="rt-tx"><b>${esc(p.name || 'Place')}</b><small>${esc([rtDist(p), p.addr].filter(Boolean).join(' · '))}</small></span></button>`;
+    openSheet('Ride to', `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rt-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div>
+        <div id="rt-res" class="rt-list" aria-live="polite"></div>
+        ${dest ? `<p class="st-title">Ready for your bike screen</p><div class="rt-list">${row(dest, 0, 'd')}</div>` : ''}
+        ${recent.length ? `<p class="st-title">Recent</p><div class="rt-list">${recent.map((p, i) => row(p, i, 'r')).join('')}</div>` : ''}`, body => {
+        const q = body.querySelector('#rt-q'), res = body.querySelector('#rt-res');
+        let list = [];
+        const draw = (msg, gm) => {
+            res.innerHTML = msg ? `<p class="small muted rt-msg">${esc(msg)}${gm ? ` <button type="button" class="linkish" data-gm>Search in Google Maps</button>` : ''}</p>`
+                : list.map((p, i) => `<button type="button" class="rt-row" data-p="${i}"><span class="rt-ic">${PIN_ICON}</span><span class="rt-tx"><b>${esc(p.name)}</b><small>${esc([p.m != null ? distTxt(p.m) : '', p.addr].filter(Boolean).join(' · '))}</small></span></button>`).join('');
+            res.querySelector('[data-gm]')?.addEventListener('click', () => RT().mapsNav({ q: q.value.trim() }).catch(() => {}));
+        };
+        const run = async (again) => {
+            const text = q.value.trim(), my = ++rto.seq;
+            if (text.length < 3) { list = []; draw(''); return; }
+            res.innerHTML = SKEL(2);
+            if (!await rtPass()) { if (my === rto.seq) draw(NAV_WHY[rto.why] || "Search isn't working right now.", rto.why !== 'signin'); return; }
+            try {
+                const r = await RT().placeSearch({ q: text, token: rto.token, ...rtHere() });
+                if (my !== rto.seq) return;
+                list = r?.list || []; draw(list.length ? '' : 'No places found. Try another name.');
+            } catch (e) {
+                if (my !== rto.seq) return;
+                if (e?.code === 'limit' && !again) { rto.token = null; return run(true); }
+                draw(NAV_WHY[e?.code] || "Search isn't working right now.", true);
+            }
+        };
+        q.addEventListener('input', () => { clearTimeout(rto.timer); rto.timer = setTimeout(run, 450); });
+        q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(rto.timer); run(); } });
+        body.addEventListener('click', async e => {
+            const b = e.target.closest('.rt-row'); if (!b) return;
+            if (b.dataset.r != null) return rideToCard(recent[+b.dataset.r]);
+            if (b.dataset.d != null) return rideToCard(dest);
+            const p = list[+b.dataset.p]; if (!p) return;
+            b.classList.add('busy');
+            try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; rideToCard(place); }
+            catch (err) { b.classList.remove('busy'); rto.token = null; toast(NAV_WHY[err?.code] || "Couldn't open that place. Try again", true); }
+        });
+        setTimeout(() => q.focus(), 60);
+    });
+}
+/* one place: get it ready for the bike screen, or Google Maps on this phone */
+function rideToCard(p) {
+    if (!p || p.lat == null) return;
+    const d = rtDist(p);
+    openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
+        <div class="rt-acts"><button type="button" class="btn" data-x="bike">Ride with RWB on the bike screen</button>
+        <button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button></div>`, body => {
+        body.querySelector('[data-x=bike]').onclick = async () => {
+            try { await RT().navSet({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, placeId: p.placeId || '' }); }
+            catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
+            closeSheet(); toast(`Ready: open RWB on your bike screen and tap Start`); rtDestLine();
+        };
+        body.querySelector('[data-x=gm]').onclick = () => { RT().mapsNav({ lat: p.lat, lng: p.lng }).catch(() => {}); closeSheet(); };
+    });
+}
+/* the Track screen: the place waiting for the bike screen */
+async function rtDestLine() {
+    const el = $('#trk-dest'); if (!el) return;
+    let d = null; try { d = (await RT().navGet())?.dest; } catch { /* older build */ }
+    el.hidden = !d;
+    if (d) el.innerHTML = `<span class="rt-ic">${RT_ICON}</span><button type="button" class="rt-dname" data-act="trk-rideto"><small>Ready for your bike screen</small><b>${esc(d.name)}</b></button><button type="button" class="rt-x" data-act="trk-rtx" aria-label="Remove">✕</button>`;
+}
+/* Share → RWB (Google Maps place, WhatsApp location, geo: link): open the Ride to card */
+async function navSharedCheck() {
+    if (!navHas('navShared') || !(state.me || state.fam)) return;
+    let r; try { r = await RT().navShared(); } catch { return; }
+    if (!r || !Object.keys(r).length) return;
+    if (!location.hash.startsWith('#track')) location.hash = '#track';
+    await new Promise(ok => setTimeout(ok, 500));
+    if (r.lat != null) return rideToCard(r);
+    if (r.q && await rtPass()) {
+        try { const p = await RT().placeFind({ q: r.q, token: rto.token, ...rtHere() }); rto.token = null; if (p?.lat != null) return rideToCard({ ...p, name: r.name || p.name }); } catch { rto.token = null; }
+    }
+    toast(r.q ? `Couldn't find "${r.q.slice(0, 40)}". Try Ride to → Search` : "RWB couldn't find a place in what you shared", true);
+}
+
 /* ---------- what each rider is doing right now ---------- */
 const kmhOf = r => (r.spd != null && r.spd >= 0 ? r.spd * 3.6 : null);
 const durTxt = ms => { const m = Math.max(1, Math.round(ms / 6e4)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`; };
@@ -7658,6 +7769,7 @@ async function viewTrack() {
         <div class="trk-bar">
             <div class="trk-status" id="trk-status"></div>
             <div class="trk-actions"${isFam() ? ' hidden' : ''}><button class="btn" data-act="trk-share" id="trk-share"></button><button class="btn sos-btn" data-act="trk-sos">🆘 SOS</button></div>
+            ${navHas('navSet') ? `<div class="trk-dest" id="trk-dest" hidden></div><button type="button" class="btn ghost trk-rideto" data-act="trk-rideto">${RT_ICON}<span>Ride to…</span></button>` : ''}
         </div>
         <div class="trk-stats" id="trk-stats"></div>
         <div id="trk-list" class="trk-list">${SKEL(3)}</div>
@@ -7665,7 +7777,7 @@ async function viewTrack() {
     actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-sos': () => sosSheet(),
         'trk-all': () => setFilter(null), 'trk-ev': el => setFilter(Number(el.dataset.e)), 'trk-rider': el => openRider(el.dataset.k), 'trk-fit': () => { trkFollow(null); fitAll(true); },
         'trk-me': () => centreMe(), 'trk-layers': () => layersSheet(), 'trk-full': () => trkFull(), 'trk-zin': () => trk.map?.zoomIn(), 'trk-zout': () => trk.map?.zoomOut(),
-        'trk-unfollow': () => trkFollow(null), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
+        'trk-unfollow': () => trkFollow(null), 'trk-rideto': () => rideToSheet(), 'trk-rtx': () => RT().navClear({}).catch(() => {}).then(rtDestLine), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
     $('#trk-box').addEventListener('click', e => {   /* full screen: the box sits outside the page, so its buttons need their own listener */
         if (app.contains(e.currentTarget)) return;
         const el = e.target.closest('[data-act]'), fn = el && actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
@@ -7680,6 +7792,7 @@ async function viewTrack() {
         map.on('dragstart', () => { if (trk.follow) trkFollow(null); });
     }
     if (!isFam()) loadEvents().then(() => { if (location.hash.startsWith('#track')) refreshTrack(true); }).catch(() => {});
+    if (navHas('navGet')) rtDestLine();
     await refreshTrack();
     viewWatch(true);
     clearInterval(trk.poll);
@@ -8493,6 +8606,11 @@ if (NATIVE) try {
         if (h && h !== 'home') { if (canGoBack) history.back(); else location.hash = '#home'; } else App.minimizeApp();
     });
     App.addListener('resume', () => { updateCheck(); });
+    /* Ride to…: a place shared to RWB (Google Maps, WhatsApp location) */
+    if (navHas('navShared')) {
+        RwbTrack().addListener('navShared', () => navSharedCheck()).catch?.(() => {});
+        let tries = 0; const first = setInterval(() => { if (state.me || state.fam || ++tries > 40) { clearInterval(first); navSharedCheck(); } }, 750);
+    }
     App.addListener('resume', () => { if (sharing() && trk.svc) svcCheck(); else if (sharing()) gpsFix(30000).then(sendFix).catch(() => {}); });
     /* links that leave the app (WhatsApp, phone, Google Maps, Instagram…) open in their own apps */
     document.addEventListener('click', e => {
