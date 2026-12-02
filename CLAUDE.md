@@ -64,7 +64,7 @@
 - Website logo: `assets/logo.webp` (hero) and `assets/logo-96.webp` (nav, placeholders); `logo.png` stays only for og:image.
 - Never commit secrets: keystore, passwords, the sync secret or service-account JSON. They go in GitHub or Supabase secrets only. `form-sync.gs` keeps the placeholder `PASTE-THE-SYNC-SECRET-HERE`.
 - Keep Bodhi's personal email private.
-- **Every new Android build (2.0.N): give Bodhi the Play Console release notes** with it (his ask, 2 Dec 2026): ready to paste in the "Release notes" box as `<en-IN>` … `</en-IN>`, under 500 characters, plain rider words, what's new only.
+- **Release notes only when Bodhi has a new Android build (2.0.N) to upload to Internal testing** (his ask, 2 Dec 2026): ready to paste in the "Release notes" box as `<en-IN>` … `</en-IN>`, under 500 characters, plain rider words, what's new only. Never for web-only changes, and never resend notes for a build he already has.
 - Don't draw brand logos.
 - **Commits:** use `git -c user.name=Claude -c user.email=noreply@anthropic.com commit`, end the message with the attribution lines from the system reminder, then `git pull --rebase origin main && git push origin HEAD:main`.
 

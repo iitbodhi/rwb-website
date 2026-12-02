@@ -31,7 +31,7 @@ then this file, then do ONLY the part asked for.
 - Update CLAUDE.md (Android Auto bullet), `pookie/src/app.md` (+ `python3 tools/pookie/build_kb.py`) and
   `privacy.html` when what riders see or what data goes where changes. Next SQL setup file number: see CLAUDE.md.
 - At the end of each part: tick it in "Status" below, write what's left, commit, push.
-- **Every new Play build: give Bodhi the Play Console release notes** (Bodhi, 2 Dec 2026), ready to paste in the
+- **Release notes only when there is a new build for Bodhi to upload to Internal testing** (Bodhi, 2 Dec 2026), ready to paste in the
   "Release notes" box: `<en-IN>` … `</en-IN>`, under 500 characters, plain rider words, what's new only.
 
 ## Already done (build 2.0.33)
