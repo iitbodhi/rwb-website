@@ -7489,6 +7489,7 @@ function shareSheet(eventId = null, eventTitle = '') {
     openSheet(on ? 'Sharing your location' : 'Share live location', `${on ? `<div class="trk-live"><span class="dot"></span><span class="grow"><b>You're sharing live</b><span class="small muted">${esc(leftTxt(trk.until))}${trk.event ? ' · for an event ride' : ''}</span></span></div>
             <button class="btn danger block" data-x="stop" style="margin:12px 0 18px">Stop sharing</button><p class="small muted" style="margin-bottom:8px">Or share for:</p>` : `<p class="small muted" style="margin-bottom:12px">Every RWB member on the app can see you on the Track map while you share, and gets a notification that you've started riding.${eventTitle ? ` You'll show as riding <b>${esc(eventTitle)}</b>.` : ''}</p>`}
         <div class="trk-evpick" id="trk-evpick" hidden></div>
+        ${navHas('navSet') ? '<div class="rt-list trk-rt" id="trk-rt"></div>' : ''}
         <label class="trk-note">Add a note <span class="muted small">(optional)</span><input id="trk-note" maxlength="${TRACK_NOTE_MAX}" placeholder="e.g. towards Simlipal!" value="${esc(on ? trk.note || '' : '')}" autocomplete="off"><small class="hint"><span id="trk-note-n">${on ? (trk.note || '').length : 0}</span>/${TRACK_NOTE_MAX} · shows next to your name on the map</small></label>
         <div class="trk-hours">${TRACK_HOURS.map(([h, t]) => `<button type="button" class="chip" data-h="${h}">${t}</button>`).join('')}</div>
         ${NativeGeo() ? '<p class="small muted" style="margin-top:12px">Keeps sharing with the screen locked. A small notification shows while it runs.</p>'
@@ -7506,6 +7507,17 @@ function shareSheet(eventId = null, eventTitle = '') {
             evBox.querySelectorAll('[data-ev]').forEach(c => c.onclick = () => { pick = c.dataset.ev ? Number(c.dataset.ev) : null; drawEv(); });
         };
         drawEv(); if (!isFam()) loadEvents().then(() => { if (evBox.isConnected) drawEv(); }).catch(() => {});
+        /* Ride to… (Android Auto Part 1): where you're riding, ready for the bike screen */
+        const rtBox = body.querySelector('#trk-rt');
+        if (rtBox) RT().navGet().then(r => {
+            if (!rtBox.isConnected) return;
+            const d = r?.dest, back = () => shareSheet(eventId, eventTitle);
+            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>Ready for your bike screen · Change</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
+                : `<button type="button" class="rt-row" data-x="rt"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Ride to…</b><small>Pick where you're riding</small></span></button>`;
+            rtBox.querySelector('[data-x=rt]').onclick = () => rideToSheet(back);
+            const x = rtBox.querySelector('[data-x=rtx]'); if (x) x.onclick = () => RT().navClear({}).catch(() => {}).then(back);
+            if (d && !on && !note.value) { note.value = `towards ${d.name}`.slice(0, TRACK_NOTE_MAX); note.oninput(); }
+        }).catch(() => { rtBox.remove(); });
         body.querySelectorAll('[data-h]').forEach(b => b.onclick = () => busy(b, async () => {
             await startShare(Number(b.dataset.h), pick, note.value); closeSheet();
             if (!location.hash.startsWith('#track') && !location.hash.startsWith('#events/')) location.hash = '#track'; else refreshTrack();
@@ -7637,7 +7649,7 @@ async function rtPass() {
     if (!r?.ok) { rto.why = r?.why || 'fail'; return false; }
     rto.token = (crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`); rto.why = null; return true;
 }
-async function rideToSheet() {
+async function rideToSheet(after) {
     let saved = {}; try { saved = await RT().navGet(); } catch { /* older build */ }
     const recent = (saved.recent || []).filter(p => p.lat != null).slice(0, 8), dest = saved.dest;
     rto.q = ''; rto.seq++;
@@ -7665,25 +7677,25 @@ async function rideToSheet() {
             } catch (e) {
                 if (my !== rto.seq) return;
                 if (e?.code === 'limit' && !again) { rto.token = null; return run(true); }
-                draw(NAV_WHY[e?.code] || "Search isn't working right now.", true);
+                draw((NAV_WHY[e?.code] || "Search isn't working right now.") + (isAdmin() && e?.message ? ` (${e.message})` : ''), true);
             }
         };
         q.addEventListener('input', () => { clearTimeout(rto.timer); rto.timer = setTimeout(run, 450); });
         q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(rto.timer); run(); } });
         body.addEventListener('click', async e => {
             const b = e.target.closest('.rt-row'); if (!b) return;
-            if (b.dataset.r != null) return rideToCard(recent[+b.dataset.r]);
-            if (b.dataset.d != null) return rideToCard(dest);
+            if (b.dataset.r != null) return rideToCard(recent[+b.dataset.r], after);
+            if (b.dataset.d != null) return rideToCard(dest, after);
             const p = list[+b.dataset.p]; if (!p) return;
             b.classList.add('busy');
-            try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; rideToCard(place); }
+            try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; rideToCard(place, after); }
             catch (err) { b.classList.remove('busy'); rto.token = null; toast(NAV_WHY[err?.code] || "Couldn't open that place. Try again", true); }
         });
         setTimeout(() => q.focus(), 60);
     });
 }
 /* one place: get it ready for the bike screen, or Google Maps on this phone */
-function rideToCard(p) {
+function rideToCard(p, after) {
     if (!p || p.lat == null) return;
     const d = rtDist(p);
     openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
@@ -7692,17 +7704,11 @@ function rideToCard(p) {
         body.querySelector('[data-x=bike]').onclick = async () => {
             try { await RT().navSet({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, placeId: p.placeId || '' }); }
             catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
-            closeSheet(); toast(`Ready: open RWB on your bike screen and tap Start`); rtDestLine();
+            toast(`Ready: open RWB on your bike screen and tap Start`);
+            if (after) after(); else closeSheet();
         };
         body.querySelector('[data-x=gm]').onclick = () => { RT().mapsNav({ lat: p.lat, lng: p.lng }).catch(() => {}); closeSheet(); };
     });
-}
-/* the Track screen: the place waiting for the bike screen */
-async function rtDestLine() {
-    const el = $('#trk-dest'); if (!el) return;
-    let d = null; try { d = (await RT().navGet())?.dest; } catch { /* older build */ }
-    el.hidden = !d;
-    if (d) el.innerHTML = `<span class="rt-ic">${RT_ICON}</span><button type="button" class="rt-dname" data-act="trk-rideto"><small>Ready for your bike screen</small><b>${esc(d.name)}</b></button><button type="button" class="rt-x" data-act="trk-rtx" aria-label="Remove">✕</button>`;
 }
 /* Share → RWB (Google Maps place, WhatsApp location, geo: link): open the Ride to card */
 async function navSharedCheck() {
@@ -7711,9 +7717,10 @@ async function navSharedCheck() {
     if (!r || !Object.keys(r).length) return;
     if (!location.hash.startsWith('#track')) location.hash = '#track';
     await new Promise(ok => setTimeout(ok, 500));
-    if (r.lat != null) return rideToCard(r);
+    const after = !isFam() && !sharing() ? () => shareSheet() : null;   /* then straight on to sharing, with the place picked */
+    if (r.lat != null) return rideToCard(r, after);
     if (r.q && await rtPass()) {
-        try { const p = await RT().placeFind({ q: r.q, token: rto.token, ...rtHere() }); rto.token = null; if (p?.lat != null) return rideToCard({ ...p, name: r.name || p.name }); } catch { rto.token = null; }
+        try { const p = await RT().placeFind({ q: r.q, token: rto.token, ...rtHere() }); rto.token = null; if (p?.lat != null) return rideToCard({ ...p, name: r.name || p.name }, after); } catch { rto.token = null; }
     }
     toast(r.q ? `Couldn't find "${r.q.slice(0, 40)}". Try Ride to → Search` : "RWB couldn't find a place in what you shared", true);
 }
@@ -7769,7 +7776,6 @@ async function viewTrack() {
         <div class="trk-bar">
             <div class="trk-status" id="trk-status"></div>
             <div class="trk-actions"${isFam() ? ' hidden' : ''}><button class="btn" data-act="trk-share" id="trk-share"></button><button class="btn sos-btn" data-act="trk-sos">🆘 SOS</button></div>
-            ${navHas('navSet') ? `<div class="trk-dest" id="trk-dest" hidden></div><button type="button" class="btn ghost trk-rideto" data-act="trk-rideto">${RT_ICON}<span>Ride to…</span></button>` : ''}
         </div>
         <div class="trk-stats" id="trk-stats"></div>
         <div id="trk-list" class="trk-list">${SKEL(3)}</div>
@@ -7777,7 +7783,7 @@ async function viewTrack() {
     actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-sos': () => sosSheet(),
         'trk-all': () => setFilter(null), 'trk-ev': el => setFilter(Number(el.dataset.e)), 'trk-rider': el => openRider(el.dataset.k), 'trk-fit': () => { trkFollow(null); fitAll(true); },
         'trk-me': () => centreMe(), 'trk-layers': () => layersSheet(), 'trk-full': () => trkFull(), 'trk-zin': () => trk.map?.zoomIn(), 'trk-zout': () => trk.map?.zoomOut(),
-        'trk-unfollow': () => trkFollow(null), 'trk-rideto': () => rideToSheet(), 'trk-rtx': () => RT().navClear({}).catch(() => {}).then(rtDestLine), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
+        'trk-unfollow': () => trkFollow(null), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
     $('#trk-box').addEventListener('click', e => {   /* full screen: the box sits outside the page, so its buttons need their own listener */
         if (app.contains(e.currentTarget)) return;
         const el = e.target.closest('[data-act]'), fn = el && actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
@@ -7792,7 +7798,6 @@ async function viewTrack() {
         map.on('dragstart', () => { if (trk.follow) trkFollow(null); });
     }
     if (!isFam()) loadEvents().then(() => { if (location.hash.startsWith('#track')) refreshTrack(true); }).catch(() => {});
-    if (navHas('navGet')) rtDestLine();
     await refreshTrack();
     viewWatch(true);
     clearInterval(trk.poll);

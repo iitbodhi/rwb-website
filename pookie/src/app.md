@@ -45,7 +45,7 @@ First time: open the RWB App on your phone once and accept Google's navigation t
 ## Ride to: choose where to ride (search a place, share a Google Maps place or WhatsApp location to RWB)
 k: ride to, destination, search place, where to go, navigate to a place, share location to rwb, whatsapp location, google maps link, start navigation on bike, recent places
 b: app
-On the phone: Track → Ride to… → type a place (town, address, a famous spot) → tap it → "Ride with RWB on the bike screen". Then open RWB on your bike's Android Auto screen: a "Ride to <place>" card shows with a big Start button (it waits 6 hours). Or tap "Google Maps on this phone".
+On the phone: Share my location (Track or Home) → Ride to… → type a place (town, address, a famous spot) → tap it → "Ride with RWB on the bike screen" → pick how long to share. Then open RWB on your bike's Android Auto screen: a "Ride to <place>" card shows with a big Start button (it waits 6 hours). Or tap "Google Maps on this phone".
 From Google Maps or WhatsApp: open the place or the location message → Share → RWB. The app opens on the Ride to card for that place.
 On the bike screen: Ride to (top right) → Search (typing works only when the bike is parked), the place waiting from your phone, or Recent (your last 10 places, kept only on your phone). Pick one → Start for turn-by-turn directions, with every RWB rider still on the map.
 If RWB's free search limit for the month or the day is reached, use Google Maps instead. Ride to needs the latest RWB app from Google Play.

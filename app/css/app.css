@@ -3306,3 +3306,8 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 .rt-card p{margin:2px 0}
 .rt-big{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--grad-o,var(--orange));color:#fff}
 .rt-acts{display:grid;gap:10px}
+/* Ride to… inside the Share sheet */
+.trk-rt{margin:0 0 12px;border:1px solid var(--line);border-radius:14px;padding:2px 6px}
+.trk-rt .rt-set{cursor:default}
+.rt-open{background:none;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;flex:1}
+.trk-rt .rt-x{flex:none}
