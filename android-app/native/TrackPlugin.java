@@ -124,6 +124,22 @@ public class TrackPlugin extends Plugin {
         JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
     }
 
+    /** Group ride plan (Part 3): { name, addr, lat, lng, placeId, stops: [{name, lat, lng, placeId}], event, title }
+        → waits 6 h for the bike screen like navSet; the bike screen routes through the stops. */
+    @PluginMethod
+    public void navPlan(PluginCall call) {
+        NavPlaces.Place p = new NavPlaces.Place();
+        p.name = call.getString("name", "Destination"); p.addr = call.getString("addr"); p.id = call.getString("placeId");
+        if (p.id != null && p.id.isEmpty()) p.id = null;
+        p.lat = num(call, "lat"); p.lng = num(call, "lng");
+        if (!p.hasLL()) { call.reject("No location", "none"); return; }
+        try { p.stops = NavPlaces.cleanStops(call.getArray("stops")); } catch (Exception e) { p.stops = null; }
+        Integer ev = call.getInt("event"); p.event = ev == null ? 0 : ev;
+        p.title = call.getString("title"); p.planAt = call.getString("planAt");
+        NavPlaces.setWaiting(getContext(), p);
+        JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
+    }
+
     /** Pick a route (Part 2): { lat, lng, placeId?, olat?, olng? } (the place; where you are, else the phone finds out)
         → { routes: [{ token, s, m, via, poly, label, text }], olat, olng }. Reject codes: key, net, here (no GPS), none, google:N.
         The web app gets a server pass first (file 116, api.navRoutePass). */
