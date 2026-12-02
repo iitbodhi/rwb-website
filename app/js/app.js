@@ -7736,7 +7736,7 @@ function rideToCard(p, after) {
         const note = msg => { box.innerHTML = `<p class="small muted rt-msg">${esc(msg)} Google will pick the route when you start.</p>`; };
         const paint = () => {
             const on = getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || '#f0712f';
-            lines.forEach((l, i) => { l.setStyle({ color: i === sel ? on : '#8c8c8c', weight: i === sel ? 6 : 4, opacity: i === sel ? 1 : 0.75 }); if (i === sel) l.bringToFront(); });
+            lines.forEach((l, i) => { l.setStyle({ color: i === sel ? on : '#8c8c8c', weight: i === sel ? 6 : 4, opacity: i === sel ? 1 : 0.75 }); if (i === sel && l._path) l.bringToFront(); });
             box.querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === sel)));
         };
         const draw = async () => {
@@ -7745,12 +7745,14 @@ function rideToCard(p, after) {
             let L; try { L = trk.L || await loadLeaflet(); } catch { box.querySelector('.rt-rmap').remove(); return; }
             const el = box.querySelector('.rt-rmap'); if (!el?.isConnected) return;
             const map = L.map(el, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+            const bounds = L.latLngBounds(routes.flatMap(r => r.pts).concat([[p.lat, p.lng]]));
+            map.fitBounds(bounds, { padding: [18, 18] });   /* the map needs a view before lines can be drawn */
             trkTiles(L, map, {});
             lines = routes.map((r, i) => L.polyline(r.pts, { interactive: true }).on('click', () => { sel = i; paint(); }).addTo(map));
             if (origin) L.circleMarker([origin.lat, origin.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
             L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#e53935', fillOpacity: 1 }).addTo(map);
             paint();
-            const fit = () => { map.invalidateSize(); const b = L.latLngBounds(routes.flatMap(r => r.pts)); if (b.isValid()) map.fitBounds(b, { padding: [18, 18] }); };
+            const fit = () => { if (!el.isConnected) return; map.invalidateSize(); map.fitBounds(bounds, { padding: [18, 18] }); };
             fit(); setTimeout(fit, 260);
         };
         if (canRoute) rtRoutes(p).then(r => {
