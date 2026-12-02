@@ -53,15 +53,15 @@ If RWB's free search limit for the month or the day is reached, use Google Maps 
 ## Pick a route: choose which road to take before you ride (2–3 motorcycle routes)
 k: pick a route, choose route, which road, route options, alternative route, other route, via, highway, fastest route, route choice, change route
 b: app
-When you pick a place in Ride to, the Ride to card shows "Pick a route": 2–3 motorcycle routes from Google on a small map, each with the time, the km and the main road ("via NH 10"). "Best route" is Google's first choice. Tap a route (or its line on the map), then "Ride with RWB on the bike screen": your bike screen follows that route.
+When you pick a place in Ride to, the Ride to card shows "Pick a route": 2–3 motorcycle routes from Google on a small map, each with the time, the km and the main road ("via NH 10"). "Best route" is Google's first choice. Tap a route (or its line on the map), then "Start ride on phone" (directions in the RWB app) or "Ride on the bike screen": both follow that route.
 On the bike screen the Start card shows the routes as rows with lines on the map: tap one, then Start. A route picked on your phone shows there for 30 minutes; after that, or if you've moved 2 km or more, the bike screen works the routes out again.
 Google may still switch to a better road if traffic or a closure changes things on the way: that's normal. If RWB's free route limit for the month or the day is reached, just tap Start and Google picks the route.
 
-## Ride plan: where an RWB event ride goes and its stops (group ride plan)
-k: ride plan, group ride plan, route plan, stops, tea stop, halt, destination of the ride, where are we going, navigate on bike, plan the ride, waypoints, ride lead, set the plan
+## Ride to an RWB event: directions in the RWB app (phone or bike screen)
+k: ride plan, where are we going, event destination, navigate, navigation, directions, start ride on phone, turn by turn, gps, navigate on bike, route to the event, google maps
 b: app
-The RWB team (admins and coordinators) sets the ride plan on the event page: Ride plan → Set the ride plan → pick where the ride goes (search a place, or paste a Google Maps link, a WhatsApp location or "22.57, 88.36"), Add a stop (up to 8, move them with ↑ ↓, ✕ removes one) → Save ride plan. Edit changes it; Remove ride plan takes it off. "Share plan" sends it to WhatsApp with a Google Maps link and the RWB event link.
-Members see it on the event page. "Navigate on bike" keeps it for the bike screen, then opens Share for that ride; "Google Maps" gives directions with the same stops. Going to a ride that's on now? The bike screen opens on "RWB ride: <place>" → Start (rows let you start from a later stop or go straight to the end); directions carry on stop by stop. The stops also show as pins on the Track map. Needs the latest RWB app from Google Play.
+Every RWB event with a place shows "Ride to" on the event page. Tap "Start ride on phone" for turn-by-turn directions with voice inside the RWB app (Google's map, motorcycle routes, every RWB rider sharing on Track as a pin); you can share your live location for the ride at the same time. "On the bike screen" gets it ready for Android Auto: open RWB there and tap Start. If you're Going to an event that's on now, the bike screen offers it by itself. End stops the directions (Back works too).
+The RWB team sets the place with Ride to → Set / Change (search, or paste a Google Maps link, a WhatsApp location or "22.57, 88.36"); an event's map link is used by itself. No stops: one destination per event. On Track, tap a rider → Directions to ride to them (it follows them as they move). Needs the latest RWB app from Google Play; older copies open Google Maps.
 
 ## Track ride lines: recent rides, ride replay, delete my ride line
 k: ride history, route replay, playback, recent rides, past ride, ride path, line, delete ride

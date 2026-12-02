@@ -2539,12 +2539,13 @@ async function eventPage(e) {
         'evt-pm': b => { const p = people.find(x => String(x.member_id) === b.dataset.m); if (p) evtTeamPick(e, { member_id: p.member_id, full_name: p.full_name, nickname: p.nickname, avatar_url: p.avatar_url, on_app: p.on_app, status: 'going', guests: p.guests }); },
         'evt-copy': () => evtShareList(e, going),
         'evt-track-share': () => shareSheet(e.id, e.title),
-        'plan-edit': () => planEditor(e), 'plan-bike': () => planBike(e), 'plan-share': () => planShare(e),
+        'plan-edit': () => planEditor(e), 'plan-bike': b => busy(b, () => planBike(e)), 'plan-phone': b => busy(b, () => planPhone(e)), 'plan-gm': b => busy(b, () => planGm(e)), 'plan-share': () => planShare(e),
         'evt-cancel': b => { if (confirmBox(`Cancel “${e.title}”? Everyone gets a notification.`)) busy(b, async () => { await api.saveEvent({ id: e.id, status: 'cancelled' }); await loadEvents(true); toast('Event cancelled'); render(); }); },
         'evt-del': b => { if (confirmBox(`Delete “${e.title}” with its RSVPs and expenses? This can't be undone.`)) busy(b, async () => { if (e.cover_url) await api.eventCover(e.id, null).catch(() => {}); await api.deleteEvent(e.id); await loadEvents(true); location.hash = '#events'; toast('Deleted'); }); }
     };
     const g = $('#evt-guest'); if (g) g.onchange = () => busy(null, async () => { try { await api.rsvp(e.id, 'going', g.checked ? 1 : 0); } catch (er) { g.checked = false; throw er; } delete state.evPeople[e.id]; await loadEvents(true); toast(g.checked ? 'Guest added' : 'Guest removed'); render(); });
     if (!fam && cached && (me || mod)) drawExpenses(e, going, myUid);
+    planFromLink(e);
     const attSum = $('#att-sum'); if (attSum) api.attendance(e.id).then(r => { if (!stillHere(n)) return; const a = r.filter(x => x.attended).length, g = r.filter(x => x.going).length; attSum.textContent = a ? `${a} attended${g ? ` · ${g} were going` : ''}` : `Not marked yet${g ? ` · ${g} were going` : ''}`; }).catch(() => { attSum.textContent = ''; });
     const dsc = $('#evt-desc'), more = $('#evt-more');   /* About: 3 lines, Show more / Show less */
     if (dsc && more) { if (dsc.scrollHeight > dsc.clientHeight + 4) { more.hidden = false; more.onclick = () => { const open = dsc.classList.toggle('clamp'); more.textContent = open ? 'Show more' : 'Show less'; }; } else dsc.classList.remove('clamp'); }
@@ -2552,7 +2553,7 @@ async function eventPage(e) {
 /* ---- WhatsApp sharing: only admins and coordinators (members open the event in the app) ---- */
 function eventShareText(e, heads) {
     const pl = planOf(e);
-    return `📅 *${e.title}*${e.tag ? ` · ${e.tag}` : ''}\n🗓 ${evtWhen(e)}${e.location ? `\n📍 ${e.location}${mapsUrl(e) ? '\n🗺 ' + mapsUrl(e) : ''}` : ''}${pl ? `\n🧭 Ride to ${pl.dest.name}${pl.stops?.length ? ' via ' + pl.stops.map(x => x.name).join(', ') : ''}` : ''}${e.capacity ? `\n🎟 ${Math.max(e.capacity - heads, 0)} of ${e.capacity} slots left` : heads ? `\n🏍️ ${heads} going` : ''}${e.description ? `\n\n${e.description}` : ''}\n\n👉 Join in the RWB App: https://roninwb.in/app/#events/${e.id}`;
+    return `📅 *${e.title}*${e.tag ? ` · ${e.tag}` : ''}\n🗓 ${evtWhen(e)}${e.location ? `\n📍 ${e.location}${mapsUrl(e) ? '\n🗺 ' + mapsUrl(e) : ''}` : ''}${pl && !e.location ? `\n🧭 Ride to ${pl.dest.name}` : ''}${e.capacity ? `\n🎟 ${Math.max(e.capacity - heads, 0)} of ${e.capacity} slots left` : heads ? `\n🏍️ ${heads} going` : ''}${e.description ? `\n\n${e.description}` : ''}\n\n👉 Join in the RWB App: https://roninwb.in/app/#events/${e.id}`;
 }
 /* The event's share card: a 1080×1350 picture (fits WhatsApp, Instagram and Facebook) with the cover, title, date, place
    and slots, shared with the event text through the phone's share menu (admins and coordinators only). */
@@ -7518,7 +7519,7 @@ function shareSheet(eventId = null, eventTitle = '') {
         if (rtBox) RT().navGet().then(r => {
             if (!rtBox.isConnected) return;
             const d = r?.dest, back = () => shareSheet(eventId, eventTitle);
-            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>${d.stops?.length ? `${d.stops.length} stop${d.stops.length === 1 ? '' : 's'} · ` : d.routeVia && Date.now() - (d.routeAt || 0) < RT_FRESH ? `via ${esc(d.routeVia)} · ` : ''}Ready for your bike screen · Change</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
+            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>${d.routeVia && Date.now() - (d.routeAt || 0) < RT_FRESH ? `via ${esc(d.routeVia)} · ` : ''}Ready for your bike screen · Change</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
                 : `<button type="button" class="rt-row" data-x="rt"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Ride to…</b><small>Pick where you're riding</small></span></button>`;
             rtBox.querySelector('[data-x=rt]').onclick = () => rideToSheet(back);
             const x = rtBox.querySelector('[data-x=rtx]'); if (x) x.onclick = () => RT().navClear({}).catch(() => {}).then(back);
@@ -7637,7 +7638,7 @@ const rtStore = { dest: null, recent: [{ name: 'Digha Sea Beach', addr: 'Digha, 
 const RT = () => rtDemo() ? {
     navGet: async () => ({ ...rtStore }), navClear: async () => { rtStore.dest = null; },
     navSet: async p => { rtStore.dest = p; rtStore.recent = [p, ...rtStore.recent.filter(x => x.name !== p.name)].slice(0, 10); return { ok: true }; },
-    navPlan: async p => { rtStore.dest = p; return { ok: true }; }, navParse: async ({ text }) => planParse(text) || { none: true },
+    navPlan: async p => { rtStore.dest = p; return { ok: true }; }, navPhone: async p => toast(`RWB directions to ${p.name} would open here`), navNow: async () => ({ on: false }), navParse: async ({ text }) => planParse(text) || { none: true },
     placeSearch: async ({ q }) => { await new Promise(r => setTimeout(r, 300)); return { list: RT_DEMO.filter(x => x.name.toLowerCase().includes(q.toLowerCase().slice(0, 3))) }; },
     placePick: async ({ placeId }) => RT_DEMO.find(x => x.placeId === placeId), placeFind: async () => RT_DEMO[0],
     navShared: async () => ({}), mapsNav: async () => toast('Google Maps would open here'), addListener: async () => {},
@@ -7696,7 +7697,7 @@ async function rideToSheet(after) {
         body.addEventListener('click', async e => {
             const b = e.target.closest('.rt-row'); if (!b) return;
             if (b.dataset.r != null) return rideToCard(recent[+b.dataset.r], after);
-            if (b.dataset.d != null) { if (dest.stops?.length) { toast('Ready: open RWB on your bike screen and tap Start'); return after ? after() : closeSheet(); } return rideToCard(dest, after); }
+            if (b.dataset.d != null) return rideToCard(dest, after);
             const p = list[+b.dataset.p]; if (!p) return;
             b.classList.add('busy');
             try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; rideToCard(place, after); }
@@ -7732,8 +7733,8 @@ function rideToCard(p, after) {
     const d = rtDist(p), canRoute = navHas('navRoutes');
     openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
         ${canRoute ? `<div class="rt-routes"><p class="st-title">Pick a route</p><div class="rt-rbody">${SKEL(2)}</div></div>` : ''}
-        <div class="rt-acts"><button type="button" class="btn" data-x="bike">Ride with RWB on the bike screen</button>
-        <button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button></div>`, body => {
+        <div class="rt-acts">${navHas('navPhone') ? '<button type="button" class="btn" data-x="phone">Start ride on phone</button>' : ''}<button type="button" class="btn${navHas('navPhone') ? ' ghost' : ''}" data-x="bike">Ride on the bike screen</button>
+        ${navHas('navPhone') ? '' : '<button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button>'}</div>`, body => {
         let routes = [], sel = 0, origin = null, lines = [];
         const box = body.querySelector('.rt-rbody');
         const note = msg => { box.innerHTML = `<p class="small muted rt-msg">${esc(msg)} Google will pick the route when you start.</p>`; };
@@ -7767,14 +7768,16 @@ function rideToCard(p, after) {
         }).catch(e => { if (box.isConnected) note((RT_WHY[e?.code] || "Couldn't get routes right now.") + (isAdmin() && e?.message && !RT_WHY[e?.code] ? ` (${e.message})` : '')); });
         body.querySelector('[data-x=bike]').onclick = async () => {
             const r = routes[sel];
-            const route = r?.token ? { routeToken: r.token, routeText: `${durTxt(r.s * 1000)} · ${distTxt(r.m)}${r.via ? ' · via ' + r.via : ''}`, routeVia: r.via || '', routePoly: r.poly || '',
+            const route = r?.token ? { routeToken: r.token, routeText: `${durTxt(r.s * 1000)} · ${distTxt(r.m)}${r.via ? ' · via ' + r.via : ''}`, routeVia: r.via || '', routePoly: r.poly || '', routeM: r.m || 0, routeS: r.s || 0,
                 ...(origin ? { routeLat: origin.lat, routeLng: origin.lng } : {}), routeAt: Date.now() } : {};
             try { await RT().navSet({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, placeId: p.placeId || '', ...route }); }
             catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
             toast(r?.via ? `Ready: via ${r.via}. Open RWB on your bike screen and tap Start` : 'Ready: open RWB on your bike screen and tap Start');
             if (after) after(); else closeSheet();
         };
-        body.querySelector('[data-x=gm]').onclick = () => { RT().mapsNav({ lat: p.lat, lng: p.lng }).catch(() => {}); closeSheet(); };
+        body.querySelector('[data-x=gm]')?.addEventListener('click', () => { RT().mapsNav({ lat: p.lat, lng: p.lng }).catch(() => {}); closeSheet(); });
+        body.querySelector('[data-x=phone]')?.addEventListener('click', () => { const r = routes[sel];
+            phoneGo({ name: p.name, lat: p.lat, lng: p.lng, placeId: p.placeId || '', routeToken: r?.token || '' }); });
     });
 }
 /* Share → RWB (Google Maps place, WhatsApp location, geo: link): open the Ride to card */
@@ -8285,9 +8288,10 @@ function openRider(k) {
         ${r.note && !sos ? `<p class="trk-note-txt big">“${esc(r.note)}”</p>` : ''}
         ${sos ? '' : `<div class="rs-grid">${isFam() ? '' : stat(st.k === 'move' ? st.kmh : 0, 'km/h now')}${stat(avgKmh(r) || '–', 'avg km/h')}
             ${stat(rideKm(r) || '0 km', 'this ride')}${stat(r.since ? durTxt(Date.now() - Date.parse(r.since)).replace(' h', 'h').replace(' min', 'm') : '–', r.until && Date.parse(r.until) - Date.now() <= 11 * 36e5 ? 'till ' + new Date(r.until).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'sharing for')}${stat(here && !mine ? distTxt(distM(here, r)) : '–', mine ? 'that’s you' : 'from you')}</div>`}
-        <div class="btns rs-btns">${r.phone ? `<a class="btn" href="tel:+91${esc(r.phone)}">📞 Call</a>` : ''}<a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}" target="_blank" rel="noopener">🧭 Directions</a>${!sos && !mine ? `<button class="btn ghost" data-x="follow">${trk.follow === r.id ? '✓ Following' : '🎯 Follow'}</button>` : ''}</div>
+        <div class="btns rs-btns">${r.phone ? `<a class="btn" href="tel:+91${esc(r.phone)}">📞 Call</a>` : ''}${navHas('navPhone') && !mine ? '<button class="btn ghost" data-x="dir">🧭 Directions</button>' : `<a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}" target="_blank" rel="noopener">🧭 Directions</a>`}${!sos && !mine ? `<button class="btn ghost" data-x="follow">${trk.follow === r.id ? '✓ Following' : '🎯 Follow'}</button>` : ''}</div>
         ${sos && (mine || d.staff) ? `<button class="btn ${mine ? '' : 'ghost'} block" data-x="safe" style="margin-top:12px">${mine ? "✅ I'm safe now" : '✅ Mark as resolved'}</button>` : ''}`, body => {
         body.querySelector('[data-x=safe]')?.addEventListener('click', e => busy(e.currentTarget, async () => { await api.trackSosResolve(r.id); closeSheet(); toast('SOS closed. The RWB team is told.'); refreshTrack(); }));
+        body.querySelector('[data-x=dir]')?.addEventListener('click', () => { closeSheet(); RT().navPhone({ name: rName(r), lat: r.lat, lng: r.lng, rider: sos ? 0 : r.id }).catch(() => toast("Couldn't open directions", true)); });
         body.querySelector('[data-x=follow]')?.addEventListener('click', () => { closeSheet(); trkFollow(trk.follow === r.id ? null : r.id); if (trk.follow) trk.map?.setView([r.lat, r.lng], Math.max(trk.map.getZoom(), 15)); });
     });
 }
@@ -8340,42 +8344,83 @@ function rideLive(e) {
 }
 
 
-/* ---------- Group ride plan (Android Auto Part 3, Dec 2026, file 117) ----------
-   The ride lead (admins / coordinators) sets where an event ride goes and its stops once (events.ride_plan, saved by
-   event_ride_plan). Members see it on the event page: Navigate on bike (the place + stops wait for the bike screen,
-   RwbTrack.navPlan, Play build with it), Google Maps (directions with the stops), and the pins on the Track map.
-   The bike screen also opens on "RWB ride: <place>" by itself for a live event the rider is Going to (track_car view). */
+/* ---------- Ride to an RWB event (Android Auto Part 3, Dec 2026, files 117 + 118) ----------
+   One destination per event (no stops: Bodhi, 2 Dec 2026): events.ride_plan = {dest, link?, by, at}, set by the team
+   (event_ride_plan). An event with only a map link (e.map_url) still works: the link is read on the phone (the Play
+   build follows short links), and when a team member opens the event in the app the place is saved as its plan by
+   itself, so the bike screen offers it too. Riders: Start ride on phone (RWB's own turn-by-turn, NavActivity), On the
+   bike screen (navPlan), Google Maps only when the build has neither. */
 const planOf = e => e?.ride_plan?.dest ? e.ride_plan : null;
 const FLAG_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
-function planGmaps(p) {
-    const ll = x => `${x.lat},${x.lng}`;
-    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ll(p.dest))}${p.dest.place_id ? '&destination_place_id=' + encodeURIComponent(p.dest.place_id) : ''}`
-        + `${p.stops?.length ? '&waypoints=' + encodeURIComponent(p.stops.map(ll).join('|')) : ''}&travelmode=two-wheeler`;
+const destCache = {};
+const destUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.lat + ',' + p.lng)}${p.place_id ? '&destination_place_id=' + encodeURIComponent(p.place_id) : ''}&travelmode=two-wheeler`;
+/* where the event ride goes: the plan, else its map link read now ({name, lat, lng, place_id?, addr?} or null) */
+async function eventDest(e) {
+    const p = planOf(e); if (p && (!p.link || p.link === e.map_url || !e.map_url)) return p.dest;
+    if (!e.map_url) return p?.dest || null;
+    const key = e.map_url; if (destCache[key] !== undefined) return destCache[key] || p?.dest || null;
+    let r = null;
+    if (navHas('navParse')) { try { r = await RT().navParse({ text: e.map_url }); } catch { r = null; } }
+    if (!r || r.lat == null) r = planParse(e.map_url) || r;
+    if ((!r || r.lat == null) && r?.q && navHas('placeSearch') && await rtPass()) {
+        try { const f = await RT().placeFind({ q: r.q, token: rto.token, ...rtHere() }); rto.token = null; if (f?.lat != null) r = f; } catch { rto.token = null; }
+    }
+    const d = r?.lat != null ? planPt({ ...r, name: e.location || r.name || e.title }) : null;
+    destCache[key] = d || null;
+    return d || p?.dest || null;
+}
+/* a team member opening the event: a map link without a plan (or a changed link) becomes the plan, quietly */
+async function planFromLink(e) {
+    if (!isMod() || isFam() || !e.map_url || e.status !== 'live' || evtPast(e) || planFromLink.busy) return;
+    const p = planOf(e); if (p && (!p.link || p.link === e.map_url)) return;
+    planFromLink.busy = true;
+    try { const d = await eventDest(e); if (!d) return;
+        e.ride_plan = await api.eventRidePlan(e.id, { dest: d, link: e.map_url }); loadEvents(true).catch(() => {});
+        if (location.hash === '#events/' + e.id) render(); }
+    catch { /* older server: the link still works when tapped */ } finally { planFromLink.busy = false; }
 }
 function ridePlanSec(e) {
     const p = planOf(e), fam = isFam(), mod = isMod() && !fam, past = evtPast(e), live = e.status === 'live';
-    const edit = mod && live && !past;
-    if (!p) return edit ? `<section class="section"><div class="evt-whohead"><h2>Ride plan</h2></div><button class="card tap rp-empty" data-act="plan-edit"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Set the ride plan</b><small>Where the ride goes and the stops</small></span><span class="chev">›</span></button></section>` : '';
-    const stops = p.stops || [], bike = !fam && live && !past && navHas('navPlan');
-    const pt = (x, n) => `<li><span class="rp-n${n ? '' : ' end'}">${n || FLAG_ICON}</span><span class="rt-tx"><b>${esc(x.name)}</b>${x.addr ? `<small>${esc(x.addr)}</small>` : ''}</span></li>`;
-    return `<section class="section"><div class="evt-whohead rp-head"><h2>Ride plan</h2>${edit ? '<button class="btn sm ghost" data-act="plan-edit">Edit</button>' : ''}</div>
-        <div class="card rp-card"><ol class="rp-steps">${stops.map((x, i) => pt(x, i + 1)).join('')}${pt(p.dest, 0)}</ol>
-            ${p.by ? `<p class="small muted rp-by">Set by ${esc(p.by)}${p.at ? ' · ' + esc(timeAgo(p.at)) : ''}</p>` : ''}
-            ${live && !past ? `<div class="rp-acts">${bike ? '<button class="btn" data-act="plan-bike">Navigate on bike</button>' : ''}<a class="btn${bike ? ' ghost' : ''}" href="${esc(planGmaps(p))}" target="_blank" rel="noopener">Google Maps</a>${mod ? '<button class="btn ghost" data-act="plan-share">Share plan</button>' : ''}</div>` : ''}
+    const edit = mod && live && !past, has = p || e.map_url;
+    if (!has) return edit ? `<section class="section"><div class="evt-whohead"><h2>Ride to</h2></div><button class="card tap rp-empty" data-act="plan-edit"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Set where the ride goes</b><small>Riders get directions in the RWB app</small></span><span class="chev">›</span></button></section>` : '';
+    if (!live || past) return '';
+    const d = p?.dest || { name: e.location || 'Event location' };
+    const phone = !fam && navHas('navPhone'), bike = !fam && navHas('navPlan');
+    return `<section class="section"><div class="evt-whohead rp-head"><h2>Ride to</h2>${edit ? `<button class="btn sm ghost" data-act="plan-edit">${p ? 'Change' : 'Set'}</button>` : ''}</div>
+        <div class="card rp-card"><div class="rp-dest"><span class="rp-n end">${FLAG_ICON}</span><span class="rt-tx"><b>${esc(d.name)}</b>${d.addr ? `<small>${esc(d.addr)}</small>` : ''}</span></div>
+            <div class="rp-acts">${phone ? '<button class="btn" data-act="plan-phone">Start ride on phone</button>' : ''}${bike ? `<button class="btn${phone ? ' ghost' : ''}" data-act="plan-bike">On the bike screen</button>` : ''}
+            ${phone ? '' : `<button class="btn${bike ? ' ghost' : ''}" data-act="plan-gm">Google Maps</button>`}${mod ? '<button class="btn ghost" data-act="plan-share">Share</button>' : ''}</div>
         </div></section>`;
 }
-/* the plan waits on this phone for the bike screen (6 h), then straight on to sharing for this ride */
+const destOr = async e => { const d = await eventDest(e); if (!d) toast("Couldn't find the place in this event's map link", true); return d; };
 async function planBike(e) {
-    const p = planOf(e); if (!p) return;
-    const pt = x => ({ name: x.name, lat: x.lat, lng: x.lng, placeId: x.place_id || '' });
-    try { await RT().navPlan({ ...pt(p.dest), addr: p.dest.addr || '', stops: (p.stops || []).map(pt), event: e.id, title: 'RWB ride: ' + p.dest.name, planAt: p.at || '' }); }
+    const d = await destOr(e); if (!d) return;
+    try { await RT().navPlan({ name: d.name, addr: d.addr || '', lat: d.lat, lng: d.lng, placeId: d.place_id || '', event: e.id, title: 'RWB ride: ' + d.name, planAt: e.ride_plan?.at || '' }); }
     catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
     toast('Ready: open RWB on your bike screen and tap Start');
     if (!sharing()) shareSheet(e.id, e.title);
 }
+async function planPhone(e) {
+    const d = await destOr(e); if (!d) return;
+    phoneGo({ name: d.name, lat: d.lat, lng: d.lng, placeId: d.place_id || '' }, e);
+}
+async function planGm(e) { const d = await destOr(e); if (d) window.open(destUrl(d), '_blank', 'noopener'); }
+/* RWB's turn-by-turn on this phone; not sharing yet? one tap shares your live location for the ride too */
+function phoneGo(p, e = null) {
+    const go = () => { closeSheet(); RT().navPhone(p).catch(() => toast("Couldn't open directions. Update the RWB app from Google Play", true)); };
+    if (sharing() || isFam()) return go();
+    openSheet('Start ride', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name)}</h3>${rtDist(p) ? `<p class="small">${esc(rtDist(p))} away (straight line)</p>` : ''}</div></div>
+        <label class="switch rp-share">Share my live location on Track${e ? ' for this ride' : ''}<input type="checkbox" id="rp-sh" checked></label>
+        <div class="rt-acts" style="margin-top:14px"><button type="button" class="btn" data-x="go">Start ride on phone</button></div>`, body => {
+        body.querySelector('[data-x=go]').onclick = ev => busy(ev.currentTarget, async () => {
+            if (body.querySelector('#rp-sh').checked) { try { await startShare(12, e?.id ?? null, `towards ${p.name}`.slice(0, TRACK_NOTE_MAX)); } catch (er) { toast(er.message || "Couldn't start sharing", true); } }
+            go();
+        });
+    });
+}
 function planShare(e) {
-    const p = planOf(e); if (!p) return;
-    const text = `🧭 *Ride plan: ${e.title}*\n🗓 ${evtWhen(e)}\n\n${(p.stops || []).map((x, i) => `${i + 1}. ${x.name}`).join('\n')}${p.stops?.length ? '\n' : ''}🏁 ${p.dest.name}\n\n🗺 Google Maps: ${planGmaps(p)}\n👉 In the RWB App (phone and bike screen): https://roninwb.in/app/#events/${e.id}`;
+    const p = planOf(e), d = p?.dest;
+    const text = `🧭 *${e.title}*\n🗓 ${evtWhen(e)}\n🏁 Ride to ${d?.name || e.location || ''}${d ? `\n🗺 ${destUrl(d)}` : e.map_url ? `\n🗺 ${e.map_url}` : ''}\n\n👉 Directions in the RWB App (phone and bike screen): https://roninwb.in/app/#events/${e.id}`;
     openWA(waShare(text));
 }
 /* a pasted link or "lat, lng" read on the phone (browsers and older builds; the Play build also follows short links) */
@@ -8390,45 +8435,30 @@ function planParse(text) {
     return { ...ll, name: (pl ? pl[1].replace(/\+/g, ' ') : first || '').slice(0, 80) };
 }
 const planPt = p => ({ name: (p.name || 'Place').slice(0, 80), lat: p.lat, lng: p.lng, ...(p.placeId || p.place_id ? { place_id: p.placeId || p.place_id } : {}), ...(p.addr ? { addr: p.addr } : {}) });
-/* the ride lead's editor: the destination, up to 8 stops in order (↑ ↓ ✕), Save / Remove */
-function planEditor(e, draft) {
+/* the team: pick (or change / remove) where the ride goes */
+function planEditor(e) {
     const old = planOf(e);
-    const d = draft || { dest: old?.dest || null, stops: [...(old?.stops || [])] };
-    const back = () => planEditor(e, d);
-    const row = (x, i) => `<div class="rt-row rp-erow"><span class="rp-n">${i + 1}</span><span class="rt-tx"><b>${esc(x.name)}</b>${x.addr ? `<small>${esc(x.addr)}</small>` : ''}</span>
-        <span class="rp-mv"><button type="button" data-up="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button type="button" data-dn="${i}" aria-label="Move down"${i < d.stops.length - 1 ? '' : ' disabled'}>↓</button><button type="button" data-rm="${i}" aria-label="Remove ${esc(x.name)}">✕</button></span></div>`;
-    openSheet('Ride plan', `<p class="small muted" style="margin:-4px 0 10px">${esc(e.title)}</p>
-        <p class="st-title">Where the ride goes</p>
-        <div class="rt-list rp-box"><button type="button" class="rt-row" data-x="dest"><span class="rt-ic">${d.dest ? FLAG_ICON : RT_ICON}</span><span class="rt-tx"><b>${d.dest ? esc(d.dest.name) : 'Pick the destination'}</b>${d.dest ? `<small>${esc(d.dest.addr || 'Change')}</small>` : ''}</span><span class="chev">›</span></button></div>
-        <p class="st-title">Stops on the way${d.stops.length ? ` <span class="muted">${d.stops.length}/8</span>` : ''}</p>
-        <div class="rt-list rp-box">${d.stops.map(row).join('')}${d.stops.length < 8 ? `<button type="button" class="rt-row" data-x="add"><span class="rt-ic">＋</span><span class="rt-tx"><b>Add a stop</b></span></button>` : ''}</div>
-        <div class="rt-acts" style="margin-top:16px"><button type="button" class="btn" data-x="save"${d.dest ? '' : ' disabled'}>Save ride plan</button>${old ? '<button type="button" class="btn ghost" data-x="del">Remove ride plan</button>' : ''}</div>`, body => {
-        body.querySelector('[data-x=dest]').onclick = () => planFind('Where the ride goes', p => { d.dest = planPt(p); back(); }, back);
-        body.querySelector('[data-x=add]')?.addEventListener('click', () => planFind('Add a stop', p => { d.stops.push(planPt(p)); back(); }, back));
-        body.querySelectorAll('[data-up],[data-dn],[data-rm]').forEach(b => b.onclick = () => {
-            const i = +(b.dataset.up ?? b.dataset.dn ?? b.dataset.rm), j = b.dataset.up != null ? i - 1 : i + 1;
-            if (b.dataset.rm != null) d.stops.splice(i, 1); else [d.stops[i], d.stops[j]] = [d.stops[j], d.stops[i]];
-            back();
-        });
-        const saved = async (plan, msg) => { e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet(); toast(msg); if (location.hash === '#events/' + e.id) render(); };
-        body.querySelector('[data-x=save]').onclick = ev => busy(ev.currentTarget, async () => saved(await api.eventRidePlan(e.id, { dest: d.dest, stops: d.stops }), 'Ride plan saved'));
-        body.querySelector('[data-x=del]')?.addEventListener('click', ev => { if (confirmBox('Remove the ride plan from this event?')) busy(ev.currentTarget, async () => { await api.eventRidePlan(e.id, null); await saved(null, 'Ride plan removed'); }); });
-    });
+    planFind(old ? 'Change where the ride goes' : 'Where the ride goes', place => busy(null, async () => {
+        const plan = await api.eventRidePlan(e.id, { dest: planPt(place) });
+        e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet(); toast('Saved: riders get directions to ' + plan.dest.name);
+        if (location.hash === '#events/' + e.id) render();
+    }), closeSheet, old ? async () => { if (!confirmBox('Remove where the ride goes? Riders keep the event map link.')) return;
+        await busy(null, async () => { await api.eventRidePlan(e.id, null); e.ride_plan = null; await loadEvents(true).catch(() => {}); closeSheet(); toast('Removed'); render(); }); } : null);
 }
 /* find one place: search (Play build: Google Places, file 115 passes) or paste a map link / WhatsApp location / "lat, lng" */
-function planFind(title, done, back) {
+function planFind(title, done, back, remove = null) {
     const canSearch = navHas('placeSearch');
     rto.q = ''; rto.seq++;
     openSheet(title, `${canSearch ? `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rp-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div><div id="rp-res" class="rt-list" aria-live="polite"></div>` : ''}
         <p class="st-title">${canSearch ? 'Or paste' : 'Paste'} a map link</p>
         <div class="rp-paste"><input id="rp-link" type="text" autocomplete="off" placeholder="Google Maps link, WhatsApp location or 22.57, 88.36" aria-label="Map link or location"><button type="button" class="btn sm" data-x="use">Use</button></div>
         <div id="rp-got"></div>
-        <button type="button" class="btn ghost block" data-x="back" style="margin-top:14px">‹ Back</button>`, body => {
-        body.querySelector('[data-x=back]').onclick = back;
+        ${remove ? '<button type="button" class="btn ghost block" data-x="rm" style="margin-top:14px">Remove</button>' : ''}`, body => {
+        body.querySelector('[data-x=rm]')?.addEventListener('click', remove);
         const got = body.querySelector('#rp-got'), link = body.querySelector('#rp-link');
         /* a place from a link: the name can be fixed before it's used */
         const confirmPlace = p => {
-            got.innerHTML = `<div class="rp-got"><label class="small muted">Name<input id="rp-name" maxlength="80" value="${esc(p.name && p.name !== 'Shared place' ? p.name : '')}" placeholder="e.g. Siliguri tea stop"></label>
+            got.innerHTML = `<div class="rp-got"><label class="small muted">Name<input id="rp-name" maxlength="80" value="${esc(p.name && p.name !== 'Shared place' ? p.name : '')}" placeholder="e.g. Netarhat"></label>
                 <p class="small muted">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}${rtDist(p) ? ' · ' + esc(rtDist(p)) + ' away' : ''}</p><button type="button" class="btn block" data-x="ok">Use this place</button></div>`;
             const nm = got.querySelector('#rp-name');
             got.querySelector('[data-x=ok]').onclick = () => { const n = nm.value.trim(); if (!n) { nm.focus(); return toast('Give the place a name', true); } done({ ...p, name: n }); };
@@ -8467,8 +8497,7 @@ function planFind(title, done, back) {
         setTimeout(() => q.focus(), 60);
     });
 }
-/* Track map: the stops (numbered) and the end (flag) of every RWB event ride on now that has a plan; with an event
-   picked on the map, only that ride's plan */
+/* Track map: a flag where each RWB event ride on now is going (someone riding it / I'm Going), or the picked event's */
 function drawPlans(d) {
     const L = trk.L, map = trk.map; if (!L || !map) return;
     const live = (state.evd?.events || []).filter(e => planOf(e) && eventsNow().includes(e));
@@ -8480,13 +8509,10 @@ function drawPlans(d) {
     if (trk.plans) { map.removeLayer(trk.plans); trk.plans = null; }
     if (!show.length) return;
     const g = trk.plans = L.layerGroup().addTo(map);
-    const pin = (x, html, cls, tip) => L.marker([x.lat, x.lng], { zIndexOffset: 200, keyboard: false, icon: L.divIcon({ className: 'rp-pin-wrap', iconSize: [28, 28], iconAnchor: [14, 14], html: `<span class="rp-pin ${cls}">${html}</span>` }) })
-        .bindTooltip(tip, { direction: 'top', offset: [0, -12] }).addTo(g);
-    show.forEach(e => { const p = planOf(e);
-        (p.stops || []).forEach((x, i) => pin(x, i + 1, '', `${esc(x.name)} · stop ${i + 1}`));
-        pin(p.dest, FLAG_ICON, 'end', `${esc(p.dest.name)} · ${esc(e.title)}`); });
+    show.forEach(e => { const p = planOf(e).dest;
+        L.marker([p.lat, p.lng], { zIndexOffset: 200, keyboard: false, icon: L.divIcon({ className: 'rp-pin-wrap', iconSize: [28, 28], iconAnchor: [14, 14], html: `<span class="rp-pin end">${FLAG_ICON}</span>` }) })
+            .bindTooltip(`${esc(p.name)} · ${esc(e.title)}`, { direction: 'top', offset: [0, -12] }).addTo(g); });
 }
-
 
 /* =================== RWB FAM: up to 3 family members per RWB member =================== */
 /* A member shares an invite (link + code). Family members sign in with any Google account and get a simple, read-only RWB App:
