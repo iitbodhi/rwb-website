@@ -6,6 +6,10 @@
 --   view  → a compact list of riders sharing now (the same people track_view shows them, FAM rules included)
 --   start → start sharing (like the Share button) and return the sharing key for the background service
 --   stop  → stop sharing
+--   nav   → asks before every turn-by-turn trip (or re-route to a moving rider) is started with Google's Navigation
+--           SDK (Google bills per trip: 7,000 free a month in India). Hard caps, so RWB is never billed:
+--           RWB-wide per month (private.config car_nav_month, default 6000), per rider per day (car_nav_rider, 25).
+--           private.config car_nav = 'off' turns car navigation off at once (the car then opens Google Maps).
 -- Keys: only a hash is stored, max 3 per Google account (oldest removed), removed on sign-out (track_car_drop),
 -- unused keys removed after 60 days. Egress: the car view is ~100 bytes per rider (track_view is ~450).
 -- Safe to run twice.
@@ -18,6 +22,14 @@ create table if not exists private.car_keys (
 );
 create index if not exists car_keys_user on private.car_keys(user_id);
 alter table private.car_keys enable row level security;
+
+create table if not exists private.car_nav_log (
+  day     date not null,
+  user_id uuid not null,
+  n       int  not null default 0,
+  primary key (day, user_id)
+);
+alter table private.car_nav_log enable row level security;
 
 create or replace function private.car_hash(p_key text) returns text
 language sql immutable set search_path = public, extensions as $$
@@ -72,6 +84,21 @@ begin
   elsif p_op = 'stop' then
     if not fam then perform public.track_stop(); end if;
     return jsonb_build_object('ok', true);
+  elsif p_op = 'nav' then
+    declare d date := (now() at time zone 'Asia/Kolkata')::date; mine int; month_n int;
+            cap_m int := coalesce((select nullif(value, '')::int from private.config where key = 'car_nav_month'), 6000);
+            cap_r int := coalesce((select nullif(value, '')::int from private.config where key = 'car_nav_rider'), 25);
+    begin
+      if coalesce((select value from private.config where key = 'car_nav'), 'on') = 'off' then return jsonb_build_object('ok', false, 'why', 'off'); end if;
+      select coalesce(sum(n), 0) into month_n from private.car_nav_log where day >= date_trunc('month', d)::date;
+      select coalesce(n, 0) into mine from private.car_nav_log where day = d and user_id = ck.user_id;
+      if month_n >= cap_m then return jsonb_build_object('ok', false, 'why', 'month'); end if;
+      if coalesce(mine, 0) >= cap_r then return jsonb_build_object('ok', false, 'why', 'rider'); end if;
+      insert into private.car_nav_log (day, user_id, n) values (d, ck.user_id, 1)
+      on conflict (day, user_id) do update set n = private.car_nav_log.n + 1;
+      delete from private.car_nav_log where day < d - 70;
+      return jsonb_build_object('ok', true, 'left', cap_m - month_n - 1);
+    end;
   elsif p_op <> 'view' then
     return jsonb_build_object('error', 'op');
   end if;
@@ -81,6 +108,7 @@ begin
     'now', floor(extract(epoch from now())),
     'fam', fam,
     'me', case when fam then null else private.first_name(m.full_name) end,
+    'nav', coalesce((select value from private.config where key = 'car_nav'), 'on') <> 'off',
     -- [id, first name, lat, lng, km/h now (null for FAM), seconds since moving, event title, me, mine (FAM's rider), ride km, phone (team only)]
     'r', coalesce((select jsonb_agg(jsonb_build_array(
             (x->>'id')::bigint, private.first_name(x->>'name'),

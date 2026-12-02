@@ -7,6 +7,7 @@
 #   RWB_KEYSTORE_B64, RWB_STORE_PASSWORD, RWB_KEY_PASSWORD   (the app's signing key: updates install over the old app)
 #   GOOGLE_SERVICES_JSON                                     (Firebase, for notifications)
 #   PLAY_SERVICE_ACCOUNT_JSON (optional)                     (Google Play: uploads each build to the Play Store)
+#   MAPS_API_KEY (optional)                                  (Google Navigation SDK: RWB Track turn-by-turn on Android Auto)
 # Repository variable PLAY_TRACK (optional): the Play Store track to upload to: internal, alpha (closed testing, the
 # default), beta (open testing) or production.
 # Without the signing key it only checks that the app builds (nothing is published).
@@ -56,6 +57,8 @@ jobs:
             echo "No GOOGLE_SERVICES_JSON secret: notifications won't work in this build" | tee -a ../build.log
           fi
       - name: Make it the RWB app
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           set -o pipefail
           RWB_KEYSTORE="${RWB_KEYSTORE:-}" node scripts/patch-android.mjs 2>&1 | tee -a ../build.log

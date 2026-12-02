@@ -38,11 +38,13 @@ final class CarApi {
     static String clear(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREFS, 0);
         String old = p.getString("key", null);
-        p.edit().clear().apply();
+        long used = p.getLong("used", 0);
+        p.edit().clear().putLong("used", used).apply();
         cache = null;
         return old;
     }
     static boolean signedIn(Context c) { return c.getSharedPreferences(PREFS, 0).getString("key", null) != null; }
+    static boolean used(Context c) { return c.getSharedPreferences(PREFS, 0).getLong("used", 0) > 0; }
     static String uid(Context c) { return c.getSharedPreferences(PREFS, 0).getString("uid", null); }
     static String url(Context c) { return c.getSharedPreferences(PREFS, 0).getString("url", null); }
     static String anon(Context c) { return c.getSharedPreferences(PREFS, 0).getString("anon", null); }
@@ -54,7 +56,7 @@ final class CarApi {
         boolean moving() { return movedS < 90; }
     }
     static final class View {
-        long fetchedAt; boolean fam; String me; long myUntil;   /* myUntil: your own sharing ends (ms), 0 = not sharing */
+        long fetchedAt; boolean fam, navOn = true; String me; long myUntil;   /* myUntil: your own sharing ends (ms), 0 = not sharing */
         List<Rider> riders = new ArrayList<>(); List<Rider> sos = new ArrayList<>();
         String error;   /* "signin": the key is gone (signed out, or another phone); "net": no internet */
         Rider find(long id) { for (Rider r : riders) if (r.id == id) return r; for (Rider r : sos) if (r.id == id) return r; return null; }
@@ -100,6 +102,7 @@ final class CarApi {
             v.error = o.optString("error", null);
             if (v.error == null) {
                 v.fam = o.optBoolean("fam", false);
+                v.navOn = o.optBoolean("nav", true);
                 v.me = o.isNull("me") ? null : o.optString("me", null);
                 JSONObject my = o.optJSONObject("my");
                 v.myUntil = my == null ? 0 : my.optLong("until", 0);

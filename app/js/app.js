@@ -7194,6 +7194,7 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     { const back = takeReturn(); if (back && state.me && !location.hash.startsWith(back)) location.hash = back; }
     if (!sharing() && NATIVE && state.me) carAdopt();
+    if (NATIVE && (state.me || state.fam)) carLink();
     if (sharing() && trk.svc) { if (trk.watch == null) startWatch(); svcCheck(); }
     else if (sharing()) { keepAwake(true); if (trk.watch == null && trk.native == null) startWatch(); gpsFix(20000).then(sendFix).catch(() => {}); }
     if (location.hash.startsWith('#track')) refreshTrack();
@@ -7218,9 +7219,13 @@ async function carLink() {
     const T = RwbTrack(); if (!NATIVE || !T) return;
     try {
         const st = await T.car({}), uid = await api.myId();
-        if (!uid || (st?.has && st.uid === uid)) return;
-        const key = await api.trackCarKey();
-        await T.car({ url: C.SUPABASE_URL, anon: C.SUPABASE_ANON_KEY, key, uid });
+        if (!uid) return;
+        if (!(st?.has && st.uid === uid)) {
+            const key = await api.trackCarKey();
+            await T.car({ url: C.SUPABASE_URL, anon: C.SUPABASE_ANON_KEY, key, uid });
+        }
+        /* used on an Android Auto screen: Google's navigation terms, once (the car screen can't show them) */
+        if (st?.used && st.terms === false && !carLink.asked) { carLink.asked = true; await T.navTerms(); }
     } catch { /* older app build, or file 114 not run yet: the car screen asks to sign in */ }
 }
 function carUnlink() {

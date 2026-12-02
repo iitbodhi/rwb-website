@@ -179,6 +179,14 @@ public class TrackPlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) { call.resolve(state()); }
 
+    /** Android Auto: Google's navigation terms (shown once, on the phone). Resolves { terms }. */
+    @PluginMethod
+    public void navTerms(PluginCall call) {
+        getActivity().runOnUiThread(() -> RwbNav.askTerms(getActivity(), () -> {
+            JSObject r = new JSObject(); r.put("terms", RwbNav.termsOk(getContext())); call.resolve(r);
+        }));
+    }
+
     /** Android Auto (RWB Track in the car): { url, anon, key, uid } saves the car key; { clear: true } forgets it and
         returns the old key (the app tells the server); {} just answers { has, uid }. */
     @PluginMethod
@@ -190,6 +198,8 @@ public class TrackPlugin extends Plugin {
             if (url != null && anon != null && key != null) CarApi.save(getContext(), url, anon, key, uid);
         }
         r.put("has", CarApi.signedIn(getContext()));
+        r.put("used", CarApi.used(getContext()));        /* opened on an Android Auto screen at least once */
+        r.put("terms", RwbNav.termsOk(getContext()));    /* Google's navigation terms accepted */
         r.put("uid", CarApi.uid(getContext()) == null ? "" : CarApi.uid(getContext()));
         call.resolve(r);
     }

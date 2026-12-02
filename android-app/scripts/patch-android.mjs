@@ -56,19 +56,26 @@ m = m.replace(/(<application[^>]*>)/, `$1
         <service android:name=".RwbMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>`);
-// Android Auto: RWB Track in the car (CarService.java, point-of-interest category; the map is drawn by Android Auto)
+// Android Auto: RWB Track in the car, a navigation app (CarService.java + Google's Navigation SDK, RwbNav.java)
 if (!m.includes('androidx.car.app.CarAppService')) {
   m = m.replace('</application>', `    <service android:name=".CarService" android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.POI" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
+        <service android:name=".NavInfoService" android:exported="false" />
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
     </application>`);
-  m = m.replace('</manifest>', '    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />\n</manifest>');
+  m = m.replace('</manifest>', `    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+</manifest>`);
 }
+/* Google Maps Platform key for the Navigation SDK (GitHub secret MAPS_API_KEY; restricted to this app's signing key) */
+if (process.env.MAPS_API_KEY && !m.includes('com.google.android.geo.API_KEY'))
+  m = m.replace(/(<application[^>]*>)/, `$1\n        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${process.env.MAPS_API_KEY}" />`);
+else if (!process.env.MAPS_API_KEY) console.log('patch-android: no MAPS_API_KEY: car navigation will open Google Maps instead');
 // event share cards (TrackPlugin.shareImage): our own FileProvider for pictures in the app's cache
 if (!m.includes('.rwbshare"')) m = m.replace('</application>', `    <provider android:name=".ShareProvider" android:authorities="\${applicationId}.rwbshare" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rwb_share_paths" />
@@ -164,8 +171,18 @@ g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true').replace(/getDefault
 }
 /* Google's fused location provider for RWB Track (the same location engine WhatsApp live location uses) */
 if (!g.includes('play-services-location')) g = must(g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.android.gms:play-services-location:21.3.0'"), 'dependencies block');
-/* Android Auto: Google's Car App Library (templates for the car screen) */
-if (!g.includes('androidx.car.app:app:')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'androidx.car.app:app:1.7.0'");
+/* Android Auto: Google's Car App Library (templates for the car screen) + Google's Navigation SDK (turn-by-turn map).
+   The Navigation SDK brings its own Google Maps: the separate Maps SDK must never be added too. 7.9.x is the newest that
+   builds with Capacitor's Gradle 8 (8.x needs Gradle 9 / AGP 9). It needs Java 8+ library desugaring. */
+if (!g.includes('androidx.car.app:app:')) g = g.replace(/dependencies\s*\{/, `dependencies {
+    implementation 'androidx.car.app:app:1.7.0'
+    implementation('com.google.android.libraries.navigation:navigation:7.9.1') { exclude group: 'com.google.android.gms', module: 'play-services-maps' }
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'`);
+if (!g.includes('coreLibraryDesugaringEnabled')) g += `
+android {
+    compileOptions { coreLibraryDesugaringEnabled true }
+}
+`;
 /* our Firebase message handler (Track's wake-up with the app closed) builds on Capacitor's */
 if (!g.includes('firebase-messaging')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'");
 /* Play Store app: Google's in-app update screen ("New Update Available" → update without leaving the app) */
