@@ -84,6 +84,11 @@ if (!m.includes('androidx.car.app.CarAppService')) {
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 </manifest>`);
 }
+// "Start ride on phone": Google's turn-by-turn inside the app (NavActivity.java, same Navigator as the car)
+if (!m.includes('.NavActivity"'))
+  m = m.replace('</application>', `    <activity android:name=".NavActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/AppTheme.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:screenOrientation="fullUser" />
+    </application>`);
 /* Google Maps Platform key for the Navigation SDK (GitHub secret MAPS_API_KEY; restricted to this app's signing key) */
 if (process.env.MAPS_API_KEY && !m.includes('com.google.android.geo.API_KEY'))
   m = m.replace(/(<application[^>]*>)/, `$1\n        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${process.env.MAPS_API_KEY}" />`);

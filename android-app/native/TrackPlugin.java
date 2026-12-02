@@ -118,10 +118,32 @@ public class TrackPlugin extends Plugin {
             p.rtToken = rt; p.rtAt = System.currentTimeMillis();
             p.rtText = call.getString("routeText"); p.rtVia = call.getString("routeVia"); p.rtPoly = call.getString("routePoly");
             p.rtLat = num(call, "routeLat"); p.rtLng = num(call, "routeLng");
+            Integer rm = call.getInt("routeM"); p.rtM = rm == null ? 0 : rm;
+            Double rs = call.getDouble("routeS"); p.rtS = rs == null ? 0 : Math.round(rs);
             if (p.rtVia != null && p.rtVia.isEmpty()) p.rtVia = null;
         }
         NavPlaces.setWaiting(getContext(), p);
         JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
+    }
+
+    /** "Start ride on phone": { name, lat, lng, placeId?, routeToken?, rider? } → Google's turn-by-turn in the app (NavActivity).
+        rider = a Track rider id: directions follow that rider as they move. */
+    @PluginMethod
+    public void navPhone(PluginCall call) {
+        double lat = num(call, "lat"), lng = num(call, "lng");
+        if (Double.isNaN(lat) || Double.isNaN(lng)) { call.reject("No location", "none"); return; }
+        double rd = num(call, "rider");
+        Intent i = NavActivity.intent(getContext(), call.getString("name", "Destination"), lat, lng, call.getString("placeId"), call.getString("routeToken"),
+            Double.isNaN(rd) ? 0 : (long) rd);
+        try { (getActivity() != null ? getActivity() : getContext()).startActivity(getActivity() != null ? i : i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        catch (Exception e) { call.reject("Couldn't open directions", "fail"); return; }
+        call.resolve();
+    }
+
+    /** → { on, name } while RWB's directions are running (to show "Back to directions" in the app). */
+    @PluginMethod
+    public void navNow(PluginCall call) {
+        JSObject r = new JSObject(); r.put("on", RwbNav.active()); if (RwbNav.active()) r.put("name", RwbNav.destName); call.resolve(r);
     }
 
     /** { text } (a pasted map link / location) → { name, addr, lat, lng } or { q, name } or { none }. Short links followed. */
@@ -130,8 +152,8 @@ public class TrackPlugin extends Plugin {
         NavPlaces.parseText(call.getString("text", ""), (o, err) -> call.resolve(js(o)));
     }
 
-    /** Group ride plan (Part 3): { name, addr, lat, lng, placeId, stops: [{name, lat, lng, placeId}], event, title }
-        → waits 6 h for the bike screen like navSet; the bike screen routes through the stops. */
+    /** Group ride plan (Part 3): { name, addr, lat, lng, placeId, event, title, planAt } (the RWB event's destination)
+        → waits 6 h for the bike screen like navSet. */
     @PluginMethod
     public void navPlan(PluginCall call) {
         NavPlaces.Place p = new NavPlaces.Place();
@@ -139,7 +161,6 @@ public class TrackPlugin extends Plugin {
         if (p.id != null && p.id.isEmpty()) p.id = null;
         p.lat = num(call, "lat"); p.lng = num(call, "lng");
         if (!p.hasLL()) { call.reject("No location", "none"); return; }
-        try { p.stops = NavPlaces.cleanStops(call.getArray("stops")); } catch (Exception e) { p.stops = null; }
         Integer ev = call.getInt("event"); p.event = ev == null ? 0 : ev;
         p.title = call.getString("title"); p.planAt = call.getString("planAt");
         NavPlaces.setWaiting(getContext(), p);
