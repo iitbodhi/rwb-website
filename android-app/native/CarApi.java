@@ -69,7 +69,12 @@ final class CarApi {
     interface Done<T> { void done(T result); }
 
     /** Calls track_car on a background thread; the answer comes back on the main thread. */
-    static void call(Context c, String op, JSONObject args, Done<JSONObject> done) {
+    static void call(Context c, String op, JSONObject args, Done<JSONObject> done) { rpc(c, "track_car", op, args, done); }
+
+    /** "Ride to…" search: a pass from the server (setup file 115: monthly cap). { ok, max } or { ok:false, why } / { error }. */
+    static void searchPass(Context c, Done<JSONObject> done) { rpc(c, "track_car_search", null, null, done); }
+
+    private static void rpc(Context c, String fn, String op, JSONObject args, Done<JSONObject> done) {
         final Context app = c.getApplicationContext();
         io.execute(() -> {
             JSONObject r;
@@ -78,8 +83,9 @@ final class CarApi {
                 String url = p.getString("url", null), anon = p.getString("anon", null), key = p.getString("key", null);
                 if (url == null || anon == null || key == null) r = new JSONObject().put("error", "signin");
                 else {
-                    JSONObject body = new JSONObject().put("p_key", key).put("p_op", op).put("p_args", args == null ? new JSONObject() : args);
-                    String[] res = post(url, anon, "track_car", body);
+                    JSONObject body = new JSONObject().put("p_key", key);
+                    if (op != null) body.put("p_op", op).put("p_args", args == null ? new JSONObject() : args);
+                    String[] res = post(url, anon, fn, body);
                     int code = Integer.parseInt(res[0]);
                     if (code <= 0) r = new JSONObject().put("error", "net");
                     else if (code >= 300) r = new JSONObject().put("error", "fail").put("msg", "server " + code);

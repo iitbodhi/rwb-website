@@ -139,7 +139,7 @@ Do them in order (1 → 2 → 3 → 4): each part uses the one before.
 
 ## Status
 
-- [ ] Part 1: Choose a destination
+- [x] Part 1: Choose a destination (2 Dec 2026, branch aa-part1, file 115; see CLAUDE.md Android Auto "Ride to…"). Google's India free amounts checked 2 Dec 2026: Autocomplete Requests 70,000/month, Autocomplete Session Usage unlimited, Place Details Essentials 70,000/month, Text Search Essentials (IDs Only) unlimited, Compute Routes Essentials 70,000 / Pro 35,000, Navigation Request 7,000. Left to check on Bodhi's phone + bike: search, Share → RWB from Google Maps and WhatsApp, the Start card on the bike screen.
 - [ ] Part 2: Pick a route
 - [ ] Part 3: Group ride plan
 - [ ] Part 4: Google map on the phone

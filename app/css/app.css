@@ -3279,3 +3279,30 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 .scan-gal{flex:none;width:52px;display:flex;align-items:center;justify-content:center;border-radius:14px;border:1.5px dashed color-mix(in srgb,var(--orange) 55%,transparent);background:color-mix(in srgb,var(--orange) 8%,transparent);color:var(--orange);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .scan-gal svg{width:22px;height:22px}
 .scan-row:has(.scan-btn.busy) .scan-gal{opacity:.4;pointer-events:none}
+
+/* ---------- Ride to… (Android Auto Part 1, Dec 2026) ---------- */
+.trk-rideto{display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.trk-dest{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border-radius:14px;background:var(--glass3d,var(--card));border:1px solid var(--line);color:var(--ink)}
+.trk-dest[hidden]{display:none}
+.trk-dest .rt-ic{color:var(--orange);display:flex}
+.rt-dname{flex:1;min-width:0;display:grid;text-align:left;background:none;border:0;padding:0;color:inherit;cursor:pointer}
+.rt-dname small{color:var(--muted);font-size:12px}
+.rt-dname b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-x{width:36px;height:36px;border-radius:50%;border:0;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);cursor:pointer}
+.rt-search{display:flex;align-items:center;gap:8px;padding:0 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:8px}
+.rt-search .rt-ic{color:var(--muted);display:flex}
+.rt-search input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;outline:0;padding:12px 0;font-size:16px;color:var(--ink)}
+.rt-list{display:grid;gap:2px}
+.rt-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 6px;border:0;border-radius:12px;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.rt-row:active,.rt-row.busy{background:color-mix(in srgb,var(--orange) 10%,transparent)}
+.rt-row.busy{opacity:.6;pointer-events:none}
+.rt-row .rt-ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--orange) 14%,transparent);color:var(--orange)}
+.rt-tx{display:grid;min-width:0}
+.rt-tx b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-tx small{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-msg{padding:8px 4px}
+.rt-card{display:flex;gap:14px;align-items:flex-start;margin:4px 0 16px}
+.rt-card h3{margin:0 0 4px;font-size:19px}
+.rt-card p{margin:2px 0}
+.rt-big{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--grad-o,var(--orange));color:#fff}
+.rt-acts{display:grid;gap:10px}

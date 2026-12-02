@@ -59,6 +59,102 @@ public class TrackPlugin extends Plugin {
         } catch (Exception e) { manyLauncher = null; oneLauncher = null; }
         try { updLauncher = getActivity().registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), res -> { }); }
         catch (Exception e) { updLauncher = null; }
+        /* Share → RWB / geo: link while the app is open: tell the web app (it then calls navShared) */
+        NavPlaces.onShared = () -> notifyListeners("navShared", new JSObject(), true);
+    }
+
+    /* ---------- Ride to… (Android Auto Part 1): place search, the destination for the bike screen ---------- */
+    private static JSObject js(org.json.JSONObject o) {
+        try { return o == null ? new JSObject() : JSObject.fromJSONObject(o); } catch (Exception e) { return new JSObject(); }
+    }
+    private static double num(PluginCall call, String k) {
+        Object v = call.getData().opt(k);
+        if (v instanceof Number) return ((Number) v).doubleValue();
+        try { return v == null ? Double.NaN : Double.parseDouble(String.valueOf(v)); } catch (Exception e) { return Double.NaN; }
+    }
+
+    /** { q, token, lat?, lng? } → { list: [{ placeId, name, addr, m }] }. Reject codes: key, limit, net, google:N. */
+    @PluginMethod
+    public void placeSearch(PluginCall call) {
+        String q = call.getString("q", ""), token = call.getString("token");
+        if (q == null || q.trim().length() < 2) { JSObject r = new JSObject(); r.put("list", new org.json.JSONArray()); call.resolve(r); return; }
+        NavPlaces.search(getContext(), q.trim(), token, num(call, "lat"), num(call, "lng"), (list, err) -> {
+            if (err != null) { call.reject(err, err.split(":")[0]); return; }
+            JSObject r = new JSObject(); r.put("list", list); call.resolve(r);
+        });
+    }
+
+    /** { placeId, name, addr, token } → { name, addr, placeId, lat, lng } (one Place Details call, location only). */
+    @PluginMethod
+    public void placePick(PluginCall call) {
+        String id = call.getString("placeId");
+        if (id == null || id.isEmpty()) { call.reject("No place", "none"); return; }
+        NavPlaces.pick(getContext(), id, call.getString("name", "Destination"), call.getString("addr"), call.getString("token"), (p, err) -> {
+            if (p == null) { call.reject(err == null ? "none" : err, err == null ? "none" : err.split(":")[0]); return; }
+            call.resolve(js(p.json()));
+        });
+    }
+
+    /** { q, token, lat?, lng? } → the best match for a name (shared text without coordinates). */
+    @PluginMethod
+    public void placeFind(PluginCall call) {
+        String q = call.getString("q", "");
+        if (q == null || q.trim().isEmpty()) { call.reject("No place", "none"); return; }
+        NavPlaces.find(getContext(), q.trim(), call.getString("token"), num(call, "lat"), num(call, "lng"), (p, err) -> {
+            if (p == null) { call.reject(err == null ? "none" : err, err == null ? "none" : err.split(":")[0]); return; }
+            call.resolve(js(p.json()));
+        });
+    }
+
+    /** { name, addr, lat, lng, placeId } → waits 6 h for the bike screen (and goes into Recent). */
+    @PluginMethod
+    public void navSet(PluginCall call) {
+        NavPlaces.Place p = new NavPlaces.Place();
+        p.name = call.getString("name", "Destination"); p.addr = call.getString("addr"); p.id = call.getString("placeId");
+        p.lat = num(call, "lat"); p.lng = num(call, "lng");
+        if (!p.hasLL()) { call.reject("No location", "none"); return; }
+        NavPlaces.setWaiting(getContext(), p);
+        JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
+    }
+
+    /** → { dest (waiting, or null), recent: [...] } */
+    @PluginMethod
+    public void navGet(PluginCall call) {
+        JSObject r = new JSObject();
+        NavPlaces.Place w = NavPlaces.waiting(getContext());
+        r.put("dest", w == null ? null : js(w.json()));
+        r.put("recent", NavPlaces.recent(getContext()));
+        r.put("car", CarApi.used(getContext()));
+        call.resolve(r);
+    }
+
+    /** {} clears the waiting destination; { recent: i } removes one Recent place. */
+    @PluginMethod
+    public void navClear(PluginCall call) {
+        Integer i = call.getInt("recent");
+        if (i != null) NavPlaces.forget(getContext(), i); else NavPlaces.clearWaiting(getContext());
+        call.resolve();
+    }
+
+    /** What was shared to RWB (once): { name, addr, lat, lng } or { q, name } or { none, text } or {} when nothing. */
+    @PluginMethod
+    public void navShared(PluginCall call) {
+        if (!NavPlaces.hasShared()) { call.resolve(new JSObject()); return; }
+        NavPlaces.readShared(getContext(), (o, err) -> call.resolve(js(o)));
+    }
+
+    /** Google Maps turn-by-turn on the phone (motorcycle mode). { lat, lng } or { q } */
+    @PluginMethod
+    public void mapsNav(PluginCall call) {
+        double lat = num(call, "lat"), lng = num(call, "lng");
+        String q = !Double.isNaN(lat) && !Double.isNaN(lng) ? lat + "," + lng : Uri.encode(call.getString("q", ""));
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + q + "&mode=l")).setPackage("com.google.android.apps.maps").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            try { getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&destination=" + q)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+        }
+        call.resolve();
     }
 
     /* ---------- where this app came from: "play" (Google Play Store) or "web" (roninwb.in) ---------- */

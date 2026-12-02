@@ -42,6 +42,18 @@ const filters = `
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="roninwb.in" android:pathPrefix="/app" />
             </intent-filter>
+            <!-- Ride to…: Share → RWB (a Google Maps place, a WhatsApp location) and geo: links (NavPlaces.java) -->
+            <intent-filter android:label="Ride to with RWB">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="Ride to with RWB">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
         </activity>`;
 must(m.match(/<\/activity>/), 'main activity');
 m = m.replace('</activity>', filters);
