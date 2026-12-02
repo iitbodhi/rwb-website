@@ -43,6 +43,8 @@ final class RwbNav {
     static int stopsLeft = 0;           /* RWB ride plan stops still ahead (Part 3) */
     static int reroutes = 0;
     static Listener listener;
+    static Listener phone;              /* NavActivity, while it shows (turn-by-turn on the phone) */
+    static Context last;                /* who started the trip (toasts on the car or the phone) */
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     static boolean termsOk(Context c) {
@@ -108,6 +110,7 @@ final class RwbNav {
     /** stops (Part 3, an RWB ride plan): [{name, lat, lng, placeId?}] on the way, in order. Google bills every place a
         trip routes to, so the server counts them all (file 117: args.n). A route token can't go with stops. */
     static void start(Context c, String name, double lat, double lng, long riderId, String placeId, String routeToken, JSONArray stops, Done done) {
+        last = c;
         final JSONArray st = riderId == 0 && stops != null && stops.length() > 0 ? stops : null;
         JSONObject args = new JSONObject();
         try { args.put("n", st == null ? 1 : st.length() + 1); } catch (Exception ignored) { }
@@ -216,8 +219,14 @@ final class RwbNav {
     }
 
     static void onInfo(NavInfo i) { main.post(() -> { info = i; changed(); }); }
-    static void changed() { Listener l = listener; if (l != null) l.onNav(); }
-    private static void toast(Context c, String s) { try { androidx.car.app.CarToast.makeText((androidx.car.app.CarContext) c, s, androidx.car.app.CarToast.LENGTH_LONG).show(); } catch (Throwable ignored) { } }
+    static void changed() { Listener l = listener; if (l != null) l.onNav(); Listener p = phone; if (p != null) p.onNav(); }
+    private static void toast(Context c0, String s) {
+        Context c = last != null ? last : c0;
+        try {
+            if (c instanceof androidx.car.app.CarContext) androidx.car.app.CarToast.makeText((androidx.car.app.CarContext) c, s, androidx.car.app.CarToast.LENGTH_LONG).show();
+            else android.widget.Toast.makeText(c.getApplicationContext(), s, android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable ignored) { }
+    }
 
     private RwbNav() { }
 }

@@ -52,7 +52,7 @@ final class NavPlaces {
     static final class Place {
         String name, addr, id; double lat = Double.NaN, lng = Double.NaN; long at; int metres = -1;
         /* the route picked on the phone (Part 2, NavRoutes): its token, words, line, when and from where */
-        String rtToken, rtText, rtVia, rtPoly; long rtAt; double rtLat = Double.NaN, rtLng = Double.NaN;
+        String rtToken, rtText, rtVia, rtPoly; long rtAt, rtS; int rtM; double rtLat = Double.NaN, rtLng = Double.NaN;
         /* an RWB event's ride plan (Part 3): stops on the way [{name, lat, lng, placeId?}], the event, the card's title */
         JSONArray stops; long event; String title, planAt;
         boolean hasStops() { return stops != null && stops.length() > 0; }
@@ -76,6 +76,8 @@ final class NavPlaces {
                 if (withRoute && planAt != null) o.put("planAt", planAt);
                 if (withRoute && rtToken != null) {
                     o.put("routeToken", rtToken); o.put("routeAt", rtAt);
+                    if (rtM > 0) o.put("routeM", rtM);
+                    if (rtS > 0) o.put("routeS", rtS);
                     if (rtText != null) o.put("routeText", rtText);
                     if (rtVia != null) o.put("routeVia", rtVia);
                     if (rtPoly != null) o.put("routePoly", rtPoly);
@@ -99,6 +101,7 @@ final class NavPlaces {
             String t = o.optString("routeToken", "");
             if (!t.isEmpty()) {
                 p.rtToken = t; p.rtAt = o.optLong("routeAt", 0);
+                p.rtM = o.optInt("routeM", 0); p.rtS = o.optLong("routeS", 0);
                 p.rtText = o.optString("routeText", null); p.rtVia = o.optString("routeVia", null); p.rtPoly = o.optString("routePoly", null);
                 if (o.has("routeLat") && o.has("routeLng")) { p.rtLat = o.optDouble("routeLat"); p.rtLng = o.optDouble("routeLng"); }
             }
@@ -135,8 +138,7 @@ final class NavPlaces {
         p.id = d.optString("place_id", null); if (p.id != null && p.id.isEmpty()) p.id = null;
         p.lat = d.optDouble("lat"); p.lng = d.optDouble("lng");
         if (!p.hasLL()) return null;
-        p.stops = cleanStops(plan.optJSONArray("stops"));
-        p.event = event; p.planAt = plan.optString("at", "");
+        p.event = event;   /* stops were dropped (Bodhi, 2 Dec 2026): the plan is the destination */ p.planAt = plan.optString("at", "");
         p.title = "RWB ride: " + p.name;
         p.at = System.currentTimeMillis();
         return p;
