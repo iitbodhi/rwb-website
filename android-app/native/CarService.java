@@ -182,6 +182,24 @@ public class CarService extends CarAppService {
             } catch (Exception ignored) { }
         }
 
+        /* Group ride plan (Part 3): the live RWB event I'm sharing on / Going to has a plan → "RWB ride: <place>" Start
+           card, once per plan (a new plan from the team shows again), only over the bare map, never over a place the
+           rider picked on the phone. ✕ on the card hides that plan for this phone session. */
+        private static String offeredRide = null;
+        static final Set<String> dismissedRides = new HashSet<>();
+        private void offerRide(CarApi.View v) {
+            CarContext c = getCarContext();
+            if (!on || v == null || v.ride == null || RwbNav.active() || !RwbNav.termsOk(c)) return;
+            String key = v.ride.planKey();
+            if (key.equals(offeredRide) || dismissedRides.contains(key) || NavPlaces.waiting(c) != null) return;
+            try {
+                ScreenManager sm = c.getCarService(ScreenManager.class);
+                if (sm.getStackSize() > 1) return;
+                offeredRide = key;
+                sm.push(new PreviewScreen(c, v.ride));
+            } catch (Exception ignored) { }
+        }
+
         private final Runnable tick = new Runnable() { @Override public void run() { if (on) load(); } };
 
         void load() {
@@ -193,6 +211,7 @@ public class CarService extends CarAppService {
                 busy = false;
                 sosAlert(v);
                 if (map != null) map.riders(v);
+                offerRide(v);
                 RwbNav.follow(getCarContext(), v);
                 redraw();
                 if (!on) return;
@@ -218,11 +237,14 @@ public class CarService extends CarAppService {
     static void navigate(CarContext c, String name, double lat, double lng, long riderId, Runnable started) { navigate(c, name, lat, lng, riderId, null, started); }
     static void navigate(CarContext c, String name, double lat, double lng, long riderId, String placeId, Runnable started) { navigate(c, name, lat, lng, riderId, placeId, null, started); }
     static void navigate(CarContext c, String name, double lat, double lng, long riderId, String placeId, String routeToken, Runnable started) {
+        navigate(c, name, lat, lng, riderId, placeId, routeToken, null, started);
+    }
+    static void navigate(CarContext c, String name, double lat, double lng, long riderId, String placeId, String routeToken, JSONArray stops, Runnable started) {
         CarApi.View v = CarApi.cache;
         if (v != null && !v.navOn) { googleMaps(c, lat, lng, "Opening Google Maps"); return; }
         if (!RwbNav.termsOk(c)) { googleMaps(c, lat, lng, "Open the RWB App on your phone once to turn on RWB navigation"); return; }
         CarToast.makeText(c, "Finding a route to " + name + "…", CarToast.LENGTH_SHORT).show();
-        RwbNav.start(c, name, lat, lng, riderId, placeId, routeToken, (ok, why) -> {
+        RwbNav.start(c, name, lat, lng, riderId, placeId, routeToken, stops, (ok, why) -> {
             if (ok) { if (started != null) started.run(); return; }
             String msg = "month".equals(why) ? "RWB navigation is resting for this month: opening Google Maps"
                 : "rider".equals(why) ? "That's today's RWB navigation limit: opening Google Maps"
@@ -454,6 +476,7 @@ public class CarService extends CarAppService {
                 follow();
                 if (CarApi.cache != null) riders(CarApi.cache);
                 if (shownRoutes != null && !RwbNav.active()) showRoutes(shownRoutes, shownSel);
+                if (shownPlan != null && !RwbNav.active()) showPlan(shownPlan, shownSkip);
             });
             RwbNav.init(getCarContext(), this::invalidate);   /* the Navigator draws the route on this map */
         }
@@ -461,7 +484,7 @@ public class CarService extends CarAppService {
         @Override public void onSurfaceDestroyed(@NonNull SurfaceContainer sc) { release(); }
 
         private void release() {
-            gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
+            gmap = null; pins.clear(); pinLook.clear(); routeLines.clear(); planPins.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }
             try { if (presentation != null) presentation.dismiss(); } catch (Throwable ignored) { }
             try { if (display != null) display.release(); } catch (Throwable ignored) { }
@@ -512,7 +535,41 @@ public class CarService extends CarAppService {
             }
             if (n > 1) try { gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), (int) (70 * density))); } catch (Throwable ignored) { }
         }
-        void clearRoutes() { shownRoutes = null; dropLines(); }
+        void clearRoutes() { shownRoutes = null; dropLines(); clearPlan(); }
+
+        /** Group ride plan: numbered stops (grey when skipped) and the end (red), the map fitted to them. */
+        private final List<Marker> planPins = new ArrayList<>();
+        private NavPlaces.Place shownPlan; private int shownSkip;
+        void showPlan(NavPlaces.Place p, int skip) {
+            clearPlanPins();
+            shownPlan = p; shownSkip = skip;
+            if (gmap == null || p == null) return;
+            LatLngBounds.Builder b = new LatLngBounds.Builder();
+            int n = p.stops == null ? 0 : p.stops.length();
+            try {
+                for (int i = 0; i < n; i++) {
+                    JSONObject x = p.stops.optJSONObject(i); if (x == null) continue;
+                    LatLng at = new LatLng(x.optDouble("lat"), x.optDouble("lng"));
+                    Marker mk = gmap.addMarker(new MarkerOptions().position(at).title(x.optString("name", "Stop")).anchor(0.5f, 0.5f)
+                        .icon(BitmapDescriptorFactory.fromBitmap(pin(String.valueOf(i + 1), i < skip ? 0xFF8C8C8C : 0xFFF0712F))).zIndex(6));
+                    if (mk != null) planPins.add(mk);
+                    if (i >= skip) b.include(at);
+                }
+                LatLng end = new LatLng(p.lat, p.lng);
+                Marker mk = gmap.addMarker(new MarkerOptions().position(end).title(p.name).anchor(0.5f, 0.5f)
+                    .icon(BitmapDescriptorFactory.fromBitmap(pin("★", 0xFFE53935))).zIndex(7));
+                if (mk != null) planPins.add(mk);
+                b.include(end);
+                Location me = here(getCarContext());
+                if (me != null) b.include(new LatLng(me.getLatitude(), me.getLongitude()));
+                gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), (int) (70 * density)));
+            } catch (Throwable ignored) { }
+        }
+        void clearPlan() { shownPlan = null; clearPlanPins(); }
+        private void clearPlanPins() {
+            for (Marker m : planPins) { try { m.remove(); } catch (Throwable ignored) { } }
+            planPins.clear();
+        }
         private void dropLines() {
             for (Polyline l : routeLines) { try { l.remove(); } catch (Throwable ignored) { } }
             routeLines.clear();
@@ -665,6 +722,14 @@ public class CarService extends CarAppService {
                 .setImage(icon(c, R.drawable.rwb_car_search)).setBrowsable(true)
                 .setOnClickListener(() -> getScreenManager().push(new SearchScreen(c))).build());
             n++;
+            CarApi.View cv = CarApi.cache;
+            if (cv != null && cv.ride != null) {   /* the live RWB event's ride plan (Part 3) */
+                final NavPlaces.Place rp = cv.ride;
+                int ns = rp.stops == null ? 0 : rp.stops.length();
+                l.addItem(new Row.Builder().setTitle(rp.heading()).addText(withDistance(metres(here, rp), ns > 0 ? ns + (ns == 1 ? " stop" : " stops") + " on the way" : "Set by the RWB team"))
+                    .setImage(icon(c, R.drawable.rwb_car_place)).setOnClickListener(() -> getScreenManager().push(new PreviewScreen(c, rp))).build());
+                n++;
+            }
             NavPlaces.Place w = NavPlaces.waiting(c);
             if (w != null) {
                 final NavPlaces.Place wp = w;
@@ -780,10 +845,17 @@ public class CarService extends CarAppService {
         private int sel = 0;
         private String note = null;   /* why there's no route list */
         private final Handler h = new Handler(Looper.getMainLooper());
+        private final int nStops;     /* RWB ride plan (Part 3): rows = from which stop to start (sel = stops skipped) */
         PreviewScreen(CarContext c, NavPlaces.Place p) {
             super(c); this.p = p;
             getLifecycle().addObserver(this);
             Location here = here(c);
+            nStops = p.stops == null ? 0 : p.stops.length();
+            if (nStops > 0) {   /* no route choice with stops: Google routes each rider through them */
+                sel = passed(here);
+                h.post(this::drawLines);
+                return;
+            }
             if (NavRoutes.fresh(p, here)) {   /* the route the rider picked on the phone */
                 NavRoutes.Route r = new NavRoutes.Route();
                 r.token = p.rtToken; r.poly = p.rtPoly; r.via = p.rtVia;
@@ -826,12 +898,61 @@ public class CarService extends CarAppService {
             invalidate();
         }
 
-        private void drawLines() { if (MapScreen.live != null) MapScreen.live.showRoutes(routes, sel); }
+        private void drawLines() {
+            if (MapScreen.live == null) return;
+            if (nStops > 0) MapScreen.live.showPlan(p, sel); else MapScreen.live.showRoutes(routes, sel);
+        }
+
+        /* stops already behind the rider (joining mid-ride): the leading ones farther from the end than the rider is */
+        private int passed(Location here) {
+            if (here == null) return 0;
+            float[] d = new float[1];
+            Location.distanceBetween(here.getLatitude(), here.getLongitude(), p.lat, p.lng, d);
+            float mine = d[0];
+            int k = 0;
+            for (int i = 0; i < nStops; i++) {
+                JSONObject x = p.stops.optJSONObject(i); if (x == null) break;
+                Location.distanceBetween(x.optDouble("lat"), x.optDouble("lng"), p.lat, p.lng, d);
+                if (d[0] > mine + 2000) k = i + 1; else break;
+            }
+            return k;
+        }
+        private String via(int from) {
+            StringBuilder b = new StringBuilder();
+            for (int i = from; i < nStops; i++) { if (b.length() > 0) b.append(", "); b.append(p.stopName(i)); }
+            return b.toString();
+        }
+        private Template planTemplate(CarContext c) {
+            RoutePreviewNavigationTemplate.Builder t = new RoutePreviewNavigationTemplate.Builder().setTitle(p.heading()).setHeaderAction(Action.BACK);
+            if (busy) return t.setLoading(true).build();
+            ItemList.Builder l = new ItemList.Builder();
+            int rows = Math.min(nStops + 1, Math.max(2, listLimit(c)));
+            float m = metres(here(c), p);
+            for (int k = 0; k < rows; k++) {
+                int from = k == rows - 1 ? nStops : k;   /* the last row is always "straight to the end" */
+                Row.Builder r = new Row.Builder();
+                if (from == 0) r.setTitle(withDistance(m, "All " + nStops + (nStops == 1 ? " stop" : " stops")));
+                else if (from >= nStops) r.setTitle(withDistance(m, "Straight to " + p.name));
+                else r.setTitle(withDistance(m, "From stop " + (from + 1) + ": " + p.stopName(from)));
+                r.addText(from >= nStops ? "No stops" : "via " + via(from));
+                l.addItem(r.build());
+            }
+            if (sel < nStops && sel > rows - 2) sel = Math.max(0, rows - 2);   /* a short list (car limit): the last stop row shown */
+            l.setSelectedIndex(sel >= nStops ? rows - 1 : sel);
+            final int last = rows - 1;
+            l.setOnSelectedListener(i -> { sel = i == last ? nStops : i; drawLines(); });
+            return t.setItemList(l.build())
+                .setNavigateAction(new Action.Builder().setTitle("Start").setOnClickListener(this::go).build())
+                .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_close))
+                    .setOnClickListener(this::dismiss).build()).build())
+                .build();
+        }
 
         @NonNull @Override
         public Template onGetTemplate() {
             CarContext c = getCarContext();
-            RoutePreviewNavigationTemplate.Builder t = new RoutePreviewNavigationTemplate.Builder().setTitle("Ride to " + p.name).setHeaderAction(Action.BACK);
+            if (nStops > 0) return planTemplate(c);
+            RoutePreviewNavigationTemplate.Builder t = new RoutePreviewNavigationTemplate.Builder().setTitle(p.heading()).setHeaderAction(Action.BACK);
             if (busy || loading) return t.setLoading(true).build();
             ItemList.Builder l = new ItemList.Builder();
             if (routes.isEmpty()) {
@@ -863,10 +984,12 @@ public class CarService extends CarAppService {
 
         private void go() {
             final CarContext c = getCarContext();
-            final String token = routes.isEmpty() ? null : routes.get(Math.min(sel, routes.size() - 1)).token;
+            final String token = nStops > 0 || routes.isEmpty() ? null : routes.get(Math.min(sel, routes.size() - 1)).token;
+            JSONArray left = null;
+            if (nStops > 0 && sel < nStops) { left = new JSONArray(); for (int i = sel; i < nStops; i++) left.put(p.stops.optJSONObject(i)); }
             busy = true; invalidate();
             h.postDelayed(() -> { if (busy) { busy = false; invalidate(); } }, 20000);   /* Google Maps opened instead: show the card again */
-            navigate(c, p.name, p.lat, p.lng, 0, p.id, token, () -> {
+            navigate(c, p.name, p.lat, p.lng, 0, p.id, token, left, () -> {
                 busy = false;
                 if (MapScreen.live != null) MapScreen.live.clearRoutes();   /* the Navigator draws the route now */
                 NavPlaces.clearWaiting(c);
@@ -876,7 +999,9 @@ public class CarService extends CarAppService {
         }
 
         private void dismiss() {
-            NavPlaces.clearWaiting(getCarContext());
+            if (p.event > 0) RwbSession.dismissedRides.add(p.planKey());
+            NavPlaces.Place w = NavPlaces.waiting(getCarContext());
+            if (w != null && w.at == p.at) NavPlaces.clearWaiting(getCarContext());
             getScreenManager().pop();
         }
     }

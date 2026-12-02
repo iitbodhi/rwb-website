@@ -58,6 +58,7 @@ final class CarApi {
     static final class View {
         long fetchedAt; boolean fam, navOn = true; String me; long myUntil;   /* myUntil: your own sharing ends (ms), 0 = not sharing */
         List<Rider> riders = new ArrayList<>(); List<Rider> sos = new ArrayList<>();
+        NavPlaces.Place ride;   /* the RWB ride plan of my live event (file 117), or null */
         String error;   /* "signin": the key is gone (signed out, or another phone); "net": no internet */
         Rider find(long id) { for (Rider r : riders) if (r.id == id) return r; for (Rider r : sos) if (r.id == id) return r; return null; }
         Rider mine() { for (Rider r : riders) if (r.mine) return r; return null; }
@@ -114,6 +115,8 @@ final class CarApi {
                 v.me = o.isNull("me") ? null : o.optString("me", null);
                 JSONObject my = o.optJSONObject("my");
                 v.myUntil = my == null ? 0 : my.optLong("until", 0);
+                JSONObject ride = o.optJSONObject("ride");
+                if (ride != null) v.ride = NavPlaces.fromPlan(ride.optLong("id", 0), ride.optString("title", ""), ride.optJSONObject("plan"));
                 JSONArray a = o.optJSONArray("r");
                 if (a != null) for (int i = 0; i < a.length(); i++) {
                     JSONArray x = a.optJSONArray(i); if (x == null) continue;

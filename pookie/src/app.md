@@ -57,6 +57,12 @@ When you pick a place in Ride to, the Ride to card shows "Pick a route": 2–3 m
 On the bike screen the Start card shows the routes as rows with lines on the map: tap one, then Start. A route picked on your phone shows there for 30 minutes; after that, or if you've moved 2 km or more, the bike screen works the routes out again.
 Google may still switch to a better road if traffic or a closure changes things on the way: that's normal. If RWB's free route limit for the month or the day is reached, just tap Start and Google picks the route.
 
+## Ride plan: where an RWB event ride goes and its stops (group ride plan)
+k: ride plan, group ride plan, route plan, stops, tea stop, halt, destination of the ride, where are we going, navigate on bike, plan the ride, waypoints, ride lead, set the plan
+b: app
+The RWB team (admins and coordinators) sets the ride plan on the event page: Ride plan → Set the ride plan → pick where the ride goes (search a place, or paste a Google Maps link, a WhatsApp location or "22.57, 88.36"), Add a stop (up to 8, move them with ↑ ↓, ✕ removes one) → Save ride plan. Edit changes it; Remove ride plan takes it off. "Share plan" sends it to WhatsApp with a Google Maps link and the RWB event link.
+Members see it on the event page. "Navigate on bike" keeps it for the bike screen, then opens Share for that ride; "Google Maps" gives directions with the same stops. Going to a ride that's on now? The bike screen opens on "RWB ride: <place>" → Start (rows let you start from a later stop or go straight to the end); directions carry on stop by stop. The stops also show as pins on the Track map. Needs the latest RWB app from Google Play.
+
 ## Track ride lines: recent rides, ride replay, delete my ride line
 k: ride history, route replay, playback, recent rides, past ride, ride path, line, delete ride
 b: app

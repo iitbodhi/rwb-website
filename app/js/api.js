@@ -326,13 +326,15 @@ async function supabaseApi(url, key) {
             if (b.error) throw new Error(b.error); return b.cover_url || null;
         },
         async saveEvent(rec) {
-            const { id, created_by, created_at, updated_at, reminded_at, source_key, cover_url, cover_path, cover_sha, ...row } = rec;
+            const { id, created_by, created_at, updated_at, reminded_at, source_key, cover_url, cover_path, cover_sha, ride_plan, ...row } = rec;
             const go = r => id ? sb.from('events').update(r).eq('id', id).select().single() : sb.from('events').insert(r).select().single();
             let res = await go(row);
             if (res.error && /tag|capacity|on_website/.test(res.error.message || '')) { const { tag, capacity, on_website, ...old } = row; res = await go(old); }   /* before setup file 38 */
             return must(res);
         },
         deleteEvent: async id => must(await sb.from('events').delete().eq('id', id)),
+        /* group ride plan (file 117): admins and coordinators; null removes it. → the saved plan */
+        eventRidePlan: async (id, plan) => must(await sb.rpc('event_ride_plan', { p_event: id, p_plan: plan })),
         expenses: async id => must(await sb.from('event_expenses').select('*').eq('event_id', id).order('created_at')),
         async saveExpense(rec) {
             const { id, created_by, created_at, ...row } = rec;
@@ -1010,6 +1012,9 @@ function demoApi() {
         async rsvp(eventId, status, guests = 0) { db.rsvps ||= []; const e = db.events.find(x => x.id === eventId); if (status !== 'going') { db.rsvps = db.rsvps.filter(x => !(x.event_id === eventId && x.user_id === 'me')); save(); return wait({ status: null, guests: 0 }); } if (!e.allow_guests) guests = 0; if (e.capacity && (db.rsvps.filter(x => x.event_id === eventId && x.status === 'going' && x.user_id !== 'me').reduce((a, x) => a + 1 + (x.guests || 0), 0) + 1 + guests) > e.capacity) throw new Error('Sorry, this event is full.'); const r = db.rsvps.find(x => x.event_id === eventId && x.user_id === 'me'); if (r) Object.assign(r, { status, guests, set_by: null }); else db.rsvps.push({ event_id: eventId, user_id: 'me', status, guests }); save(); return wait({ status, guests }); },
         async saveEvent(rec) { let row; if (rec.id) { row = db.events.find(e => e.id === rec.id); Object.assign(row, rec); } else { row = { status: 'live', ...rec, id: nid(), created_by: 'me' }; db.events.push(row); } save(); return wait(row); },
         async deleteEvent(id) { db.events = db.events.filter(e => e.id !== id); save(); },
+        async eventRidePlan(id, plan) { const e = db.events.find(x => x.id === id); if (!e) throw new Error('That event is no longer there');
+            if (plan && !plan.dest) throw new Error('Pick where the ride goes'); if (plan && (plan.stops || []).length > 8) throw new Error('Up to 8 stops');
+            e.ride_plan = plan ? { dest: plan.dest, stops: plan.stops || [], by: 'Bodhi', at: new Date().toISOString() } : null; save(); return wait(e.ride_plan); },
         expenses: id => wait((db.expenses || []).filter(x => x.event_id === id)),
         async saveExpense(rec) { db.expenses ||= []; if (rec.id) Object.assign(db.expenses.find(x => x.id === rec.id), rec); else db.expenses.push({ ...rec, id: nid(), created_by: 'me', created_at: new Date().toISOString() }); save(); return wait(rec); },
         async deleteExpense(id) { db.expenses = db.expenses.filter(x => x.id !== id); save(); },

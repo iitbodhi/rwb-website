@@ -15,9 +15,12 @@ import com.google.android.libraries.navigation.Navigator;
 import com.google.android.libraries.navigation.RoutingOptions;
 import com.google.android.libraries.navigation.Waypoint;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * Turn-by-turn on Android Auto (Google Navigation SDK). One Navigator for the app, used only by the car screen.
@@ -37,6 +40,7 @@ final class RwbNav {
     static long destRider = 0;          /* following a rider (re-routes as they move) */
     static double destLat, destLng;
     static long routedAt = 0;
+    static int stopsLeft = 0;           /* RWB ride plan stops still ahead (Part 3) */
     static int reroutes = 0;
     static Listener listener;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -66,7 +70,24 @@ final class RwbNav {
                     starting = false; navigator = n; error = 0;
                     try { n.setAudioGuidance(Navigator.AudioGuidance.VOICE_ALERTS_AND_GUIDANCE); } catch (Throwable ignored) { }
                     try {
-                        n.addArrivalListener(event -> main.post(() -> { String who = destName; stop(c); if (who != null) toast(c, "You've reached " + who); }));
+                        n.addArrivalListener(event -> main.post(() -> {
+                            /* a stop of an RWB ride plan: on to the next place (Google's own way: continueToNextDestination) */
+                            boolean last = true;
+                            try { last = event.isFinalDestination(); } catch (Throwable ignored) { }
+                            if (!last && navigator != null) {
+                                String stop = null;
+                                try { stop = event.getWaypoint() != null ? event.getWaypoint().getTitle() : null; } catch (Throwable ignored) { }
+                                try {
+                                    navigator.continueToNextDestination();
+                                    navigator.startGuidance();
+                                    stopsLeft = Math.max(0, stopsLeft - 1);
+                                    toast(c, (stop != null ? stop + " reached" : "Stop reached") + ". On to " + (stopsLeft > 0 ? "the next stop" : destName));
+                                    changed();
+                                    return;
+                                } catch (Throwable ignored) { }
+                            }
+                            String who = destName; stop(c); if (who != null) toast(c, "You've reached " + who);
+                        }));
                     } catch (Throwable ignored) { }
                     ready.run();
                 }
@@ -82,23 +103,52 @@ final class RwbNav {
     static void start(Context c, String name, double lat, double lng, long riderId, String placeId, Done done) { start(c, name, lat, lng, riderId, placeId, null, done); }
     /** routeToken (Part 2, NavRoutes): follow the route the rider picked. Google may still switch to a better one. */
     static void start(Context c, String name, double lat, double lng, long riderId, String placeId, String routeToken, Done done) {
-        CarApi.call(c, "nav", null, o -> {
+        start(c, name, lat, lng, riderId, placeId, routeToken, null, done);
+    }
+    /** stops (Part 3, an RWB ride plan): [{name, lat, lng, placeId?}] on the way, in order. Google bills every place a
+        trip routes to, so the server counts them all (file 117: args.n). A route token can't go with stops. */
+    static void start(Context c, String name, double lat, double lng, long riderId, String placeId, String routeToken, JSONArray stops, Done done) {
+        final JSONArray st = riderId == 0 && stops != null && stops.length() > 0 ? stops : null;
+        JSONObject args = new JSONObject();
+        try { args.put("n", st == null ? 1 : st.length() + 1); } catch (Exception ignored) { }
+        CarApi.call(c, "nav", args, o -> {
             if (!o.optBoolean("ok", false)) { done.done(false, o.optString("why", o.optString("error", "fail"))); return; }
             init(c, () -> {
                 if (navigator == null) { done.done(false, "sdk"); return; }
-                route(c, name, lat, lng, riderId, placeId, riderId == 0 ? routeToken : null, done);
+                route(c, name, lat, lng, riderId, placeId, riderId == 0 && st == null ? routeToken : null, st, done);
             });
         });
+    }
+    private static Waypoint stopPoint(JSONObject x) {
+        if (x == null) return null;
+        String nm = x.optString("name", "Stop"), id = x.optString("placeId", "");
+        Waypoint.Builder b = null;
+        if (!id.isEmpty()) try { b = Waypoint.builder().setPlaceIdString(id); } catch (Throwable ignored) { b = null; }
+        if (b == null) {
+            double la = x.optDouble("lat"), ln = x.optDouble("lng");
+            if (Double.isNaN(la) || Double.isNaN(ln)) return null;
+            b = Waypoint.builder().setLatLng(la, ln);
+        }
+        try { b.setVehicleStopover(true); } catch (Throwable ignored) { }
+        try { return b.setTitle(nm).build(); } catch (Throwable t) { return null; }
     }
 
     @SuppressWarnings("deprecation")   /* setDestinations(…, CustomRoutesOptions): the way for SDK 7.x (8.1+ has setDestinationsWithToken) */
     private static void route(Context c, String name, double lat, double lng, long riderId, String placeId, String token, Done done) {
+        route(c, name, lat, lng, riderId, placeId, token, null, done);
+    }
+    @SuppressWarnings("deprecation")
+    private static void route(Context c, String name, double lat, double lng, long riderId, String placeId, String token, JSONArray stops, Done done) {
         try {
             Waypoint w = null;
             if (placeId != null && riderId == 0) {
                 try { w = Waypoint.builder().setPlaceIdString(placeId).setTitle(name).build(); } catch (Throwable ignored) { w = null; }
             }
             if (w == null) w = Waypoint.builder().setLatLng(lat, lng).setTitle(name).build();
+            List<Waypoint> all = new ArrayList<>();
+            if (stops != null) for (int i = 0; i < stops.length(); i++) { Waypoint sw = stopPoint(stops.optJSONObject(i)); if (sw != null) all.add(sw); }
+            final int nStops = all.size();
+            all.add(w);
             ListenableResultFuture<Navigator.RouteStatus> f = null;
             if (token != null) {   /* same destination waypoint as the Routes API call (place id, else the point) */
                 try {
@@ -108,16 +158,18 @@ final class RwbNav {
                 if (f == null) { route(c, name, lat, lng, riderId, placeId, null, done); return; }
             } else {
                 RoutingOptions ro = new RoutingOptions().travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
-                f = navigator.setDestinations(Collections.singletonList(w), ro);
+                f = navigator.setDestinations(all, ro);
             }
             f.setOnResultListener(status -> main.post(() -> {
                 if (status != Navigator.RouteStatus.OK) {
                     if (token != null) { route(c, name, lat, lng, riderId, placeId, null, done); return; }   /* the picked route can't be used: Google picks */
-                    if (placeId != null && riderId == 0 && !Double.isNaN(lat)) { route(c, name, lat, lng, riderId, null, null, done); return; }   /* try the point itself */
+                    if (placeId != null && riderId == 0 && !Double.isNaN(lat)) { route(c, name, lat, lng, riderId, null, null, stops, done); return; }   /* try the point itself */
+                    if (nStops > 0 && hasPlaceIds(stops)) { route(c, name, lat, lng, riderId, null, null, pointsOnly(stops), done); return; }   /* stops by their points */
                     done.done(false, "route:" + status); return;
                 }
                 boolean fresh = destName == null;
                 destName = name; destLat = lat; destLng = lng; destRider = riderId; routedAt = System.currentTimeMillis();
+                if (riderId == 0) stopsLeft = nStops;
                 if (fresh) {
                     reroutes = 0;
                     try {
@@ -134,6 +186,17 @@ final class RwbNav {
         } catch (Throwable t) { done.done(false, "route"); }
     }
 
+    private static boolean hasPlaceIds(JSONArray a) {
+        if (a == null) return false;
+        for (int i = 0; i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x != null && !x.optString("placeId", "").isEmpty()) return true; }
+        return false;
+    }
+    private static JSONArray pointsOnly(JSONArray a) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x == null) continue; try { JSONObject y = new JSONObject(x.toString()); y.remove("placeId"); out.put(y); } catch (Exception ignored) { } }
+        return out;
+    }
+
     /** Following a rider: re-route when they've moved 1.5 km+ from where we're heading (at most every 2 min, 8 times). */
     static void follow(Context c, CarApi.View v) {
         if (!active() || destRider == 0 || v == null || v.error != null) return;
@@ -148,7 +211,7 @@ final class RwbNav {
 
     static void stop(Context c) {
         try { if (navigator != null) { navigator.stopGuidance(); navigator.clearDestinations(); navigator.unregisterServiceForNavUpdates(); } } catch (Throwable ignored) { }
-        destName = null; destRider = 0; info = null; reroutes = 0;
+        destName = null; destRider = 0; info = null; reroutes = 0; stopsLeft = 0;
         changed();
     }
 

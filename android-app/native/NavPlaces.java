@@ -53,6 +53,12 @@ final class NavPlaces {
         String name, addr, id; double lat = Double.NaN, lng = Double.NaN; long at; int metres = -1;
         /* the route picked on the phone (Part 2, NavRoutes): its token, words, line, when and from where */
         String rtToken, rtText, rtVia, rtPoly; long rtAt; double rtLat = Double.NaN, rtLng = Double.NaN;
+        /* an RWB event's ride plan (Part 3): stops on the way [{name, lat, lng, placeId?}], the event, the card's title */
+        JSONArray stops; long event; String title, planAt;
+        boolean hasStops() { return stops != null && stops.length() > 0; }
+        String planKey() { return event + "|" + (planAt == null ? "" : planAt); }
+        String stopName(int i) { JSONObject x = stops == null ? null : stops.optJSONObject(i); return x == null ? "Stop " + (i + 1) : x.optString("name", "Stop " + (i + 1)); }
+        String heading() { return title != null && !title.isEmpty() ? title : "Ride to " + name; }
         boolean hasLL() { return !Double.isNaN(lat) && !Double.isNaN(lng); }
         JSONObject json() { return json(true); }
         JSONObject json(boolean withRoute) {
@@ -64,6 +70,10 @@ final class NavPlaces {
                 if (hasLL()) { o.put("lat", lat); o.put("lng", lng); }
                 if (at > 0) o.put("at", at);
                 if (metres >= 0) o.put("m", metres);
+                if (withRoute && hasStops()) o.put("stops", stops);   /* Recent keeps the place only */
+                if (withRoute && event > 0) o.put("event", event);
+                if (withRoute && title != null) o.put("title", title);
+                if (withRoute && planAt != null) o.put("planAt", planAt);
                 if (withRoute && rtToken != null) {
                     o.put("routeToken", rtToken); o.put("routeAt", rtAt);
                     if (rtText != null) o.put("routeText", rtText);
@@ -82,6 +92,10 @@ final class NavPlaces {
             if (p.addr != null && p.addr.isEmpty()) p.addr = null;
             if (o.has("lat") && o.has("lng")) { p.lat = o.optDouble("lat"); p.lng = o.optDouble("lng"); }
             p.at = o.optLong("at", 0);
+            p.stops = cleanStops(o.optJSONArray("stops"));
+            p.event = o.optLong("event", 0);
+            p.title = o.optString("title", null); if (p.title != null && p.title.isEmpty()) p.title = null;
+            p.planAt = o.optString("planAt", null);
             String t = o.optString("routeToken", "");
             if (!t.isEmpty()) {
                 p.rtToken = t; p.rtAt = o.optLong("routeAt", 0);
@@ -91,6 +105,41 @@ final class NavPlaces {
             if (p.name.isEmpty()) p.name = "Destination";
             return p;
         }
+    }
+
+    /** Stops as the app sends them ({name, lat, lng, placeId | place_id}); bad ones are dropped, at most 8. */
+    static JSONArray cleanStops(JSONArray a) {
+        if (a == null) return null;
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < a.length() && out.length() < 8; i++) {
+            JSONObject x = a.optJSONObject(i); if (x == null) continue;
+            double la = x.optDouble("lat"), ln = x.optDouble("lng");
+            if (Double.isNaN(la) || Double.isNaN(ln)) continue;
+            try {
+                JSONObject y = new JSONObject().put("name", x.optString("name", "Stop " + (out.length() + 1))).put("lat", la).put("lng", ln);
+                String id = x.optString("placeId", x.optString("place_id", ""));
+                if (!id.isEmpty()) y.put("placeId", id);
+                out.put(y);
+            } catch (Exception ignored) { }
+        }
+        return out.length() == 0 ? null : out;
+    }
+
+    /** An RWB event's ride plan ({dest, stops}, from the server) as a place with stops. */
+    static Place fromPlan(long event, String eventTitle, JSONObject plan) {
+        if (plan == null) return null;
+        JSONObject d = plan.optJSONObject("dest");
+        if (d == null) return null;
+        Place p = new Place();
+        p.name = d.optString("name", "Destination"); p.addr = d.optString("addr", null);
+        p.id = d.optString("place_id", null); if (p.id != null && p.id.isEmpty()) p.id = null;
+        p.lat = d.optDouble("lat"); p.lng = d.optDouble("lng");
+        if (!p.hasLL()) return null;
+        p.stops = cleanStops(plan.optJSONArray("stops"));
+        p.event = event; p.planAt = plan.optString("at", "");
+        p.title = "RWB ride: " + p.name;
+        p.at = System.currentTimeMillis();
+        return p;
     }
 
     /* ---------- the destination store ---------- */
@@ -358,6 +407,16 @@ final class NavPlaces {
         io.execute(() -> {
             JSONObject o = new JSONObject();
             try { o = parse(t); } catch (Exception ignored) { }
+            final JSONObject out = o;
+            main.post(() -> done.done(out, null));
+        });
+    }
+
+    /** Any pasted text (a map link, a WhatsApp location, "lat, lng"): the same reading as Share → RWB (Part 3 ride plan editor). */
+    static void parseText(String t, Done<JSONObject> done) {
+        io.execute(() -> {
+            JSONObject o = new JSONObject();
+            try { o = parse(t == null ? "" : t.trim()); } catch (Exception ignored) { }
             final JSONObject out = o;
             main.post(() -> done.done(out, null));
         });
