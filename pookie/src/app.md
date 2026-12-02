@@ -26,11 +26,11 @@ In the Android app sharing keeps running with the screen locked (a small notific
 To stop: Track → Sharing live → Stop sharing.
 
 ## Track map: seeing riders, speed, follow a rider, directions, map styles
-k: view riders, map, where is everyone, rider speed, km/h, average speed, follow, directions, satellite, map style, full screen
+k: view riders, map, where is everyone, rider speed, km/h, average speed, follow, directions, satellite, map style, full screen, google maps, terrain, classic map, blank map
 b: app
 Track → View shows everyone sharing right now. Pin ring colours: green = moving, amber = stopped, grey = no signal; the arrow shows direction and km/h shows on moving riders.
 Tap a rider for: km/h now, average speed, km ridden this ride, how long they've shared, distance from you, Call, Directions (Google Maps) and Follow (the map keeps them in view).
-Buttons on the map: full screen, map style (Street, Clean, Satellite), zoom, show everyone, and centre on me (tap again to follow yourself).
+Buttons on the map: full screen, map style, zoom, show everyone, and centre on me (tap again to follow yourself). In the RWB app from Google Play (latest version), the Track map is Google Maps: map style has Google Maps (Map, which turns dark with the app's dark theme; Terrain; Satellite) and the Classic map (Street, Clean, Satellite). If the Google map ever shows blank or acts up, pick a Classic map style in map style. In a web browser Track always uses the Classic map.
 An event link (from the event page) highlights only that ride; other riders are dimmed under "Also riding now".
 
 ## RWB Track on Android Auto: riders and navigation on the car or bike screen

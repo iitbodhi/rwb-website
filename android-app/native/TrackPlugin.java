@@ -233,6 +233,51 @@ public class TrackPlugin extends Plugin {
         call.resolve();
     }
 
+    /* ---------- Google's map on the phone's Track screen (Android Auto Part 4, PhoneMap.java) ---------- */
+    private PhoneMap pm;
+    /** { op: show | hide | rect | pins | move | cam | follow | style | opts, ... } (see PhoneMap). Events come back as
+        "pmap" { ev: ready | tap | drag | cam | need, ... }. Reject code "key" (no Google key in this build) or "fail":
+        the web app then uses its own map. */
+    @PluginMethod
+    public void pmap(PluginCall call) {
+        final String op = call.getString("op", "");
+        final org.json.JSONObject o = call.getData();
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (pm == null) {
+                    if ("hide".equals(op)) { call.resolve(); return; }
+                    if (!"show".equals(op)) { call.reject("Map not shown", "off"); return; }
+                    if (NavPlaces.key(getContext()) == null) { call.reject("No Google key in this build", "key"); return; }
+                    pm = new PhoneMap(getActivity(), getBridge().getWebView(), (ev, data) -> {
+                        JSObject j = js(data); j.put("ev", ev); notifyListeners("pmap", j);
+                    });
+                    try { String c = getBridge().getConfig().getBackgroundColor(); if (c != null && !c.isEmpty()) pm.webBg = android.graphics.Color.parseColor(c); } catch (Throwable ignored) { }
+                }
+                switch (op) {
+                    case "show": pm.show(o); break;
+                    case "hide": pm.hide(); break;
+                    case "rect": pm.rect(o); break;
+                    case "pins": pm.pins(o); break;
+                    case "move": pm.move(o); break;
+                    case "cam": pm.cam(o); break;
+                    case "follow": pm.follow(o); break;
+                    case "style": pm.style(o); break;
+                    case "opts": pm.opts(o); break;
+                    default: call.reject("Unknown map step", "fail"); return;
+                }
+                call.resolve();
+            } catch (Throwable t) {
+                if ("show".equals(op) && pm != null) { try { pm.hide(); } catch (Throwable ignored) { } }
+                call.reject("Map: " + t.getMessage(), "fail");
+            }
+        });
+    }
+    @Override protected void handleOnResume() { super.handleOnResume(); if (pm != null) pm.onResume(); }
+    @Override protected void handleOnPause() { if (pm != null) pm.onPause(); super.handleOnPause(); }
+    @Override protected void handleOnStart() { super.handleOnStart(); if (pm != null) pm.onStart(); }
+    @Override protected void handleOnStop() { if (pm != null) pm.onStop(); super.handleOnStop(); }
+    @Override protected void handleOnDestroy() { if (pm != null) pm.onDestroy(); pm = null; super.handleOnDestroy(); }
+
     /* ---------- where this app came from: "play" (Google Play Store) or "web" (roninwb.in) ---------- */
     private String channel() {
         int id = getContext().getResources().getIdentifier("rwb_channel", "string", getContext().getPackageName());

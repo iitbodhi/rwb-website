@@ -3352,3 +3352,21 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 .rp-dest{display:flex;align-items:center;gap:12px;min-height:46px}
 .rp-dest .rt-tx{flex:1}
 .rp-share{margin-top:4px}
+
+/* ===== Google's map on the phone (Android Auto Part 4, Dec 2026): the app draws the map BEHIND the page and paints the
+   page colour around it (PhoneMap.java), so on Track the page is see-through and the map box is an empty hole ===== */
+html.nmap,html.nmap body{background:transparent!important}
+html.nmap .bg{display:none}
+html.nmap .trk-map{background:transparent;visibility:hidden}
+html.nmap .trk-map-box{overflow:visible;background:transparent}
+/* the box's round corners: page colour over the square map corners */
+html.nmap .trk-map-box::after{content:"";position:absolute;inset:-1px;border-radius:inherit;box-shadow:0 0 0 30px var(--paper);clip-path:inset(0);pointer-events:none;z-index:1}
+html.nmap .trk-map-box.full::after{display:none}
+/* bars over the page: solid, since nothing native can be blurred */
+html.nmap .top::before{background:var(--paper);opacity:1;backdrop-filter:none;-webkit-backdrop-filter:none}
+html.nmap .tabbar{background:var(--card-solid,var(--paper));backdrop-filter:none;-webkit-backdrop-filter:none}
+html.nmap .tc:not(.on),html.nmap .tf:not(.on),html.nmap .trk-hud,html.nmap .trk-follow{background:color-mix(in srgb,var(--card-solid,var(--card)) 94%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* style previews for Google's map */
+.ts-prev.g-map{background:linear-gradient(90deg,transparent 44%,#fdd663 44% 50%,transparent 50%),linear-gradient(0deg,transparent 58%,#fff 58% 64%,transparent 64%),radial-gradient(circle at 76% 26%,#c8e6c9 17%,transparent 18%),linear-gradient(30deg,transparent 60%,#9ccbf0 60% 70%,transparent 70%),#f1f3f4}
+.ts-prev.g-terrain{background:radial-gradient(ellipse at 30% 70%,#cfd8b6 22%,transparent 46%),radial-gradient(ellipse at 72% 30%,#dfe3c9 18%,transparent 42%),linear-gradient(90deg,transparent 48%,#fff 48% 53%,transparent 53%),#e9e5d6}
+.ts-prev.g-satellite{background:radial-gradient(circle at 30% 30%,#5f7f43 20%,transparent 40%),radial-gradient(circle at 75% 70%,#3d5a2c 18%,transparent 40%),linear-gradient(120deg,transparent 45%,#fdd663 45% 49%,transparent 49%),#4b6436}

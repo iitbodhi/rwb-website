@@ -7620,9 +7620,14 @@ function trkTiles(L, map, st = trk) {
     map.getContainer().dataset.style = s;
 }
 function layersSheet() {
-    const cur = trkStyle();
-    openSheet('Map style', `<div class="trk-styles">${TRK_STYLES.map(([k, t, s]) => `<button type="button" class="trk-style${k === cur ? ' on' : ''}" data-s="${k}"><span class="ts-prev ${k}"></span><b>${t}</b><small>${s}</small></button>`).join('')}</div>`, body => {
-        body.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { try { localStorage.setItem(TRK_STYLE_KEY, b.dataset.s); } catch { /* ignore */ } if (trk.map) trkTiles(trk.L, trk.map); closeSheet(); });
+    const g = pmCan(), curG = trk.nmap ? pmStyle() : null, curL = trk.nmap ? null : trkStyle();
+    const card = (k, t, sub, on, kind) => `<button type="button" class="trk-style${on ? ' on' : ''}" data-${kind}="${k}"><span class="ts-prev ${kind === 'g' ? 'g-' + k : k}"></span><b>${t}</b><small>${sub}</small></button>`;
+    const classic = `<div class="trk-styles">${TRK_STYLES.map(([k, t, sub]) => card(k, t, sub, k === curL, 'l')).join('')}</div>`;
+    openSheet('Map style', g ? `<p class="st-title">Google Maps</p><div class="trk-styles">${PM_STYLES.map(([k, t, sub]) => card(k, t, sub, k === curG, 'g')).join('')}</div><p class="st-title">Classic map</p>${classic}` : classic, body => {
+        body.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { try { localStorage.setItem(PM_KEY, b.dataset.g); } catch { /* ignore */ } closeSheet();
+            if (trk.nmap) pmQuiet(PMAP('style', { style: pmStyle(), dark: darkMode() })); else { pm.failed = false; viewTrack(); } });
+        body.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { try { localStorage.setItem(TRK_STYLE_KEY, b.dataset.l); if (g) localStorage.setItem(PM_KEY, 'classic'); } catch { /* ignore */ } closeSheet();
+            if (trk.nmap) viewTrack(); else if (trk.map) trkTiles(trk.L, trk.map); });
     });
 }
 
@@ -7860,7 +7865,11 @@ async function viewTrack() {
     });
     trk.fullAt = 0; trk.posAt = 0; trk.listAt = 0; trk.noPos = false;
     trk.fitted = false; trk.sosFocused = false; trk.focus = null; trk.follow = null; trk.markers.clear(); trk.sosMarkers.clear(); trk.map = null; trk.meDot = null; trk.plans = null; trk.planSig = ''; trk.tiles = []; document.querySelectorAll('body > .trk-map-box').forEach(b => b.remove()); trk.boxHome = null; document.body.classList.remove('trk-full-on');
-    let L; try { L = trk.L = await loadLeaflet(); } catch (e) { $('#trk-map').innerHTML = `<p class="warn" style="margin:16px">${esc(e.message)}</p>`; }
+    trk.nmap = false;
+    if (pmWant()) { try { await pmStart(); } catch (e) { pm.failed = true; console.warn('Google map', e); } }   /* Google's map (Play build), else Leaflet */
+    if (!trk.nmap) pmStop();
+    if (!$('#trk-map')) return;
+    let L = null; if (!trk.nmap) try { L = trk.L = await loadLeaflet(); } catch (e) { $('#trk-map').innerHTML = `<p class="warn" style="margin:16px">${esc(e.message)}</p>`; }
     if (L && $('#trk-map')) {
         const map = trk.map = L.map('trk-map', { zoomControl: false, attributionControl: true, zoomSnap: 0.5 }).setView([22.5726, 88.3639], 11);
         map.attributionControl.setPrefix(false); map.attributionControl.setPosition('bottomright');
@@ -7891,7 +7900,7 @@ function trkFull(on) {
     const b = $('#trk-fullb'); if (b) { b.innerHTML = on ? TI.shrink : TI.full; b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); }
     setTimeout(() => trk.map?.invalidateSize(), 30);
 }
-addEventListener('hashchange', () => { if (!location.hash.startsWith('#track')) { if (trk.boxHome) trkFull(false); document.body.classList.remove('trk-full-on'); viewWatch(false); } });
+addEventListener('hashchange', () => { if (!location.hash.startsWith('#track')) { if (trk.boxHome) trkFull(false); document.body.classList.remove('trk-full-on'); viewWatch(false); pmStop(); } });
 document.addEventListener('visibilitychange', () => { if (location.hash.startsWith('#track') && trk.map) viewWatch(document.visibilityState === 'visible'); });
 
 /* ---------- your own position on the map, live speed (only while the Track screen is open) ---------- */
@@ -7915,6 +7924,7 @@ function onViewFix(p) {
     if (trk.follow === 'me' && trk.map) trk.map.panTo([p.lat, p.lng], { animate: true, duration: 0.4 });
 }
 function drawMe() {
+    if (trk.nmap) return pmMe();
     const L = trk.L, map = trk.map, p = trk.vfix; if (!L || !map || !p) return;
     const mine = trk.data?.riders.find(r => r.me), mk = mine && trk.markers.get(mine.id);
     if (mk) mk.setLatLng([p.lat, p.lng]);   /* sharing: your pin follows your phone, not the last sent spot */
@@ -7947,6 +7957,7 @@ async function centreMe() {
 /* keep the map on you or on one rider as they move; dragging the map stops it */
 function trkFollow(who) {
     trk.follow = who;
+    if (trk.nmap) pmQuiet(PMAP('follow', { k: who && who !== 'me' ? 'r' + who : '' }));
     $('#trk-meb')?.classList.toggle('on', who === 'me');
     const el = $('#trk-follow'); if (!el) return;
     const r = who && who !== 'me' ? trk.data?.riders.find(x => x.id === who) : null;
@@ -8009,6 +8020,7 @@ async function refreshTrack(redraw, light) {
 }
 const kmAway = r => distTxt(distM(trk.vfix || trk.last, r)) + ' away';
 function drawMarkers(riders, sos) {
+    if (trk.nmap) return void pmPins(riders, sos);
     const L = trk.L, map = trk.map; if (!L || !map) return;
     const sync = (store, list, isSos) => {
         const keep = new Set();
@@ -8056,7 +8068,7 @@ function applyPos(res) {
 }
 /* the pins slide smoothly to each new position and carry on along the road (speed + direction) for up to 10 s */
 function trkGlide() {
-    if (trk.raf) return;
+    if (trk.raf || trk.nmap) return;   /* Google's map glides the pins itself */
     let last = 0;
     const step = ts => {
         trk.raf = null;
@@ -8499,13 +8511,14 @@ function planFind(title, done, back, remove = null) {
 }
 /* Track map: a flag where each RWB event ride on now is going (someone riding it / I'm Going), or the picked event's */
 function drawPlans(d) {
-    const L = trk.L, map = trk.map; if (!L || !map) return;
+    const L = trk.L, map = trk.map; if (!map || (!L && !trk.nmap)) return;
     const live = (state.evd?.events || []).filter(e => planOf(e) && eventsNow().includes(e));
     const riding = new Set((d.riders || []).map(r => r.event_id).filter(Boolean));
     const show = trk.filter ? live.filter(e => e.id === trk.filter) : live.filter(e => riding.has(e.id) || state.evd?.mine?.[e.id]);
     const sig = JSON.stringify(show.map(e => [e.id, e.ride_plan.at]));
     if (sig === trk.planSig) return;
     trk.planSig = sig;
+    if (trk.nmap) return void pmPlans(show);
     if (trk.plans) { map.removeLayer(trk.plans); trk.plans = null; }
     if (!show.length) return;
     const g = trk.plans = L.layerGroup().addTo(map);
@@ -8513,6 +8526,188 @@ function drawPlans(d) {
         L.marker([p.lat, p.lng], { zIndexOffset: 200, keyboard: false, icon: L.divIcon({ className: 'rp-pin-wrap', iconSize: [28, 28], iconAnchor: [14, 14], html: `<span class="rp-pin end">${FLAG_ICON}</span>` }) })
             .bindTooltip(`${esc(p.name)} · ${esc(e.title)}`, { direction: 'top', offset: [0, -12] }).addTo(g); });
 }
+
+/* ---------- Google's map on the phone's Track screen (Android Auto Part 4, Dec 2026; Play build with RwbTrack.pmap) ----------
+   The Android app draws a real Google map (free on phones; PhoneMap.java) BEHIND this page and the page leaves the Track
+   map box see-through (html.nmap), so every button, sheet and list stays the web app's own. We tell the app where the
+   box is and which parts of it are our buttons ("holes": taps there stay on the page, everything else drives the map),
+   and send the pins as pictures drawn here (same look as before; each look once). Rider data is what Track already
+   loads (no new egress). Leaflet stays for browsers, older builds, any map error, the "Classic map" choice and playback.
+   trk.map is then a small stand-in (pmFacade) with the few Leaflet calls the Track code uses. */
+const PM_KEY = 'rwb-gmap-style';   /* map | terrain | satellite | classic (= the old Leaflet map) */
+const PM_STYLES = [['map', 'Map', 'Google Maps, dark at night'], ['terrain', 'Terrain', 'Hills, valleys and roads'], ['satellite', 'Satellite', 'Real photos with road names']];
+const pm = { on: false, ready: false, failed: false, heard: false, sent: new Set(), img: new Map(), av: new Map(), zoom: 11, seq: 0, sig: '', raf: 0, obs: [], dot: null, log: [] };
+const pmDemo = () => { try { return !NATIVE && localStorage.getItem('rwb-demo-gmap') === '1'; } catch { return false; } };   /* browser check of the page side */
+const pmPick = () => { try { return localStorage.getItem(PM_KEY) || 'map'; } catch { return 'map'; } };
+const pmStyle = () => (PM_STYLES.some(x => x[0] === pmPick()) ? pmPick() : 'map');
+const pmCan = () => pmDemo() || navHas('pmap');
+const pmWant = () => pmCan() && pmPick() !== 'classic' && !pm.failed;
+function PMAP(op, o = {}) {
+    if (pmDemo()) { window.__pm = pm; pm.log.push([op, o]); if (pm.log.length > 300) pm.log.shift(); if (op === 'show') setTimeout(() => pmEvent({ ev: 'ready' }), 30); return Promise.resolve({}); }
+    return RwbTrack().pmap({ op, ...o });
+}
+/* the page's background colour as #rrggbb (the app paints it around the map) */
+function pmBg() {
+    try { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() || '#0b0908'; return /^#[0-9a-f]{6}$/i.test(c.fillStyle) ? c.fillStyle : '#0b0908'; }
+    catch { return '#0b0908'; }
+}
+function pmEvent(e) {
+    if (!e || !trk.nmap) return;
+    if (e.ev === 'ready') { pm.ready = true; pmSync(); }
+    else if (e.ev === 'tap' && /^[rs]\d+$/.test(e.k || '')) openRider(e.k);
+    else if (e.ev === 'drag') { if (trk.follow) trkFollow(null); }
+    else if (e.ev === 'cam' && e.zoom > 0) pm.zoom = e.zoom;
+    else if (e.ev === 'need') { (e.keys || []).forEach(k => pm.sent.delete(k)); trk.planSig = ''; if (trk.data) { drawMarkers(trk.data.riders, trk.data.sos); drawPlans(trk.data); } }
+}
+const pmLL = ll => (Array.isArray(ll) ? { lat: ll[0], lng: ll[1] } : { lat: ll.lat, lng: ll.lng });
+const pmQuiet = p => p.catch(() => {});
+function pmFacade() {
+    return { nmap: true, getZoom: () => pm.zoom,
+        setView(ll, z, o) { if (z != null) pm.zoom = z; pmQuiet(PMAP('cam', { kind: 'set', ...pmLL(ll), zoom: z ?? null, anim: !!pm.ready && o?.animate !== false })); return this; },
+        panTo(ll) { pmQuiet(PMAP('cam', { kind: 'pan', ...pmLL(ll) })); return this; },
+        zoomIn() { pmQuiet(PMAP('cam', { kind: 'zin' })); return this; }, zoomOut() { pmQuiet(PMAP('cam', { kind: 'zout' })); return this; },
+        fitBounds(pts, o) { pmQuiet(PMAP('cam', { kind: 'fit', pts: pts.map(p => (Array.isArray(p) ? p : [p.lat, p.lng])), max: o?.maxZoom ?? 18, anim: !!o?.animate })); return this; },
+        invalidateSize() { pmSync(); return this; }, getContainer: () => $('#trk-map') || document.createElement('div'), removeLayer() { return this; }, on() { return this; } };
+}
+async function pmStart() {
+    if (!pm.heard && !pmDemo()) { pm.heard = true; try { await RwbTrack().addListener('pmap', pmEvent); } catch { /* events are a nicety */ } }
+    document.documentElement.classList.add('nmap');
+    pm.sent.clear(); pm.sig = ''; pm.dot = null; pm.zoom = 11; pm.ready = pm.on && pm.ready;
+    trk.nmap = true;   /* before 'show': its ready event can come back at once */
+    await PMAP('show', { bg: pmBg(), style: pmStyle(), dark: darkMode(), lat: 22.5726, lng: 88.3639, zoom: 11 });
+    pm.on = true;
+    if (!trk.nmap || !location.hash.startsWith('#track') || !$('#trk-map')) { pmStop(); return; }   /* the rider moved on meanwhile */
+    trk.map = pmFacade();
+    pmWatch(); pmSync(); setTimeout(pmSync, 260); setTimeout(pmSync, 700);
+}
+function pmStop() {
+    const was = pm.on || document.documentElement.classList.contains('nmap');
+    pm.on = false; pm.ready = false; trk.nmap = false;
+    pm.obs.forEach(f => f()); pm.obs = [];
+    document.documentElement.classList.remove('nmap');
+    if (was) pmQuiet(PMAP('hide'));
+}
+/* the page tells the app where the map box is and which bits of it are our buttons; again whenever any of that changes */
+function pmWatch() {
+    pm.obs.forEach(f => f()); pm.obs = [];
+    const box = $('#trk-box'); if (!box) return;
+    const on = () => pmSync(), root = document.documentElement, chips = $('#trk-chips');
+    const ro = new ResizeObserver(on); ro.observe(box); ro.observe(document.body);
+    const mo = new MutationObserver(on);
+    mo.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+    mo.observe(document.body, { childList: true });                              /* overlays, the full-screen box */
+    mo.observe(sheet, { attributes: true, attributeFilter: ['open'] });
+    mo.observe(root, { attributes: true, attributeFilter: ['class'] });          /* nav-wait, gd-locked */
+    chips?.addEventListener('scroll', on, { passive: true }); addEventListener('resize', on);
+    app.addEventListener('animationend', on); app.addEventListener('transitionend', on);
+    pm.obs.push(() => { ro.disconnect(); mo.disconnect(); chips?.removeEventListener('scroll', on); removeEventListener('resize', on); app.removeEventListener('animationend', on); app.removeEventListener('transitionend', on); });
+}
+function pmSync() {
+    if (!trk.nmap || pm.raf) return;
+    pm.raf = requestAnimationFrame(() => {
+        pm.raf = 0;
+        const el = $('#trk-map'), box = $('#trk-box'); if (!trk.nmap || !el || !box) return;
+        const r = el.getBoundingClientRect(), fixed = box.classList.contains('full'), strip = $('#trk-chips')?.getBoundingClientRect();
+        const n = v => Math.round(v * 10) / 10;
+        const holes = [...box.querySelectorAll('.tc, .tf, .trk-follow, .trk-signal')].filter(e => !e.closest('[hidden]') && e.getClientRects().length).map(e => {
+            const q = e.getBoundingClientRect(); let x1 = q.left, x2 = q.right;
+            if (strip && e.classList.contains('tc')) { x1 = Math.max(x1, strip.left); x2 = Math.min(x2, strip.right); }
+            return [n(x1 - r.left), n(q.top - r.top), n(x2 - x1), n(q.height)]; }).filter(q => q[2] > 0 && q[3] > 0);
+        const hud = $('#trk-hud'), pb = hud && !hud.hidden ? Math.max(0, Math.round(r.bottom - hud.getBoundingClientRect().top + 2)) : 0;
+        const block = !!(sheet.open || gdLayer || document.querySelector('dialog[open]') || document.documentElement.classList.contains('nav-wait'));
+        const o = { x: n(r.left + (fixed ? 0 : scrollX)), y: n(r.top + (fixed ? 0 : scrollY)), w: n(r.width), h: n(r.height), fixed, holes, block, pb };
+        const sig = JSON.stringify(o); if (sig === pm.sig) return;
+        pm.sig = sig; pmQuiet(PMAP('rect', o));
+    });
+}
+/* ---- the pins, drawn here as pictures (the old map's look) ---- */
+const PM_W = 100, PM_H = 76, PM_CY = 32;
+function pmAvatar(url) {
+    if (!url) return Promise.resolve(null);
+    if (!pm.av.has(url)) pm.av.set(url, new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); setTimeout(() => ok(null), 6000); i.src = url; }));
+    return pm.av.get(url);
+}
+function pmCache(key, make) {
+    if (pm.img.has(key)) return pm.img.get(key);
+    const p = make().catch(() => null); pm.img.set(key, p);
+    if (pm.img.size > 300) pm.img.delete(pm.img.keys().next().value);
+    return p;
+}
+const PM_RING = { move: '#22c55e', stop: '#f59e0b', stale: '#9ca3af', sos: '#dc2626' };
+function pmPinImg(look) {
+    return pmCache(JSON.stringify(look), async () => {
+        const s = Math.min(3, Math.max(1, Math.round(devicePixelRatio || 2))), cv = document.createElement('canvas');
+        cv.width = PM_W * s; cv.height = PM_H * s;
+        const c = cv.getContext('2d'); c.scale(s, s);
+        const cx = PM_W / 2, cy = PM_CY, ring = look.me && look.k !== 'sos' ? (getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || '#e8662e') : PM_RING[look.k] || PM_RING.stop;
+        const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+        if (look.dim) c.globalAlpha = 0.45;
+        if (look.hdg != null) {   /* the direction arrow round the face */
+            c.save(); c.translate(cx, cy); c.rotate(look.hdg * Math.PI / 180); c.fillStyle = look.me ? ring : '#22c55e';
+            c.beginPath(); c.moveTo(0, -30); c.lineTo(-6, -21); c.lineTo(6, -21); c.closePath(); c.fill(); c.restore();
+        }
+        c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 6; c.shadowOffsetY = 3;
+        c.beginPath(); c.arc(cx, cy, 20, 0, 7); c.fillStyle = '#1f1d1b'; c.fill(); c.restore();
+        const img = await pmAvatar(look.av);
+        c.save(); c.beginPath(); c.arc(cx, cy, 17.5, 0, 7); c.clip();
+        if (img) { if (look.k === 'stale') c.filter = 'grayscale(.7)'; const w = img.naturalWidth || 1, h = img.naturalHeight || 1, k = 35 / Math.min(w, h); c.drawImage(img, cx - w * k / 2, cy - h * k / 2, w * k, h * k); c.filter = 'none'; }
+        else { c.fillStyle = '#fff'; c.font = `700 12px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(look.ini || '?', cx, cy + 0.5); }
+        c.restore();
+        c.beginPath(); c.arc(cx, cy, 18.5, 0, 7); c.lineWidth = 3; c.strokeStyle = ring; c.stroke();
+        /* the name (and km/h) under the face */
+        c.font = `700 9.5px ${font}`;
+        let name = look.name || ''; const room = look.kmh != null ? 62 : 84;
+        while (name.length > 1 && c.measureText(name).width > room) name = name.slice(0, -2) + '…';
+        const tw = c.measureText(name).width; c.font = `800 9px ${font}`;
+        const sw = look.kmh != null ? c.measureText(String(look.kmh)).width + 6 : 0, w = tw + (sw ? sw + 4 : 0) + 12, x = cx - w / 2, y = cy + 23;
+        c.save(); c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 4; c.shadowOffsetY = 1.5; c.fillStyle = '#fff';
+        c.beginPath(); c.roundRect ? c.roundRect(x, y, w, 15, 6) : c.rect(x, y, w, 15); c.fill(); c.restore();
+        c.fillStyle = '#111'; c.font = `700 9.5px ${font}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(name, x + 6, y + 8);
+        if (sw) { const bx = x + 6 + tw + 4; c.fillStyle = '#16a34a'; c.beginPath(); c.roundRect ? c.roundRect(bx, y + 2.5, sw, 10, 3) : c.rect(bx, y + 2.5, sw, 10); c.fill();
+            c.fillStyle = '#fff'; c.font = `800 9px ${font}`; c.fillText(String(look.kmh), bx + 3, y + 8); }
+        try { return cv.toDataURL('image/png'); }
+        catch { return look.av ? pmPinImg({ ...look, av: '' }) : null; }   /* a face picture that can't be copied: initials instead */
+    });
+}
+function pmFlagImg() {
+    return pmCache('flag', async () => {
+        const s = Math.min(3, Math.max(1, Math.round(devicePixelRatio || 2))), cv = document.createElement('canvas'); cv.width = cv.height = 32 * s;
+        const c = cv.getContext('2d'); c.scale(s, s);
+        c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 6; c.shadowOffsetY = 2; c.beginPath(); c.arc(16, 16, 13, 0, 7); c.fillStyle = '#e53935'; c.fill(); c.restore();
+        c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+        c.save(); c.translate(8, 8); c.scale(16 / 24, 16 / 24); c.lineWidth = 2.6; c.lineCap = c.lineJoin = 'round'; c.stroke(new Path2D('M5 21V4M5 4h11l-2 4 2 4H5')); c.restore();
+        return cv.toDataURL('image/png');
+    });
+}
+async function pmPins(riders, sos) {
+    const my = ++pm.seq, f = trk.filter;
+    const items = await Promise.all([...sos.map(r => [r, true]), ...riders.map(r => [r, false])].map(async ([r, isSos]) => {
+        const st = isSos ? { k: 'sos' } : rState(r), own = !isSos && r.me && trk.vfix;
+        const look = { k: st.k, me: !!r.me, dim: !!(!isSos && f && r.event_id !== f && !r.me), name: isSos ? 'SOS' : rName(r), kmh: st.k === 'move' && !isFam() ? st.kmh : null,
+            hdg: st.k === 'move' && r.hdg != null ? (Math.round(r.hdg / 10) * 10) % 360 : null, ini: initials({ full_name: r.name }), av: r.avatar || '' };
+        const it = { k: (isSos ? 's' : 'r') + r.id, lat: own ? trk.vfix.lat : r.lat, lng: own ? trk.vfix.lng : r.lng, key: JSON.stringify(look), ax: 0.5, ay: PM_CY / PM_H,
+            z: isSos ? 1000 : r.me ? 500 : f && r.event_id === f ? 300 : 0, glide: !isSos && !own, spd: r.spd ?? -1, hdg: r.hdg ?? null, at: Date.parse(r.at) || Date.now(), mv: st.k === 'move' };
+        if (!pm.sent.has(it.key)) { const icon = await pmPinImg(look); if (icon) it.icon = icon; }
+        return it;
+    }));
+    if (my !== pm.seq || !trk.nmap) return;
+    const fresh = items.filter(it => it.icon).map(it => it.key); fresh.forEach(k => pm.sent.add(k));
+    PMAP('pins', { group: 'r', list: items }).catch(() => fresh.forEach(k => pm.sent.delete(k)));
+}
+function pmMe() {
+    const p = trk.vfix, mine = trk.data?.riders.find(r => r.me), dot = !(mine && p);   /* sharing: your own pin follows the phone instead of the blue dot */
+    if (pm.dot !== dot) { pm.dot = dot; pmQuiet(PMAP('opts', { dot })); }
+    if (mine && p) pmQuiet(PMAP('move', { k: 'r' + mine.id, lat: p.lat, lng: p.lng }));
+}
+async function pmPlans(show) {
+    const icon = pm.sent.has('flag') ? null : await pmFlagImg();
+    const list = show.map(e => { const p = planOf(e).dest; return { k: 'p' + e.id, lat: p.lat, lng: p.lng, key: 'flag', ax: 0.5, ay: 0.5, z: 200, tap: false, title: `${p.name} · ${e.title}`, ...(icon ? { icon } : {}) }; });
+    if (!trk.nmap) return;
+    if (icon) pm.sent.add('flag');
+    PMAP('pins', { group: 'p', list }).catch(() => { pm.sent.delete('flag'); trk.planSig = ''; });
+}
+/* a page reload inside the app (new version) never leaves the map behind */
+setTimeout(() => { if (navHas('pmap')) pmQuiet(PMAP('hide')); }, 0);
 
 /* =================== RWB FAM: up to 3 family members per RWB member =================== */
 /* A member shares an invite (link + code). Family members sign in with any Google account and get a simple, read-only RWB App:
