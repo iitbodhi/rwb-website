@@ -73,6 +73,8 @@ final class CarApi {
 
     /** "Ride to…" search: a pass from the server (setup file 115: monthly cap). { ok, max } or { ok:false, why } / { error }. */
     static void searchPass(Context c, Done<JSONObject> done) { rpc(c, "track_car_search", null, null, done); }
+    /** "Pick a route": a pass for one Routes API call (setup file 116: monthly cap). { ok } or { ok:false, why } / { error }. */
+    static void routePass(Context c, Done<JSONObject> done) { rpc(c, "track_car_route", null, null, done); }
 
     private static void rpc(Context c, String fn, String op, JSONObject args, Done<JSONObject> done) {
         final Context app = c.getApplicationContext();

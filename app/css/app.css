@@ -3311,3 +3311,14 @@ html.day .tacho line:not(.on){stroke:rgba(255,255,255,.14)}
 .trk-rt .rt-set{cursor:default}
 .rt-open{background:none;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;flex:1}
 .trk-rt .rt-x{flex:none}
+/* ---------- Pick a route (Android Auto Part 2, Dec 2026) ---------- */
+.rt-routes{margin:0 0 16px}
+.rt-routes .st-title{margin:0 0 8px}
+.rt-rmap{height:170px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-bottom:8px;background:var(--card)}
+.rt-rlist{display:grid;gap:6px}
+.rt-route{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer}
+.rt-route[aria-pressed=true]{border-color:var(--orange);background:color-mix(in srgb,var(--orange) 9%,var(--card))}
+.rt-rdot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--muted);display:grid;place-items:center}
+.rt-route[aria-pressed=true] .rt-rdot{border-color:var(--orange)}
+.rt-route[aria-pressed=true] .rt-rdot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--orange)}
+.rt-km{font-weight:400;color:var(--muted)}

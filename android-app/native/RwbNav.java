@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo;
+import com.google.android.libraries.navigation.CustomRoutesOptions;
 import com.google.android.libraries.navigation.ListenableResultFuture;
 import com.google.android.libraries.navigation.NavigationApi;
 import com.google.android.libraries.navigation.NavigationUpdatesOptions;
@@ -78,28 +79,41 @@ final class RwbNav {
     interface Done { void done(boolean ok, String why); }
     static void start(Context c, String name, double lat, double lng, long riderId, Done done) { start(c, name, lat, lng, riderId, null, done); }
     /** placeId (from "Ride to…" search): Google routes to the place's real entrance. */
-    static void start(Context c, String name, double lat, double lng, long riderId, String placeId, Done done) {
+    static void start(Context c, String name, double lat, double lng, long riderId, String placeId, Done done) { start(c, name, lat, lng, riderId, placeId, null, done); }
+    /** routeToken (Part 2, NavRoutes): follow the route the rider picked. Google may still switch to a better one. */
+    static void start(Context c, String name, double lat, double lng, long riderId, String placeId, String routeToken, Done done) {
         CarApi.call(c, "nav", null, o -> {
             if (!o.optBoolean("ok", false)) { done.done(false, o.optString("why", o.optString("error", "fail"))); return; }
             init(c, () -> {
                 if (navigator == null) { done.done(false, "sdk"); return; }
-                route(c, name, lat, lng, riderId, placeId, done);
+                route(c, name, lat, lng, riderId, placeId, riderId == 0 ? routeToken : null, done);
             });
         });
     }
 
-    private static void route(Context c, String name, double lat, double lng, long riderId, String placeId, Done done) {
+    @SuppressWarnings("deprecation")   /* setDestinations(…, CustomRoutesOptions): the way for SDK 7.x (8.1+ has setDestinationsWithToken) */
+    private static void route(Context c, String name, double lat, double lng, long riderId, String placeId, String token, Done done) {
         try {
             Waypoint w = null;
             if (placeId != null && riderId == 0) {
                 try { w = Waypoint.builder().setPlaceIdString(placeId).setTitle(name).build(); } catch (Throwable ignored) { w = null; }
             }
             if (w == null) w = Waypoint.builder().setLatLng(lat, lng).setTitle(name).build();
-            RoutingOptions ro = new RoutingOptions().travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
-            ListenableResultFuture<Navigator.RouteStatus> f = navigator.setDestinations(Collections.singletonList(w), ro);
+            ListenableResultFuture<Navigator.RouteStatus> f = null;
+            if (token != null) {   /* same destination waypoint as the Routes API call (place id, else the point) */
+                try {
+                    CustomRoutesOptions cro = CustomRoutesOptions.builder().setRouteToken(token).setTravelMode(CustomRoutesOptions.TravelMode.TWO_WHEELER).build();
+                    f = navigator.setDestinations(Collections.singletonList(w), cro);
+                } catch (Throwable t) { f = null; }
+                if (f == null) { route(c, name, lat, lng, riderId, placeId, null, done); return; }
+            } else {
+                RoutingOptions ro = new RoutingOptions().travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
+                f = navigator.setDestinations(Collections.singletonList(w), ro);
+            }
             f.setOnResultListener(status -> main.post(() -> {
                 if (status != Navigator.RouteStatus.OK) {
-                    if (placeId != null && riderId == 0 && !Double.isNaN(lat)) { route(c, name, lat, lng, riderId, null, done); return; }   /* try the point itself */
+                    if (token != null) { route(c, name, lat, lng, riderId, placeId, null, done); return; }   /* the picked route can't be used: Google picks */
+                    if (placeId != null && riderId == 0 && !Double.isNaN(lat)) { route(c, name, lat, lng, riderId, null, null, done); return; }   /* try the point itself */
                     done.done(false, "route:" + status); return;
                 }
                 boolean fresh = destName == null;

@@ -50,6 +50,13 @@ From Google Maps or WhatsApp: open the place or the location message → Share �
 On the bike screen: Ride to (top right) → Search (typing works only when the bike is parked), the place waiting from your phone, or Recent (your last 10 places, kept only on your phone). Pick one → Start for turn-by-turn directions, with every RWB rider still on the map.
 If RWB's free search limit for the month or the day is reached, use Google Maps instead. Ride to needs the latest RWB app from Google Play.
 
+## Pick a route: choose which road to take before you ride (2–3 motorcycle routes)
+k: pick a route, choose route, which road, route options, alternative route, other route, via, highway, fastest route, route choice, change route
+b: app
+When you pick a place in Ride to, the Ride to card shows "Pick a route": 2–3 motorcycle routes from Google on a small map, each with the time, the km and the main road ("via NH 10"). "Best route" is Google's first choice. Tap a route (or its line on the map), then "Ride with RWB on the bike screen": your bike screen follows that route.
+On the bike screen the Start card shows the routes as rows with lines on the map: tap one, then Start. A route picked on your phone shows there for 30 minutes; after that, or if you've moved 2 km or more, the bike screen works the routes out again.
+Google may still switch to a better road if traffic or a closure changes things on the way: that's normal. If RWB's free route limit for the month or the day is reached, just tap Start and Google picks the route.
+
 ## Track ride lines: recent rides, ride replay, delete my ride line
 k: ride history, route replay, playback, recent rides, past ride, ride path, line, delete ride
 b: app

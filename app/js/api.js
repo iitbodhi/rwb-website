@@ -254,6 +254,7 @@ async function supabaseApi(url, key) {
         trackCarKey: async () => must(await sb.rpc('track_car_key')),   /* Android Auto: a key for the car screen (file 114) */
         trackCarDrop: async key => must(await sb.rpc('track_car_drop', { p_key: key })),
         navSearchPass: async () => must(await sb.rpc('nav_search_pass')),   /* Ride to… search: one pass per search box (file 115, monthly cap) */
+        navRoutePass: async () => must(await sb.rpc('nav_route_pass')),     /* Pick a route: one pass per Routes API call (file 116, monthly cap) */
         trackSos: async (lat, lng, acc) => must(await sb.rpc('track_sos', { p_lat: lat, p_lng: lng, p_acc: acc })),
         trackSosResolve: async id => must(await sb.rpc('track_sos_resolve', { p_id: id })),
         gpsBoard: async () => must(await sb.rpc('gps_board')),
@@ -885,6 +886,7 @@ function demoApi() {
         trackCarKey: () => wait('demo-car-key'),
         trackCarDrop: () => wait(null),
         navSearchPass: () => wait({ ok: true, max: 12 }),
+        navRoutePass: () => wait({ ok: true }),
         trackLiveCount: () => wait(demoFam() ? 1 : 3 + (db.track && new Date(db.track.until) > new Date() ? 1 : 0)),   /* the sample riders + you */
         trackView: () => { const t = Date.now(), ago = s => new Date(t - s * 1000).toISOString(), m = me();
             if (demoFam()) { if (!db.famMe?.approved && db.famMe) return Promise.reject(new Error('Members only'));

@@ -7516,7 +7516,7 @@ function shareSheet(eventId = null, eventTitle = '') {
         if (rtBox) RT().navGet().then(r => {
             if (!rtBox.isConnected) return;
             const d = r?.dest, back = () => shareSheet(eventId, eventTitle);
-            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>Ready for your bike screen · Change</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
+            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>${d.routeVia && Date.now() - (d.routeAt || 0) < RT_FRESH ? `via ${esc(d.routeVia)} · ` : ''}Ready for your bike screen · Change</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
                 : `<button type="button" class="rt-row" data-x="rt"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Ride to…</b><small>Pick where you're riding</small></span></button>`;
             rtBox.querySelector('[data-x=rt]').onclick = () => rideToSheet(back);
             const x = rtBox.querySelector('[data-x=rtx]'); if (x) x.onclick = () => RT().navClear({}).catch(() => {}).then(back);
@@ -7638,6 +7638,10 @@ const RT = () => rtDemo() ? {
     placeSearch: async ({ q }) => { await new Promise(r => setTimeout(r, 300)); return { list: RT_DEMO.filter(x => x.name.toLowerCase().includes(q.toLowerCase().slice(0, 3))) }; },
     placePick: async ({ placeId }) => RT_DEMO.find(x => x.placeId === placeId), placeFind: async () => RT_DEMO[0],
     navShared: async () => ({}), mapsNav: async () => toast('Google Maps would open here'), addListener: async () => {},
+    navRoutes: async ({ lat, lng }) => { await new Promise(r => setTimeout(r, 400)); const o = { lat: 22.5726, lng: 88.3639 }, m0 = distM(o, { lat, lng });
+        const bend = (k, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, w = Math.sin(Math.PI * t) * k; return [o.lat + (lat - o.lat) * t + (lng - o.lng) * w, o.lng + (lng - o.lng) * t - (lat - o.lat) * w]; });
+        return { olat: o.lat, olng: o.lng, routes: [[0.04, 'NH 10', 'Best route', 1.18, 1.3], [-0.12, 'NH 12 and NH 10', null, 1.27, 1.32], [0.22, 'SH 2', null, 1.36, 1.5]]
+            .map(([k, via, label, fm, ft], i) => ({ token: 'demo' + i, via, label, m: Math.round(m0 * fm), s: Math.round(m0 * fm / 1000 * 60 * ft), pts: bend(k) })) }; },
 } : RwbTrack();
 const rto = { token: null, q: '', seq: 0, timer: 0 };
 const NAV_WHY = { month: 'RWB search is resting for this month.', off: 'RWB search is resting for now.', rider: "That's today's RWB search limit.",
@@ -7698,17 +7702,71 @@ async function rideToSheet(after) {
         setTimeout(() => q.focus(), 60);
     });
 }
-/* one place: get it ready for the bike screen, or Google Maps on this phone */
+/* ---------- Pick a route (Android Auto Part 2, Dec 2026; Play build with RwbTrack.navRoutes) ----------
+   2–3 motorcycle routes to the place (Google Routes API, called by the Android side with the app's key, no Supabase
+   egress), drawn on a small map, picked with a tap. The picked route's token goes with the place to the bike screen
+   (navSet), which follows it. Every call asks the server for a pass first (file 116: Google gives 7,000 free a month).
+   Tokens are for one start point and time: the bike screen works the routes out again after 30 min or 2 km. */
+const RT_FRESH = 30 * 6e4;
+const RT_WHY = { month: 'Route choice is resting this month.', off: 'Route choice is resting for now.', rider: "That's today's route choice limit.",
+    signin: 'Sign in again to pick routes.', here: 'Turn on location to see routes.', net: 'No internet right now.', key: 'Update the RWB app from Google Play to pick routes.', none: 'Google found no motorcycle route.' };
+function polyDecode(str) {
+    const out = []; let i = 0, lat = 0, lng = 0;
+    const next = () => { let b, sh = 0, r = 0; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32 && i < str.length); return r & 1 ? ~(r >> 1) : r >> 1; };
+    try { while (i < str.length) { lat += next(); lng += next(); out.push([lat / 1e5, lng / 1e5]); } } catch { /* broken line: keep what we have */ }
+    return out;
+}
+async function rtRoutes(p) {
+    let pass; try { pass = await api.navRoutePass(); } catch (e) { pass = { ok: false, why: /fetch|network|internet/i.test(e?.message || '') ? 'net' : 'fail' }; }
+    if (!pass?.ok) { const e = new Error(pass?.why || 'fail'); e.code = pass?.why || 'fail'; throw e; }
+    const o = rtHere();
+    const r = await RT().navRoutes({ lat: p.lat, lng: p.lng, placeId: p.placeId || '', ...(o.lat != null ? { olat: o.lat, olng: o.lng } : {}) });
+    return { origin: r?.olat != null ? { lat: r.olat, lng: r.olng } : null, routes: (r?.routes || []).map(x => ({ ...x, pts: x.pts || polyDecode(x.poly || '') })) };
+}
+/* one place: its routes, then ready for the bike screen, or Google Maps on this phone */
 function rideToCard(p, after) {
     if (!p || p.lat == null) return;
-    const d = rtDist(p);
+    const d = rtDist(p), canRoute = navHas('navRoutes');
     openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
+        ${canRoute ? `<div class="rt-routes"><p class="st-title">Pick a route</p><div class="rt-rbody">${SKEL(2)}</div></div>` : ''}
         <div class="rt-acts"><button type="button" class="btn" data-x="bike">Ride with RWB on the bike screen</button>
         <button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button></div>`, body => {
+        let routes = [], sel = 0, origin = null, lines = [];
+        const box = body.querySelector('.rt-rbody');
+        const note = msg => { box.innerHTML = `<p class="small muted rt-msg">${esc(msg)} Google will pick the route when you start.</p>`; };
+        const paint = () => {
+            const on = getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || '#f0712f';
+            lines.forEach((l, i) => { l.setStyle({ color: i === sel ? on : '#8c8c8c', weight: i === sel ? 6 : 4, opacity: i === sel ? 1 : 0.75 }); if (i === sel) l.bringToFront(); });
+            box.querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === sel)));
+        };
+        const draw = async () => {
+            box.innerHTML = `<div class="rt-rmap" aria-hidden="true"></div><div class="rt-rlist" role="radiogroup" aria-label="Routes">${routes.map((r, i) => `<button type="button" class="rt-route" role="radio" aria-pressed="${i === sel}" data-i="${i}"><span class="rt-rdot"></span><span class="rt-tx"><b>${durTxt(r.s * 1000)} <span class="rt-km">· ${distTxt(r.m)}</span></b><small>${esc([r.via ? 'via ' + r.via : 'Route ' + (i + 1), r.label].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`;
+            box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { sel = +b.dataset.i; paint(); });
+            let L; try { L = trk.L || await loadLeaflet(); } catch { box.querySelector('.rt-rmap').remove(); return; }
+            const el = box.querySelector('.rt-rmap'); if (!el?.isConnected) return;
+            const map = L.map(el, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+            trkTiles(L, map, {});
+            lines = routes.map((r, i) => L.polyline(r.pts, { interactive: true }).on('click', () => { sel = i; paint(); }).addTo(map));
+            if (origin) L.circleMarker([origin.lat, origin.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+            L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#e53935', fillOpacity: 1 }).addTo(map);
+            paint();
+            const fit = () => { map.invalidateSize(); const b = L.latLngBounds(routes.flatMap(r => r.pts)); if (b.isValid()) map.fitBounds(b, { padding: [18, 18] }); };
+            fit(); setTimeout(fit, 260);
+        };
+        if (canRoute) rtRoutes(p).then(r => {
+            if (!box.isConnected) return;
+            routes = r.routes; origin = r.origin;
+            if (!routes.length) return note(RT_WHY.none);
+            const was = p.routeVia ? routes.findIndex(x => x.via === p.routeVia) : -1; if (was > 0) sel = was;   /* the one picked before */
+            draw();
+        }).catch(e => { if (box.isConnected) note((RT_WHY[e?.code] || "Couldn't get routes right now.") + (isAdmin() && e?.message && !RT_WHY[e?.code] ? ` (${e.message})` : '')); });
         body.querySelector('[data-x=bike]').onclick = async () => {
-            try { await RT().navSet({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, placeId: p.placeId || '' }); }
+            const r = routes[sel];
+            const route = r?.token ? { routeToken: r.token, routeText: `${durTxt(r.s * 1000)} · ${distTxt(r.m)}${r.via ? ' · via ' + r.via : ''}`, routeVia: r.via || '', routePoly: r.poly || '',
+                ...(origin ? { routeLat: origin.lat, routeLng: origin.lng } : {}), routeAt: Date.now() } : {};
+            try { await RT().navSet({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, placeId: p.placeId || '', ...route }); }
             catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
-            toast(`Ready: open RWB on your bike screen and tap Start`);
+            toast(r?.via ? `Ready: via ${r.via}. Open RWB on your bike screen and tap Start` : 'Ready: open RWB on your bike screen and tap Start');
             if (after) after(); else closeSheet();
         };
         body.querySelector('[data-x=gm]').onclick = () => { RT().mapsNav({ lat: p.lat, lng: p.lng }).catch(() => {}); closeSheet(); };

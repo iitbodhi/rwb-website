@@ -51,8 +51,11 @@ final class NavPlaces {
 
     static final class Place {
         String name, addr, id; double lat = Double.NaN, lng = Double.NaN; long at; int metres = -1;
+        /* the route picked on the phone (Part 2, NavRoutes): its token, words, line, when and from where */
+        String rtToken, rtText, rtVia, rtPoly; long rtAt; double rtLat = Double.NaN, rtLng = Double.NaN;
         boolean hasLL() { return !Double.isNaN(lat) && !Double.isNaN(lng); }
-        JSONObject json() {
+        JSONObject json() { return json(true); }
+        JSONObject json(boolean withRoute) {
             JSONObject o = new JSONObject();
             try {
                 o.put("name", name == null ? "" : name);
@@ -61,6 +64,13 @@ final class NavPlaces {
                 if (hasLL()) { o.put("lat", lat); o.put("lng", lng); }
                 if (at > 0) o.put("at", at);
                 if (metres >= 0) o.put("m", metres);
+                if (withRoute && rtToken != null) {
+                    o.put("routeToken", rtToken); o.put("routeAt", rtAt);
+                    if (rtText != null) o.put("routeText", rtText);
+                    if (rtVia != null) o.put("routeVia", rtVia);
+                    if (rtPoly != null) o.put("routePoly", rtPoly);
+                    if (!Double.isNaN(rtLat)) { o.put("routeLat", rtLat); o.put("routeLng", rtLng); }
+                }
             } catch (Exception ignored) { }
             return o;
         }
@@ -72,6 +82,12 @@ final class NavPlaces {
             if (p.addr != null && p.addr.isEmpty()) p.addr = null;
             if (o.has("lat") && o.has("lng")) { p.lat = o.optDouble("lat"); p.lng = o.optDouble("lng"); }
             p.at = o.optLong("at", 0);
+            String t = o.optString("routeToken", "");
+            if (!t.isEmpty()) {
+                p.rtToken = t; p.rtAt = o.optLong("routeAt", 0);
+                p.rtText = o.optString("routeText", null); p.rtVia = o.optString("routeVia", null); p.rtPoly = o.optString("routePoly", null);
+                if (o.has("routeLat") && o.has("routeLng")) { p.rtLat = o.optDouble("routeLat"); p.rtLng = o.optDouble("routeLng"); }
+            }
             if (p.name.isEmpty()) p.name = "Destination";
             return p;
         }
@@ -102,12 +118,12 @@ final class NavPlaces {
     static void remember(Context c, Place p) {
         if (p == null || !p.hasLL()) return;
         JSONArray old = recent(c), out = new JSONArray();
-        out.put(p.json());
+        out.put(p.json(false));   /* Recent keeps the place, never a route (tokens go stale) */
         for (int i = 0; i < old.length() && out.length() < 10; i++) {
             Place q = Place.from(old.optJSONObject(i));
             if (q == null || !q.hasLL()) continue;
             boolean same = (p.id != null && p.id.equals(q.id)) || (Math.abs(q.lat - p.lat) < 0.0005 && Math.abs(q.lng - p.lng) < 0.0005);
-            if (!same) out.put(q.json());
+            if (!same) out.put(q.json(false));
         }
         c.getSharedPreferences(RECENT, 0).edit().putString("list", out.toString()).apply();
     }
@@ -266,7 +282,7 @@ final class NavPlaces {
     }
 
     /** Google's own reason, e.g. ": Requests from this Android client application in.roninwb.twa are blocked." */
-    private static String why(String body) {
+    static String why(String body) {
         try { String m = new JSONObject(body).optJSONObject("error").optString("message", ""); return m.isEmpty() ? "" : ": " + (m.length() > 160 ? m.substring(0, 160) : m); }
         catch (Exception e) { return ""; }
     }
@@ -281,7 +297,7 @@ final class NavPlaces {
         }
     }
 
-    private static String[] http(Context c, String method, String url, String key, String fields, String body) {
+    static String[] http(Context c, String method, String url, String key, String fields, String body) {
         java.util.List<String> cs = certs(c);
         int n = Math.max(1, cs.size());
         String[] r = null;

@@ -94,6 +94,7 @@ Goal: before starting, the rider sees 2–3 motorcycle routes (time, km, main ro
   go. Count screens (5-template rule).
 - Cap: count route searches per month (SQL), check the India free amount for Compute Routes (Pro/Advanced SKU,
   because of TRAFFIC_AWARE) first; over the cap → navigate without a chosen route (the SDK picks).
+  (Done: two-wheeler routing is the Enterprise SKU, 7,000 free/month in India; file 116 caps 4,000.)
 
 ## Part 3: Group ride plan (the Sikkim ride)
 
@@ -142,6 +143,6 @@ Do them in order (1 → 2 → 3 → 4): each part uses the one before.
 ## Status
 
 - [x] Part 1: Choose a destination (2 Dec 2026, branch aa-part1, file 115; see CLAUDE.md Android Auto "Ride to…"). Google's India free amounts checked 2 Dec 2026: Autocomplete Requests 70,000/month, Autocomplete Session Usage unlimited, Place Details Essentials 70,000/month, Text Search Essentials (IDs Only) unlimited, Compute Routes Essentials 70,000 / Pro 35,000, Navigation Request 7,000. Left to check on Bodhi's phone + bike: search, Share → RWB from Google Maps and WhatsApp, the Start card on the bike screen.
-- [ ] Part 2: Pick a route
+- [x] Part 2: Pick a route (2 Dec 2026, branch aa-part2, file 116; see CLAUDE.md Android Auto "Pick a route"). Google bills TWO_WHEELER routing as Compute Routes **Enterprise** (India: 7,000 free/month, checked 2 Dec 2026), not Pro: cap 4,000/month, 15 per rider per day. Left to check on Bodhi's phone + bike: routes on the Ride to card, Start on the bike follows the picked route, the bike screen's own route list when nothing was picked on the phone.
 - [ ] Part 3: Group ride plan
 - [ ] Part 4: Google map on the phone

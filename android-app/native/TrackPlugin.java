@@ -113,8 +113,41 @@ public class TrackPlugin extends Plugin {
         p.name = call.getString("name", "Destination"); p.addr = call.getString("addr"); p.id = call.getString("placeId");
         p.lat = num(call, "lat"); p.lng = num(call, "lng");
         if (!p.hasLL()) { call.reject("No location", "none"); return; }
+        String rt = call.getString("routeToken");
+        if (rt != null && !rt.isEmpty()) {   /* the route picked on the phone (Part 2) */
+            p.rtToken = rt; p.rtAt = System.currentTimeMillis();
+            p.rtText = call.getString("routeText"); p.rtVia = call.getString("routeVia"); p.rtPoly = call.getString("routePoly");
+            p.rtLat = num(call, "routeLat"); p.rtLng = num(call, "routeLng");
+            if (p.rtVia != null && p.rtVia.isEmpty()) p.rtVia = null;
+        }
         NavPlaces.setWaiting(getContext(), p);
         JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
+    }
+
+    /** Pick a route (Part 2): { lat, lng, placeId?, olat?, olng? } (the place; where you are, else the phone finds out)
+        → { routes: [{ token, s, m, via, poly, label, text }], olat, olng }. Reject codes: key, net, here (no GPS), none, google:N.
+        The web app gets a server pass first (file 116, api.navRoutePass). */
+    @PluginMethod
+    public void navRoutes(PluginCall call) {
+        final NavPlaces.Place to = new NavPlaces.Place();
+        to.lat = num(call, "lat"); to.lng = num(call, "lng"); to.id = call.getString("placeId");
+        if (to.id != null && to.id.isEmpty()) to.id = null;
+        if (!to.hasLL() && to.id == null) { call.reject("No place", "none"); return; }
+        double olat = num(call, "olat"), olng = num(call, "olng");
+        NavPlaces.Done<android.location.Location> go = (loc, e) -> {
+            if (loc == null) { call.reject("No GPS", "here"); return; }
+            final double la = loc.getLatitude(), ln = loc.getLongitude();
+            NavRoutes.compute(getContext(), la, ln, to, (list, err) -> {
+                if (list == null || list.isEmpty()) { String e2 = err == null ? "none" : err; call.reject(e2, e2.split(":")[0]); return; }
+                org.json.JSONArray a = new org.json.JSONArray();
+                for (NavRoutes.Route r : list) a.put(r.json());
+                JSObject r = new JSObject(); r.put("routes", a); r.put("olat", la); r.put("olng", ln); call.resolve(r);
+            });
+        };
+        if (!Double.isNaN(olat) && !Double.isNaN(olng)) {
+            android.location.Location l = new android.location.Location("rwb"); l.setLatitude(olat); l.setLongitude(olng);
+            go.done(l, null);
+        } else NavRoutes.here(getContext(), go);
     }
 
     /** → { dest (waiting, or null), recent: [...] } */
