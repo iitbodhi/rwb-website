@@ -47,7 +47,7 @@ then this file, then do ONLY the part asked for.
 Goal: a rider can pick where to ride in 3 ways, on the phone or on the bike screen, and the bike screen is ready to go.
 
 1. **Search in RWB.** Google Places API (New) Autocomplete:
-   `POST https://places.googleapis.com/v1/places:autocomplete` (input text, `includedRegionCodes: ["in","np","bt"]` (India, Nepal, Bhutan),
+   `POST https://places.googleapis.com/v1/places:autocomplete` (input text, `includedRegionCodes`: India + Nepal, Bhutan, Bangladesh, Sri Lanka, Myanmar, Thailand, Laos, Vietnam, Cambodia, Malaysia, Singapore, Indonesia (`NavPlaces.REGIONS`),
    location bias = the phone's position). Use session tokens. Navigate with the place id
    (`Waypoint.builder().setPlaceIdString(id)`), so no Place Details call is needed.
    - Phone: a "Ride to…" button on the Track screen opens a search sheet (web UI in app.js calling a new

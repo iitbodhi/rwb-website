@@ -258,8 +258,11 @@ final class NavPlaces {
         } catch (Exception e) { return null; }
     }
 
-    /** Countries riders can search in: India + neighbours reachable on an Indian bike (Bodhi, 3 Dec 2026: Mustang, Nepal). Google allows up to 15. */
-    static final JSONArray REGIONS = new JSONArray().put("in").put("np").put("bt");
+    /** Countries riders can search in (Bodhi, 3 Dec 2026: Mustang, Nepal; then "all the popular countries riders ride to"):
+     *  India + Nepal, Bhutan, Bangladesh, Sri Lanka, Myanmar, Thailand, Laos, Vietnam, Cambodia, Malaysia, Singapore, Indonesia.
+     *  Google allows up to 15 codes; 2 left. */
+    static final JSONArray REGIONS = new JSONArray();
+    static { for (String r : new String[] { "in", "np", "bt", "bd", "lk", "mm", "th", "la", "vn", "kh", "my", "sg", "id" }) REGIONS.put(r); }
 
     /** Autocomplete: { list: [{ placeId, name, addr, m }] }. Errors: "key" (no key in this build), "limit" (pass used up), "net", "google:<code>". */
     static void search(Context c, String q, String token, double lat, double lng, Done<JSONArray> done) {
