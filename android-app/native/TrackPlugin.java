@@ -390,6 +390,8 @@ public class TrackPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         TrackService.stop(getContext());
+        /* Stop sharing tapped in the app (Bodhi, 3 Dec 2026): directions on the phone/bike screen end too */
+        if (Boolean.TRUE.equals(call.getBoolean("nav", false)) && RwbNav.active()) getActivity().runOnUiThread(() -> RwbNav.stop(getContext()));
         call.resolve(state());
     }
 

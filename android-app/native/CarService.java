@@ -365,7 +365,10 @@ public class CarService extends CarAppService {
         @Override public void onDestroy(@NonNull LifecycleOwner o) {
             if (live == this) live = null;
             RwbNav.listener = null;
-            if (RwbNav.active()) RwbNav.stop(getCarContext());
+            /* the bike screen closed (unplugged, cable glitch): end only a trip the car started and nobody sees on the phone;
+               directions started on the phone keep going there (Dec 3 2026) */
+            if (RwbNav.active() && RwbNav.phone == null && RwbNav.last instanceof CarContext) RwbNav.stop(getCarContext());
+            if (RwbNav.last instanceof CarContext) RwbNav.last = null;
             syncNavState();
             release();
         }
@@ -493,13 +496,20 @@ public class CarService extends CarAppService {
             view = null; presentation = null; display = null;
         }
 
-        @Override public void onScroll(float dx, float dy) { if (gmap != null) gmap.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); }
+        @Override public void onScroll(float dx, float dy) { if (gmap != null) gmap.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); backSoon(); }
         @Override public void onScale(float fx, float fy, float f) {
             if (gmap != null) gmap.animateCamera(CameraUpdateFactory.zoomBy(f - 1, new Point((int) fx, (int) fy)));
+            backSoon();
         }
+        /* while navigating, the map goes back to your turn-by-turn view by itself 20 s after you last moved it (like Google
+           Maps); the centre button does it at once (Bodhi, 3 Dec 2026) */
+        private final Handler backH = new Handler(Looper.getMainLooper());
+        private final Runnable backRun = () -> { if (RwbNav.active()) follow(); };
+        private void backSoon() { backH.removeCallbacks(backRun); if (RwbNav.active()) backH.postDelayed(backRun, 20000L); }
 
         @SuppressLint("MissingPermission")
         private void follow() {
+            backH.removeCallbacks(backRun);
             if (gmap == null) return;
             try { gmap.followMyLocation(RwbNav.active() ? GoogleMap.CameraPerspective.TILTED : GoogleMap.CameraPerspective.TOP_DOWN_NORTH_UP); } catch (Throwable ignored) { }
         }
@@ -516,6 +526,7 @@ public class CarService extends CarAppService {
                 if (n == 1) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(b.build().getCenter(), 13));
                 else gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), (int) (60 * density)));
             } catch (Throwable ignored) { }
+            backSoon();
         }
 
         /** "Pick a route": every route as a line (the picked one on top, orange), the map fitted to them. */

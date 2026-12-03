@@ -193,11 +193,31 @@ public class NavActivity extends AppCompatActivity {
         finish();
     }
 
+    /* End (Bodhi, 3 Dec 2026): ending the ride on the phone switches off EVERYTHING: directions here and on the bike
+       screen, and live location sharing on Track (the phone's sharing service, the server, the car's Share button) */
     private void askEnd() {
-        if (!RwbNav.active()) { ended = true; finish(); return; }
-        confirm("End directions?", "Your live location sharing on Track keeps going.", "End", "Keep riding", true, () -> {
-            ended = true; RwbNav.stop(getApplicationContext()); finish();
+        boolean sharing = TrackService.running || (CarApi.cache != null && CarApi.cache.myUntil > System.currentTimeMillis());
+        if (!RwbNav.active() && !sharing) { ended = true; finish(); return; }
+        confirm("End ride?", sharing ? "Directions stop and your live location stops sharing on Track, on the phone and the bike screen."
+                : "Directions stop on the phone and the bike screen.", "End ride", "Keep riding", true, () -> {
+            ended = true; endAll(getApplicationContext()); finish();
         });
+    }
+    static void endAll(Context c) {
+        RwbNav.stop(c);
+        boolean svc = TrackService.running || c.getSharedPreferences(TrackService.PREFS, 0).getString("key", null) != null;
+        if (svc) TrackService.stopFrom(c, "ended the ride with directions on the phone");
+        CarApi.call(c, "stop", null, o -> { });   /* the server, also when the share was started on the bike screen */
+        if (CarApi.cache != null) CarApi.cache.myUntil = 0;
+        Toast.makeText(c, "Ride ended. Sharing stopped.", Toast.LENGTH_SHORT).show();
+    }
+
+    /* My location (Bodhi, 3 Dec 2026): one tap back to your own turn-by-turn view (after See everyone, a rider, or dragging the map) */
+    @SuppressLint("MissingPermission")
+    private void myView() {
+        closePanel();
+        if (gmap == null) return;
+        try { gmap.followMyLocation(RwbNav.active() ? GoogleMap.CameraPerspective.TILTED : GoogleMap.CameraPerspective.TOP_DOWN_NORTH_UP); } catch (Throwable ignored) { }
     }
 
     /* ---------- the button column (right side, above Google's report button) ---------- */
@@ -208,6 +228,7 @@ public class NavActivity extends AppCompatActivity {
         int hDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
         float size = hDp < 700 ? 44 : 50, gap = hDp < 700 ? 8 : 10;
         column.addView(round(R.drawable.rwb_nav_pip, "Minimize", size, false, v -> minimize()), lpGap(size, gap));
+        column.addView(round(R.drawable.rwb_car_center, "My location", size, false, v -> myView()), lpGap(size, gap));
         column.addView(round(R.drawable.rwb_car_group, "See everyone", size, false, v -> seeAll()), lpGap(size, gap));
         FrameLayout riders = round(R.drawable.rwb_car_riders, "Riders", size, false, v -> showRiders());
         riderBadge = new TextView(this);
@@ -318,7 +339,7 @@ public class NavActivity extends AppCompatActivity {
             if (n >= 2) gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(bb.build(), px(70)), 700, null);
             else if (n == 1) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(bb.build().getCenter(), 13), 700, null);
             else { Toast.makeText(this, "Nobody is sharing on Track right now", Toast.LENGTH_SHORT).show(); return; }
-            Toast.makeText(this, "Tap Re-centre to go back to your route", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Tap My location to go back to your route", Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) { }
     }
 
@@ -422,7 +443,7 @@ public class NavActivity extends AppCompatActivity {
         if (gmap == null) return;
         try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 15), 600, null); } catch (Throwable ignored) { }
         Marker mk = pins.get(r.id); if (mk != null) mk.showInfoWindow();
-        Toast.makeText(this, "Tap Re-centre to go back to your route", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Tap My location to go back to your route", Toast.LENGTH_SHORT).show();
     }
     private void askRideTo(CarApi.Rider r) {
         String now = RwbNav.active() ? " instead of " + RwbNav.destName : "";

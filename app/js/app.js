@@ -7209,10 +7209,13 @@ async function staleSelf(d) {
     /* this phone stopped sharing after the share the map still shows (not a share started on another phone) */
     if (!st.running && st.stopped && st.stopped >= (st.started || 0) && (!me.since || Date.parse(me.since) <= st.stopped)) stopTell();
 }
-async function stopShare(quiet = false) {
+async function stopShare(quiet = false, endNav = false) {
     const was = sharing() || trackSaved();
     trk.until = 0; trk.event = null; trackSave(null); stopWatch(); trackBadge();
-    if (trk.svc || svcOk) RwbTrack()?.stop().catch(() => {}); trk.svc = false;
+    trk.ridesAt = 0; setTimeout(() => { if (location.hash.startsWith('#track')) loadRides(true); }, 4000);   /* the ride just ended shows under Recent rides */
+    /* endNav: the rider's own Stop sharing also ends directions on the phone and bike screen (Bodhi, 3 Dec 2026) */
+    if (trk.svc || svcOk || endNav) RwbTrack()?.stop(endNav ? { nav: true } : undefined).catch(() => {}); trk.svc = false;
+    if (endNav) setTimeout(() => { try { dirPill(); } catch { /* ignore */ } }, 600);
     if (!quiet && was) { try { localStorage.setItem(STOP_KEY, '1'); } catch { /* ignore */ } stopSend(); toast('Stopped sharing your location'); }
     if (location.hash.startsWith('#track')) {
         if (trk.data) { trk.data.riders = trk.data.riders.filter(r => !r.me); }   /* off the map straight away */
@@ -7288,7 +7291,7 @@ async function svcCheck() {
         const st = await RwbTrack().status();
         if (st.lat && st.fix) trk.last = { lat: +st.lat, lng: +st.lng, acc: st.acc || null, t: st.fix };
         if (!st.running) {
-            if (st.stopped && st.stopped >= (st.started || 0)) { await stopShare(true); stopTell(); toast(/notification/.test(st.why || '') ? 'You stopped sharing from the notification' : 'Sharing stopped'); }
+            if (st.stopped && st.stopped >= (st.started || 0)) { await stopShare(true); stopTell(); toast(/notification/.test(st.why || '') ? 'You stopped sharing from the notification' : /directions/.test(st.why || '') ? 'Ride ended: directions and sharing are off' : 'Sharing stopped'); }
             else await svcStart();   /* Android stopped it: start again */
         }
     } catch { /* ignore */ } finally { svcBusy = false; }
@@ -7533,7 +7536,7 @@ function shareSheet(eventId = null, eventTitle = '') {
         <div class="trk-hours">${TRACK_HOURS.map(([h, t]) => `<button type="button" class="chip" data-h="${h}">${t}</button>`).join('')}</div>
         ${NativeGeo() ? '<p class="small muted" style="margin-top:12px">Keeps sharing with the screen locked. A small notification shows while it runs.</p>'
             : '<p class="small muted trk-tip" style="margin-top:12px">💡 Keep the RWB App open on your phone mount: we keep the screen awake. If you lock the phone or switch apps, sharing pauses until you come back. Plug in a charger for long rides.</p>' + (/android/i.test(navigator.userAgent) ? '<p class="small" style="margin-top:8px">📲 <a href="' + apkUrl() + '"><b>Get the RWB Android app</b></a> to keep sharing with the screen locked.</p>' : '')}`, body => {
-        body.querySelector('[data-x=stop]')?.addEventListener('click', () => { closeSheet(); stopShare(); });
+        body.querySelector('[data-x=stop]')?.addEventListener('click', () => { closeSheet(); stopShare(false, true); });
         const note = body.querySelector('#trk-note'); note.oninput = () => { body.querySelector('#trk-note-n').textContent = note.value.length; };
         /* riding an RWB event that's on now? pick it, so you show under it on the map (Going to one picks it for you) */
         let pick = eventId ?? (on ? trk.event : null);
