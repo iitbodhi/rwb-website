@@ -3409,3 +3409,7 @@ body[data-route=chat] #dir-pill{bottom:calc(max(env(safe-area-inset-bottom),var(
 .rp-from{margin:0 0 12px}
 .rp-from .rt-tx{flex:1;display:flex;flex-direction:column}
 .rp-rmap{height:300px}
+
+/* Google's map + full screen (Dec 3 2026): the map box is see-through over Google's map, so the rest of the page
+   (header, Track list, tab bar, pills) showed through on top of it. Hide it while the map is full screen. */
+html.nmap body.trk-full-on #app,html.nmap body.trk-full-on .tabbar,html.nmap body.trk-full-on .pookie-fab,html.nmap body.trk-full-on #dir-pill,html.nmap body.trk-full-on #net-pill{visibility:hidden!important}
