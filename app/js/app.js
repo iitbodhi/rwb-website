@@ -4295,7 +4295,7 @@ async function adminsSheet() {
     const list = await api.rwbAdmins().catch(() => []);
     const me = realFirst(state.me);
     openSheet('Message an admin', `<p class="small muted" style="margin-bottom:10px">Choose who to message on WhatsApp.</p>
-        <div class="group">${list.length ? list.map(a => `<div class="bike-row"><span class="g-ico">🛡️</span><span class="grow"><b>${esc(firstName(a))}</b><span class="small muted">${a.role === 'superadmin' ? 'Super admin' : 'Admin'}</span></span>
+        <div class="group">${list.length ? list.map(a => `<div class="bike-row"><span class="g-ico">🛡️</span><span class="grow"><b>${esc(firstName(a))}</b><span class="small muted">Admin</span></span>
             <a class="btn sm wa" target="_blank" rel="noopener" href="${waTo(a.phone, `Hi ${realFirst(a)}, it's ${me} from RWB. I have a question about the RWB Terms & Conditions.`)}">WhatsApp</a></div>`).join('') : '<p class="small muted" style="padding:12px">Could not load the admins. Please try again.</p>'}</div>`);
 }
 function profileGate() {
@@ -8874,9 +8874,18 @@ async function teamSheet() {
     const f = state.fam || {}, rider = f.member?.full_name ? realFirst(f.member) : 'an RWB rider';
     const hi = a => isFam() ? `Hi ${a.first_name}, I'm ${f.full_name || 'family of an RWB rider'}, ${rider}'s family (RWB FAM). `
         : `Hi ${a.first_name}, it's ${state.me ? realFirst(state.me) : 'an RWB rider'} from RWB. `;
-    const role = r => r === 'coordinator' ? 'RWB Coordinator' : r === 'superadmin' ? 'RWB Super admin' : 'RWB Admin';
-    openSheet('Call or WhatsApp RWB', `<div class="group fam-team"><div class="bike-row"><span class="g-ico">🚨</span><span class="grow"><b>Emergency 112</b><span class="small muted">Police, ambulance, fire</span></span><a class="btn sm danger-fill" href="tel:112">Call</a></div>${list.length ? list.map(a => `<div class="bike-row"><span class="g-ico">🛡️</span><span class="grow"><b>${esc(a.first_name)}</b><span class="small muted">${role(a.role)}</span></span>
-            <a class="btn sm wa" href="${waTo(a.phone, hi(a))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+91${esc(String(a.phone).slice(-10))}">Call</a></div>`).join('') : '<p class="small muted" style="padding:12px">Could not load the RWB team right now.</p>'}</div>`);
+    const role = r => r === 'coordinator' ? 'RWB Coordinator' : 'RWB Admin';
+    /* members (Bodhi, 3 Dec 2026): riders on my RWB event first (file 120 gives their numbers), then admins, then coordinators;
+       RWB FAM keep coordinators first ("Call RWB Coordinator") */
+    if (!isFam()) list.sort((a, b) => (a.role === 'coordinator') - (b.role === 'coordinator'));
+    const myEv = !isFam() && (trk.data?.riders || []).find(r => r.me)?.event;
+    const mates = myEv ? (trk.data.riders || []).filter(r => !r.me && r.event === myEv && r.phone).sort((a, b) => rName(a).localeCompare(rName(b))) : [];
+    const seen = new Set(mates.map(r => ph10(r.phone)));
+    const team = list.filter(a => !seen.has(ph10(a.phone)));
+    const mateRows = mates.map(r => `<div class="bike-row"><span class="g-ico">🏍️</span><span class="grow"><b>${esc(rName(r))}</b><span class="small muted">On your ride · ${esc(myEv)}</span></span>
+            <a class="btn sm wa" href="${waTo(r.phone)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+91${esc(String(r.phone).slice(-10))}">Call</a></div>`).join('');
+    openSheet(mates.length ? 'Call riders and RWB' : 'Call or WhatsApp RWB', `<div class="group fam-team"><div class="bike-row"><span class="g-ico">🚨</span><span class="grow"><b>Emergency 112</b><span class="small muted">Police, ambulance, fire</span></span><a class="btn sm danger-fill" href="tel:112">Call</a></div>${mateRows}${team.length ? team.map(a => `<div class="bike-row"><span class="g-ico">🛡️</span><span class="grow"><b>${esc(a.first_name)}</b><span class="small muted">${role(a.role)}</span></span>
+            <a class="btn sm wa" href="${waTo(a.phone, hi(a))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+91${esc(String(a.phone).slice(-10))}">Call</a></div>`).join('') : mates.length ? '' : '<p class="small muted" style="padding:12px">Could not load the RWB team right now.</p>'}</div>`);
 }
 /* everything else for RWB FAM: tap the RWB logo */
 function famMenu() {

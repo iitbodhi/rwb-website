@@ -227,8 +227,8 @@ public class NavActivity extends AppCompatActivity {
         column.setGravity(Gravity.END);
         int hDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
         float size = hDp < 700 ? 44 : 50, gap = hDp < 700 ? 8 : 10;
+        column.addView(round(0, "SOS", size, true, v -> showSos()), lpGap(size, gap + 4));   /* order (Bodhi, 3 Dec 2026): SOS on top, My location just above End */
         column.addView(round(R.drawable.rwb_nav_pip, "Minimize", size, false, v -> minimize()), lpGap(size, gap));
-        column.addView(round(R.drawable.rwb_car_center, "My location", size, false, v -> myView()), lpGap(size, gap));
         column.addView(round(R.drawable.rwb_car_group, "See everyone", size, false, v -> seeAll()), lpGap(size, gap));
         FrameLayout riders = round(R.drawable.rwb_car_riders, "Riders", size, false, v -> showRiders());
         riderBadge = new TextView(this);
@@ -238,7 +238,7 @@ public class NavActivity extends AppCompatActivity {
         riders.addView(riderBadge, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(20), Gravity.TOP | Gravity.END));
         column.addView(riders, lpGap(size, gap));
         column.addView(round(R.drawable.rwb_car_call, "RWB team", size, false, v -> showTeam()), lpGap(size, gap));
-        column.addView(round(0, "SOS", size, true, v -> showSos()), lpGap(size, gap + 4));
+        column.addView(round(R.drawable.rwb_car_center, "My location", size, false, v -> myView()), lpGap(size, gap + 4));
         TextView end = new TextView(this);
         end.setText("End"); end.setTextColor(Color.WHITE); end.setTextSize(15); end.setTypeface(Typeface.DEFAULT_BOLD); end.setGravity(Gravity.CENTER);
         GradientDrawable eb = new GradientDrawable(); eb.setColor(0xFFDC2626); eb.setCornerRadius(px(24));
@@ -453,7 +453,7 @@ public class NavActivity extends AppCompatActivity {
 
     /* RWB team: coordinators first, then admins; 112 on top */
     private void showTeam() {
-        LinearLayout body = openPanel("Call the RWB team");
+        LinearLayout body = openPanel(CarApi.eventMates(CarApi.cache).isEmpty() ? "Call the RWB team" : "Call riders and the RWB team");
         fillTeam(body, CarApi.team);
         CarApi.team(getApplicationContext(), l -> { if (panelHost.getVisibility() == View.VISIBLE && body.isAttachedToWindow()) fillTeam(body, l); });
     }
@@ -462,9 +462,19 @@ public class NavActivity extends AppCompatActivity {
         body.addView(row(pin("112", 0xFFDC2626), "Emergency 112", "Police, ambulance, fire", pill("Call", 0xFFDC2626, Color.WHITE, x -> call("tel:112"))));
         if (team == null) { body.addView(text("Loading the RWB team…", 15, false, muted())); return; }
         if (team.isEmpty()) { body.addView(text("Couldn't load the RWB team. Check your internet.", 15, false, muted())); return; }
-        for (CarApi.Team t : team)
+        /* riders on my RWB event first, then the admins, then the coordinators (Bodhi, 3 Dec 2026) */
+        Set<String> shown = new HashSet<>();
+        for (CarApi.Rider r : CarApi.eventMates(CarApi.cache)) {
+            shown.add(CarApi.last10(r.phone));
+            final String tel = CarApi.tel(r.phone);
+            body.addView(row(pin(CarService.initials(r.name), colour(r)), r.name, "On your ride · " + r.event,
+                pill("Call", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> call(tel))));
+        }
+        for (CarApi.Team t : team) {
+            if (!shown.add(CarApi.last10(t.phone))) continue;
             body.addView(row(pin(CarService.initials(t.name), 0xFFF0712F), t.name, CarApi.roleName(t.role),
                 pill("Call", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> call(CarApi.tel(t.phone)))));
+        }
     }
 
     /* SOS: hold 2 s (like the app), the same alert to every admin and coordinator with your location */

@@ -697,8 +697,19 @@ public class CarService extends CarAppService {
             l.addItem(new Row.Builder().setTitle("Emergency 112").addText("Police, ambulance, fire")
                 .setImage(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> dial(c, "tel:112")).build());
             n++;
+            /* riders on my RWB event first, then admins, then coordinators (Bodhi, 3 Dec 2026) */
+            Set<String> shown = new HashSet<>();
+            for (CarApi.Rider r : CarApi.eventMates(v)) {
+                if (n >= max) break;
+                shown.add(CarApi.last10(r.phone));
+                final String tel = CarApi.tel(r.phone);
+                l.addItem(new Row.Builder().setTitle(r.name).addText("On your ride · Call")
+                    .setImage(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> dial(c, tel)).build());
+                n++;
+            }
             if (team != null) for (CarApi.Team t : team) {
                 if (n >= max) break;
+                if (!shown.add(CarApi.last10(t.phone))) continue;
                 final String tel = CarApi.tel(t.phone);
                 l.addItem(new Row.Builder().setTitle(t.name).addText(CarApi.roleName(t.role) + " · Call")
                     .setImage(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> dial(c, tel)).build());

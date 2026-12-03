@@ -16,6 +16,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -156,11 +157,28 @@ final class CarApi {
                 Team t = new Team(); t.name = x.optString(0, "RWB"); t.role = x.optString(1, ""); t.phone = x.optString(2, "");
                 if (t.phone.length() >= 10) l.add(t);
             }
+            /* admins first, then coordinators (Bodhi, 3 Dec 2026); the server's order is kept inside each group */
+            List<Team> ord = new ArrayList<>();
+            for (Team t : l) if (!"coordinator".equals(t.role)) ord.add(t);
+            for (Team t : l) if ("coordinator".equals(t.role)) ord.add(t);
+            l = ord;
             team = l; teamAt = System.currentTimeMillis();
             done.done(l);
         });
     }
-    static String roleName(String r) { return "coordinator".equals(r) ? "RWB Coordinator" : "superadmin".equals(r) ? "RWB Super admin" : "RWB Admin"; }
+    static String roleName(String r) { return "coordinator".equals(r) ? "RWB Coordinator" : "RWB Admin"; }
+    static String last10(String phone) { String d = phone == null ? "" : phone.replaceAll("[^0-9]", ""); return d.length() > 10 ? d.substring(d.length() - 10) : d; }
+    /** riders sharing on the same RWB event as me who have a number (file 120): shown above the team in the call lists */
+    static List<Rider> eventMates(View v) {
+        List<Rider> out = new ArrayList<>();
+        if (v == null) return out;
+        String ev = null;
+        for (Rider r : v.riders) if (r.me) ev = r.event;
+        if (ev == null) return out;
+        for (Rider r : v.riders) if (!r.me && ev.equals(r.event) && r.phone != null && last10(r.phone).length() == 10) out.add(r);
+        Collections.sort(out, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        return out;
+    }
     static String tel(String phone) { String d = phone == null ? "" : phone.replaceAll("[^0-9]", ""); return "tel:+91" + (d.length() > 10 ? d.substring(d.length() - 10) : d); }
 
     /** SOS (file 119, op 'sos'): the same alert as the app's SOS button. → { id } or { error, msg }. */
