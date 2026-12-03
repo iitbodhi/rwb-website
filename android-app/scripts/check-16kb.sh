@@ -11,14 +11,17 @@ for so in "$tmp"/lib/*/*.so; do
   [ -f "$so" ] || continue
   name="${so#$tmp/lib/}"
   info=$(readelf -lW "$so" 2>/dev/null)
-  small=""; relro=""
+  small=""; relro=""; ends=" "
+  rows=$(echo "$info" | grep -E '^\s+(LOAD|GNU_RELRO)\s')
   while read -r t off va pa fs ms rest; do
     al="${rest##* }"
     # every LOAD segment must be aligned to 16 KB (0x4000) or more
-    if [ "$t" = LOAD ] && [ $((al)) -lt 16384 ]; then small="$al"; fi
-    # the RELRO segment must end on a 16 KB boundary (Android 15+ / Play's check)
-    if [ "$t" = GNU_RELRO ]; then e=$(( va + ms )); [ $((e % 16384)) -ne 0 ] && relro=$(printf '0x%x' $e); fi
-  done < <(echo "$info" | grep -E '^\s+(LOAD|GNU_RELRO)\s')
+    if [ "$t" = LOAD ]; then [ $((al)) -lt 16384 ] && small="$al"; ends="$ends$(( va + ms )) "; fi
+  done <<< "$rows"
+  while read -r t off va pa fs ms rest; do
+    # the RELRO segment must end on a 16 KB boundary, or exactly where its LOAD segment ends (a suffix: also fine)
+    if [ "$t" = GNU_RELRO ]; then e=$(( va + ms )); if [ $((e % 16384)) -ne 0 ] && [[ "$ends" != *" $e "* ]]; then relro=$(printf '0x%x' $e); fi; fi
+  done <<< "$rows"
   if [ -n "$small" ] || [ -n "$relro" ]; then
     bad=1; echo "16 KB check: WARN $name${small:+ (LOAD align $small)}${relro:+ (RELRO ends at $relro)}"
   else
