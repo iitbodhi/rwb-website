@@ -2571,7 +2571,7 @@ async function eventPage(e) {
         'evt-pm': b => { const p = people.find(x => String(x.member_id) === b.dataset.m); if (p) evtTeamPick(e, { member_id: p.member_id, full_name: p.full_name, nickname: p.nickname, avatar_url: p.avatar_url, on_app: p.on_app, status: 'going', guests: p.guests }); },
         'evt-copy': () => evtShareList(e, going),
         'evt-track-share': () => shareSheet(e.id, e.title),
-        'plan-edit': () => planEditor(e), 'plan-bike': b => busy(b, () => planBike(e)), 'plan-phone': b => busy(b, () => planPhone(e)), 'plan-gm': b => busy(b, () => planGm(e)), 'plan-share': () => planShare(e),
+        'plan-edit': () => planEditor(e), 'plan-route': () => routeEditor(e), 'plan-rmap': () => routeMapSheet(e), 'plan-bike': b => busy(b, () => planBike(e)), 'plan-phone': b => busy(b, () => planPhone(e)), 'plan-gm': b => busy(b, () => planGm(e)), 'plan-share': () => planShare(e),
         'evt-cancel': async b => { if (await confirmBox(`Cancel “${e.title}”? Everyone gets a notification.`)) busy(b, async () => { await api.saveEvent({ id: e.id, status: 'cancelled' }); await loadEvents(true); toast('Event cancelled'); render(); }); },
         'evt-del': async b => { if (await confirmBox(`Delete “${e.title}” with its RSVPs and expenses? This can't be undone.`)) busy(b, async () => { if (e.cover_url) await api.eventCover(e.id, null).catch(() => {}); await api.deleteEvent(e.id); await loadEvents(true); location.hash = '#events'; toast('Deleted'); }); }
     };
@@ -8460,6 +8460,7 @@ function ridePlanSec(e) {
     const phone = !fam && navHas('navPhone'), bike = !fam && navHas('navPlan');
     return `<section class="section"><div class="evt-whohead rp-head"><h2>Ride to</h2>${edit ? `<button class="btn sm ghost" data-act="plan-edit">${p ? 'Change' : 'Set'}</button>` : ''}</div>
         <div class="card rp-card"><div class="rp-dest"><span class="rp-n end">${FLAG_ICON}</span><span class="rt-tx"><b>${esc(d.name)}</b>${d.addr ? `<small>${esc(d.addr)}</small>` : ''}</span></div>
+            ${routeRow(e, p, edit)}
             <div class="rp-acts">${phone ? '<button class="btn" data-act="plan-phone">Start ride on phone</button>' : ''}${bike ? `<button class="btn${phone ? ' ghost' : ''}" data-act="plan-bike">On the bike screen</button>` : ''}
             ${phone ? '' : `<button class="btn${bike ? ' ghost' : ''}" data-act="plan-gm">Google Maps</button>`}${mod ? '<button class="btn ghost" data-act="plan-share">Share</button>' : ''}</div>
         </div></section>`;
@@ -8467,14 +8468,14 @@ function ridePlanSec(e) {
 const destOr = async e => { const d = await eventDest(e); if (!d) toast("Couldn't find the place in this event's map link", true); return d; };
 async function planBike(e) {
     const d = await destOr(e); if (!d) return;
-    try { await RT().navPlan({ name: d.name, addr: d.addr || '', lat: d.lat, lng: d.lng, placeId: d.place_id || '', event: e.id, title: 'RWB ride: ' + d.name, planAt: e.ride_plan?.at || '' }); }
+    try { await RT().navPlan({ name: d.name, addr: d.addr || '', lat: d.lat, lng: d.lng, placeId: d.place_id || '', event: e.id, title: 'RWB ride: ' + d.name, planAt: e.ride_plan?.at || '', ...planVia(e, d) }); }
     catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
     toast('Ready: open RWB on your bike screen and tap Start');
     if (!sharing()) shareSheet(e.id, e.title);
 }
 async function planPhone(e) {
     const d = await destOr(e); if (!d) return;
-    phoneGo({ name: d.name, lat: d.lat, lng: d.lng, placeId: d.place_id || '' }, e);
+    phoneGo({ name: d.name, lat: d.lat, lng: d.lng, placeId: d.place_id || '', ...planVia(e, d) }, e);
 }
 async function planGm(e) { const d = await destOr(e); if (d) window.open(destUrl(d), '_blank', 'noopener'); }
 /* RWB's turn-by-turn on this phone; not sharing yet? one tap shares your live location for the ride too */
@@ -8516,6 +8517,121 @@ function planEditor(e) {
         if (location.hash === '#events/' + e.id) render();
     }), closeSheet, old ? async () => { if (!await confirmBox('Remove where the ride goes? Riders keep the event map link.')) return;
         await busy(null, async () => { await api.eventRidePlan(e.id, null); e.ride_plan = null; await loadEvents(true).catch(() => {}); closeSheet(); toast('Removed'); render(); }); } : null);
+}
+/* ---------- The ride's route (Bodhi, 3 Dec 2026, file 121): the team picks the road, every rider follows it ----------
+   The team picks one of Google's motorcycle routes from a start point (their location or a place they search). Saved
+   with the plan: 1–3 points on that road (with the riding direction there) + the line, simplified. Each rider's
+   directions (phone and bike screen) pass through the points still ahead of them, so everyone rides the team's road
+   from wherever they start; no point = Google picks. Older app builds ignore it. */
+const planVia = (e, d) => { const r = planOf(e)?.route; if (!r?.via?.length || planOf(e).dest !== d) return {};
+    return { via: r.via.map(v => ({ name: 'On the RWB route', lat: v.lat, lng: v.lng, via: true, ...(v.h != null ? { h: v.h } : {}) })), routeVia: r.text || '', routePoly: r.poly || '' }; };
+function polyEncode(pts) {
+    let out = '', pl = 0, pg = 0;
+    const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ''; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+    pts.forEach(([la, ln]) => { const a = Math.round(la * 1e5), b = Math.round(ln * 1e5); out += enc(a - pl) + enc(b - pg); pl = a; pg = b; });
+    return out;
+}
+const llOf = p => ({ lat: p[0], lng: p[1] });
+const bearing = (a, b) => { const r = x => x * Math.PI / 180, y = Math.sin(r(b.lng - a.lng)) * Math.cos(r(b.lat)),
+    x = Math.cos(r(a.lat)) * Math.sin(r(b.lat)) - Math.sin(r(a.lat)) * Math.cos(r(b.lat)) * Math.cos(r(b.lng - a.lng)); return Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360); };
+/* the route as saved: a few points on it (at even distances, with the direction there) + a lighter line */
+function routeSave(r) {
+    const pts = r.pts || [], cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + distM(llOf(pts[i - 1]), llOf(pts[i])));
+    const total = cum[cum.length - 1] || 0, n = total < 40e3 ? 1 : total < 150e3 ? 2 : 3, via = [];
+    for (let k = 1; k <= n && pts.length > 2; k++) {
+        const want = total * k / (n + 1); let i = cum.findIndex(c => c >= want); if (i < 1) i = 1;
+        let j = i; while (j < pts.length - 1 && cum[j] - cum[i] < 120) j++;   /* ~120 m on: the riding direction */
+        via.push({ lat: +pts[i][0].toFixed(6), lng: +pts[i][1].toFixed(6), h: bearing(llOf(pts[i]), llOf(pts[j])) });
+    }
+    const step = Math.max(1, Math.ceil(pts.length / 300)), thin = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+    let poly = polyEncode(thin); if (poly.length > 6000) poly = '';
+    return { via, text: r.via || '', m: Math.round(r.m || total), s: Math.round(r.s || 0), ...(poly ? { poly } : {}) };
+}
+function routeRow(e, p, edit) {
+    const r = p?.route;
+    if (!r && !(edit && p && navHas('navRoutes'))) return '';
+    const txt = r ? (r.text ? 'via ' + r.text : 'Route set by the RWB team') : 'Google picks the best route';
+    const sub = r ? [r.m ? distTxt(r.m) : '', r.s ? durTxt(r.s * 1000) : '', r.from?.name && r.from.name !== 'Start point' ? 'from ' + r.from.name : ''].filter(Boolean).join(' · ') : '';
+    return `<div class="rp-route"><span class="rp-n">${RT_ICON}</span><button type="button" class="rt-tx rp-rtx" ${r ? 'data-act="plan-rmap"' : 'disabled'}><b>${esc(txt)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>
+        ${edit && navHas('navRoutes') ? `<button class="btn sm ghost" data-act="plan-route">${r ? 'Change route' : 'Pick route'}</button>` : ''}</div>`;
+}
+/* the saved route on a map (anyone) */
+async function routeMapSheet(e) {
+    const p = planOf(e), r = p?.route; if (!r) return;
+    openSheet('The ride\'s route', `<div class="rt-rmap rp-rmap" aria-hidden="true"></div><p class="small muted" style="margin-top:8px">${esc([r.text ? 'via ' + r.text : '', r.m ? distTxt(r.m) : '', r.s ? durTxt(r.s * 1000) : '', r.from?.name && r.from.name !== 'Start point' ? 'from ' + r.from.name : ''].filter(Boolean).join(' · '))}</p>`, async body => {
+        let L; try { L = trk.L || await loadLeaflet(); } catch { return; }
+        const el = body.querySelector('.rp-rmap'); if (!el?.isConnected) return;
+        const pts = r.poly ? polyDecode(r.poly) : [], map = L.map(el, { zoomControl: false, scrollWheelZoom: false });
+        const all = pts.concat([[p.dest.lat, p.dest.lng]], r.from ? [[r.from.lat, r.from.lng]] : [], r.via.map(v => [v.lat, v.lng]));
+        const fit = () => { if (!el.isConnected) return; map.invalidateSize(); map.fitBounds(L.latLngBounds(all), { padding: [18, 18] }); };
+        fit(); trkTiles(L, map, {});
+        const on = getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || '#f0712f';
+        if (pts.length) L.polyline(pts, { color: on, weight: 6 }).addTo(map);
+        if (r.from) L.circleMarker([r.from.lat, r.from.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+        L.circleMarker([p.dest.lat, p.dest.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#e53935', fillOpacity: 1 }).addTo(map);
+        setTimeout(fit, 260);
+    });
+}
+/* the team: pick the route from a start point (their location, or a place) */
+function routeEditor(e, from = null) {
+    const p = planOf(e); if (!p) return;
+    from ||= p.route?.from || null;   /* null = where I am now */
+    openSheet('Pick the ride\'s route', `<div class="rp-from"><span class="rp-n">${PIN_ICON}</span><span class="rt-tx"><small>Start from</small><b>${esc(from?.name || 'My location')}</b></span><button type="button" class="btn sm ghost" data-x="from">Change</button></div>
+        <div class="rt-routes"><div class="rt-rbody">${SKEL(2)}</div></div>
+        <div class="rt-acts"><button type="button" class="btn" data-x="save" disabled>Save this route</button>${p.route ? '<button type="button" class="btn ghost" data-x="clear">Let Google pick</button>' : ''}</div>`, body => {
+        let routes = [], sel = 0, origin = null, lines = [];
+        const box = body.querySelector('.rt-rbody'), save = body.querySelector('[data-x=save]');
+        const note = msg => { box.innerHTML = `<p class="small muted rt-msg">${esc(msg)}</p>`; };
+        const paint = () => {
+            const on = getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || '#f0712f';
+            lines.forEach((l, i) => { l.setStyle({ color: i === sel ? on : '#8c8c8c', weight: i === sel ? 6 : 4, opacity: i === sel ? 1 : 0.75 }); if (i === sel && l._path) l.bringToFront(); });
+            box.querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === sel)));
+        };
+        const draw = async () => {
+            box.innerHTML = `<div class="rt-rmap" aria-hidden="true"></div><div class="rt-rlist" role="radiogroup" aria-label="Routes">${routes.map((r, i) => `<button type="button" class="rt-route" role="radio" aria-pressed="${i === sel}" data-i="${i}"><span class="rt-rdot"></span><span class="rt-tx"><b>${durTxt(r.s * 1000)} <span class="rt-km">· ${distTxt(r.m)}</span></b><small>${esc([r.via ? 'via ' + r.via : 'Route ' + (i + 1), r.label].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`;
+            box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { sel = +b.dataset.i; paint(); });
+            save.disabled = false;
+            let L; try { L = trk.L || await loadLeaflet(); } catch { box.querySelector('.rt-rmap').remove(); return; }
+            const el = box.querySelector('.rt-rmap'); if (!el?.isConnected) return;
+            const map = L.map(el, { zoomControl: false, scrollWheelZoom: false });
+            const bounds = L.latLngBounds(routes.flatMap(r => r.pts).concat([[p.dest.lat, p.dest.lng]]));
+            map.fitBounds(bounds, { padding: [18, 18] }); trkTiles(L, map, {});
+            lines = routes.map((r, i) => L.polyline(r.pts, { interactive: true }).on('click', () => { sel = i; paint(); }).addTo(map));
+            if (origin) L.circleMarker([origin.lat, origin.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+            L.circleMarker([p.dest.lat, p.dest.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#e53935', fillOpacity: 1 }).addTo(map);
+            paint();
+            const fit = () => { if (!el.isConnected) return; map.invalidateSize(); map.fitBounds(bounds, { padding: [18, 18] }); };
+            setTimeout(fit, 260);
+        };
+        (async () => {
+            let pass; try { pass = await api.navRoutePass(); } catch (er) { pass = { ok: false, why: /fetch|network|internet/i.test(er?.message || '') ? 'net' : 'fail' }; }
+            if (!pass?.ok) return note(RT_WHY[pass?.why] || "Couldn't get routes right now.");
+            const o = from || rtHere();
+            const res = await RT().navRoutes({ lat: p.dest.lat, lng: p.dest.lng, placeId: p.dest.place_id || '', ...(o.lat != null ? { olat: o.lat, olng: o.lng } : {}) });
+            if (!box.isConnected) return;
+            origin = res?.olat != null ? { lat: res.olat, lng: res.olng } : null;
+            routes = (res?.routes || []).map(x => ({ ...x, pts: x.pts || polyDecode(x.poly || '') })).filter(x => x.pts.length > 1);
+            if (!routes.length) return note(RT_WHY.none);
+            const was = p.route?.text ? routes.findIndex(x => x.via === p.route.text) : -1; if (was > 0) sel = was;
+            draw();
+        })().catch(er => { if (box.isConnected) note((RT_WHY[er?.code] || "Couldn't get routes right now.") + (isAdmin() && er?.message && !RT_WHY[er?.code] ? ` (${er.message})` : '')); });
+        body.querySelector('[data-x=from]').onclick = () => planFind('Where the ride starts', place => routeEditor(e, planPt(place)), () => routeEditor(e, from),
+            from ? () => routeEditor(e, { name: 'My location', mine: true }) : null);
+        save.onclick = ev => busy(ev.currentTarget, async () => {
+            const r = routes[sel]; if (!r) return;
+            const st = from && !from.mine ? from : origin ? { name: 'Start point', ...origin } : null;
+            const route = { ...routeSave(r), ...(st ? { from: { name: st.name, lat: st.lat, lng: st.lng } } : {}) };
+            const plan = await api.eventRidePlan(e.id, { dest: p.dest, ...(p.link ? { link: p.link } : {}), route });
+            e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet(); toast('Saved: riders follow this route');
+            if (location.hash === '#events/' + e.id) render();
+        });
+        body.querySelector('[data-x=clear]')?.addEventListener('click', ev => busy(ev.currentTarget, async () => {
+            const plan = await api.eventRidePlan(e.id, { dest: p.dest, ...(p.link ? { link: p.link } : {}) });
+            e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet(); toast('Google will pick the route');
+            if (location.hash === '#events/' + e.id) render();
+        }));
+    });
 }
 /* find one place: search (Play build: Google Places, file 115 passes) or paste a map link / WhatsApp location / "lat, lng" */
 function planFind(title, done, back, remove = null) {

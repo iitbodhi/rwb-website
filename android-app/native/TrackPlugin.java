@@ -135,6 +135,7 @@ public class TrackPlugin extends Plugin {
         double rd = num(call, "rider");
         Intent i = NavActivity.intent(getContext(), call.getString("name", "Destination"), lat, lng, call.getString("placeId"), call.getString("routeToken"),
             Double.isNaN(rd) ? 0 : (long) rd);
+        try { com.getcapacitor.JSArray via = call.getArray("via"); if (via != null && via.length() > 0) i.putExtra("via", via.toString()); } catch (Exception ignored) { }
         try { (getActivity() != null ? getActivity() : getContext()).startActivity(getActivity() != null ? i : i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (Exception e) { call.reject("Couldn't open directions", "fail"); return; }
         call.resolve();
@@ -163,6 +164,8 @@ public class TrackPlugin extends Plugin {
         if (!p.hasLL()) { call.reject("No location", "none"); return; }
         Integer ev = call.getInt("event"); p.event = ev == null ? 0 : ev;
         p.title = call.getString("title"); p.planAt = call.getString("planAt");
+        try { com.getcapacitor.JSArray via = call.getArray("via"); if (via != null) p.stops = NavPlaces.cleanStops(new org.json.JSONArray(via.toString())); } catch (Exception ignored) { }
+        if (p.stops != null) { p.rtVia = call.getString("routeVia"); p.rtPoly = call.getString("routePoly"); }
         NavPlaces.setWaiting(getContext(), p);
         JSObject r = new JSObject(); r.put("ok", true); r.put("car", CarApi.used(getContext())); call.resolve(r);
     }

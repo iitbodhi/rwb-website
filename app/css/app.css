@@ -3396,3 +3396,16 @@ body[data-route=chat] #dir-pill{bottom:calc(max(env(safe-area-inset-bottom),var(
 /* Track map: call the RWB team + SOS (Dec 3 2026) */
 .tf.sos{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important;font:800 .74rem/1 var(--body,inherit);letter-spacing:.02em;border-radius:50%;box-shadow:0 4px 14px rgba(220,38,38,.45)}
 .btn.sm.danger-fill{background:#dc2626!important;color:#fff!important;border-color:#dc2626!important;box-shadow:0 8px 20px -10px rgba(220,38,38,.8)!important}
+
+/* ---------- The ride's route (Dec 3 2026, file 121): team picks the road on the event page ---------- */
+.rp-route,.rp-from{display:flex;align-items:center;gap:12px;min-height:46px;margin-top:6px}
+.rp-route .rp-n svg,.rp-from .rp-n svg{width:16px;height:16px}
+.rp-rtx{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.rp-rtx:disabled{cursor:default;opacity:1}
+.rp-rtx b,.rp-rtx small{white-space:normal;overflow-wrap:anywhere}
+.rp-rtx b{font-size:14px}
+.rp-route .btn{flex:none}
+.rp-rtx small,.rp-from small{color:var(--muted);font-size:12px}
+.rp-from{margin:0 0 12px}
+.rp-from .rt-tx{flex:1;display:flex;flex-direction:column}
+.rp-rmap{height:300px}

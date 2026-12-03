@@ -1014,7 +1014,7 @@ function demoApi() {
         async deleteEvent(id) { db.events = db.events.filter(e => e.id !== id); save(); },
         async eventRidePlan(id, plan) { const e = db.events.find(x => x.id === id); if (!e) throw new Error('That event is no longer there');
             if (plan && !plan.dest) throw new Error('Pick where the ride goes'); if (plan && (plan.stops || []).length > 8) throw new Error('Up to 8 stops');
-            e.ride_plan = plan ? { dest: plan.dest, stops: plan.stops || [], by: 'Bodhi', at: new Date().toISOString() } : null; save(); return wait(e.ride_plan); },
+            e.ride_plan = plan ? { dest: plan.dest, ...(plan.link ? { link: plan.link } : {}), ...(plan.route ? { route: plan.route } : {}), by: 'Bodhi', at: new Date().toISOString() } : null; save(); return wait(e.ride_plan); },
         expenses: id => wait((db.expenses || []).filter(x => x.event_id === id)),
         async saveExpense(rec) { db.expenses ||= []; if (rec.id) Object.assign(db.expenses.find(x => x.id === rec.id), rec); else db.expenses.push({ ...rec, id: nid(), created_by: 'me', created_at: new Date().toISOString() }); save(); return wait(rec); },
         async deleteExpense(id) { db.expenses = db.expenses.filter(x => x.id !== id); save(); },

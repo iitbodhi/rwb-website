@@ -56,6 +56,8 @@ import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.libraries.navigation.NavigationView;
 
+import org.json.JSONArray;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -149,20 +151,23 @@ public class NavActivity extends AppCompatActivity {
         final String name = i.getStringExtra("name"), placeId = i.getStringExtra("placeId"), token = i.getStringExtra("routeToken");
         final double lat = i.getDoubleExtra("lat", Double.NaN), lng = i.getDoubleExtra("lng", Double.NaN);
         final long rider = i.getLongExtra("rider", 0);
+        JSONArray via0 = null;   /* the RWB team's route for an event ride (file 121) */
+        try { String vs = i.getStringExtra("via"); if (vs != null && !vs.isEmpty()) via0 = NavPlaces.cleanStops(new JSONArray(vs)); } catch (Exception ignored) { }
+        final JSONArray via = via0;
         if (Double.isNaN(lat) || Double.isNaN(lng)) { if (RwbNav.active()) { started = true; pipReady(); return; } finish(); return; }
         /* already riding there (opened again from the app, "Back to directions"): just show it */
         if (RwbNav.active() && Math.abs(RwbNav.destLat - lat) < 0.0005 && Math.abs(RwbNav.destLng - lng) < 0.0005) { started = true; pipReady(); return; }
-        go(name, lat, lng, placeId, token, rider);
+        go(name, lat, lng, placeId, token, rider, via);
     }
 
-    private void go(String name, double lat, double lng, String placeId, String token, long rider) {
+    private void go(String name, double lat, double lng, String placeId, String token, long rider, JSONArray via) {
         CarApi.View v = CarApi.cache;
         if (v != null && !v.navOn) { maps(lat, lng, "Opening Google Maps"); return; }
         RwbNav.askTerms(this, () -> {
             if (!RwbNav.termsOk(this)) { maps(lat, lng, "Accept Google's terms to use RWB navigation. Opening Google Maps"); return; }
             Toast.makeText(this, "Finding a route to " + name + "…", Toast.LENGTH_SHORT).show();
             RwbNav.start(getApplicationContext(), name, lat, lng, rider, placeId == null || placeId.isEmpty() ? null : placeId,
-                token == null || token.isEmpty() ? null : token, (ok, why) -> {
+                token == null || token.isEmpty() ? null : token, via, (ok, why) -> {
                 if (ok) { started = true; pipReady(); return; }
                 String msg = "month".equals(why) ? "RWB navigation is resting for this month: opening Google Maps"
                     : "rider".equals(why) ? "That's today's RWB navigation limit: opening Google Maps"

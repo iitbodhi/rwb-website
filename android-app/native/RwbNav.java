@@ -83,7 +83,8 @@ final class RwbNav {
                                     navigator.continueToNextDestination();
                                     navigator.startGuidance();
                                     stopsLeft = Math.max(0, stopsLeft - 1);
-                                    toast(c, (stop != null ? stop + " reached" : "Stop reached") + ". On to " + (stopsLeft > 0 ? "the next stop" : destName));
+                                    if (!NavPlaces.VIA.equals(stop))   /* a point on the team's route: ride on quietly */
+                                        toast(c, (stop != null ? stop + " reached" : "Stop reached") + ". On to " + (stopsLeft > 0 ? "the next stop" : destName));
                                     changed();
                                     return;
                                 } catch (Throwable ignored) { }
@@ -111,7 +112,7 @@ final class RwbNav {
         trip routes to, so the server counts them all (file 117: args.n). A route token can't go with stops. */
     static void start(Context c, String name, double lat, double lng, long riderId, String placeId, String routeToken, JSONArray stops, Done done) {
         last = c;
-        final JSONArray st = riderId == 0 && stops != null && stops.length() > 0 ? stops : null;
+        final JSONArray st = riderId == 0 ? viaAhead(c, stops, lat, lng) : null;
         JSONObject args = new JSONObject();
         try { args.put("n", st == null ? 1 : st.length() + 1); } catch (Exception ignored) { }
         CarApi.call(c, "nav", args, o -> {
@@ -121,6 +122,29 @@ final class RwbNav {
                 route(c, name, lat, lng, riderId, placeId, riderId == 0 && st == null ? routeToken : null, st, done);
             });
         });
+    }
+    /** The team's route points still ahead of the rider (file 121): a point is behind when the rider is already nearer
+        the next place than that point is, or within 400 m of it. Real stops are always kept. */
+    static JSONArray viaAhead(Context c, JSONArray stops, double dLat, double dLng) {
+        if (stops == null || stops.length() == 0) return null;
+        android.location.Location me = CarService.here(c);
+        JSONArray out = new JSONArray(); boolean ahead = me == null;
+        float[] d = new float[1];
+        for (int i = 0; i < stops.length(); i++) {
+            JSONObject x = stops.optJSONObject(i); if (x == null) continue;
+            if (!ahead && x.optBoolean("via", false)) {
+                double la = x.optDouble("lat"), ln = x.optDouble("lng");
+                JSONObject nx = i + 1 < stops.length() ? stops.optJSONObject(i + 1) : null;
+                double nla = nx != null ? nx.optDouble("lat") : dLat, nln = nx != null ? nx.optDouble("lng") : dLng;
+                android.location.Location.distanceBetween(me.getLatitude(), me.getLongitude(), la, ln, d); float toVia = d[0];
+                android.location.Location.distanceBetween(me.getLatitude(), me.getLongitude(), nla, nln, d); float meNext = d[0];
+                android.location.Location.distanceBetween(la, ln, nla, nln, d); float viaNext = d[0];
+                if (toVia < 400 || meNext < viaNext) continue;   /* already past it */
+            }
+            ahead = true;
+            out.put(x);
+        }
+        return out.length() == 0 ? null : out;
     }
     private static Waypoint stopPoint(JSONObject x) {
         if (x == null) return null;
@@ -132,7 +156,10 @@ final class RwbNav {
             if (Double.isNaN(la) || Double.isNaN(ln)) return null;
             b = Waypoint.builder().setLatLng(la, ln);
         }
-        try { b.setVehicleStopover(true); } catch (Throwable ignored) { }
+        boolean via = x.optBoolean("via", false);
+        try { b.setVehicleStopover(!via); } catch (Throwable ignored) { }
+        int hd = x.optInt("h", -1);   /* the riding direction there, so Google takes the right side of a divided road */
+        if (via && hd >= 0 && hd < 360) try { b.getClass().getMethod("setPreferredHeading", int.class).invoke(b, hd); } catch (Throwable ignored) { }
         try { return b.setTitle(nm).build(); } catch (Throwable t) { return null; }
     }
 

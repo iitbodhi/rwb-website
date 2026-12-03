@@ -74,6 +74,10 @@ final class NavPlaces {
                 if (withRoute && event > 0) o.put("event", event);
                 if (withRoute && title != null) o.put("title", title);
                 if (withRoute && planAt != null) o.put("planAt", planAt);
+                if (withRoute && rtToken == null && hasStops()) {   /* the RWB team's route (file 121): its words and line */
+                    if (rtVia != null) o.put("routeVia", rtVia);
+                    if (rtPoly != null) o.put("routePoly", rtPoly);
+                }
                 if (withRoute && rtToken != null) {
                     o.put("routeToken", rtToken); o.put("routeAt", rtAt);
                     if (rtM > 0) o.put("routeM", rtM);
@@ -99,6 +103,10 @@ final class NavPlaces {
             p.title = o.optString("title", null); if (p.title != null && p.title.isEmpty()) p.title = null;
             p.planAt = o.optString("planAt", null);
             String t = o.optString("routeToken", "");
+            if (t.isEmpty() && p.stops != null) {
+                p.rtVia = o.optString("routeVia", null); if (p.rtVia != null && p.rtVia.isEmpty()) p.rtVia = null;
+                p.rtPoly = o.optString("routePoly", null); if (p.rtPoly != null && p.rtPoly.isEmpty()) p.rtPoly = null;
+            }
             if (!t.isEmpty()) {
                 p.rtToken = t; p.rtAt = o.optLong("routeAt", 0);
                 p.rtM = o.optInt("routeM", 0); p.rtS = o.optLong("routeS", 0);
@@ -111,6 +119,7 @@ final class NavPlaces {
     }
 
     /** Stops as the app sends them ({name, lat, lng, placeId | place_id}); bad ones are dropped, at most 8. */
+    static final String VIA = "On the RWB route";
     static JSONArray cleanStops(JSONArray a) {
         if (a == null) return null;
         JSONArray out = new JSONArray();
@@ -122,6 +131,8 @@ final class NavPlaces {
                 JSONObject y = new JSONObject().put("name", x.optString("name", "Stop " + (out.length() + 1))).put("lat", la).put("lng", ln);
                 String id = x.optString("placeId", x.optString("place_id", ""));
                 if (!id.isEmpty()) y.put("placeId", id);
+                if (x.optBoolean("via", false)) y.put("via", true);   /* a point on the team's route (file 121), not a stop */
+                if (x.has("h")) y.put("h", x.optInt("h", -1));
                 out.put(y);
             } catch (Exception ignored) { }
         }
@@ -141,6 +152,20 @@ final class NavPlaces {
         p.event = event;   /* stops were dropped (Bodhi, 2 Dec 2026): the plan is the destination */ p.planAt = plan.optString("at", "");
         p.title = "RWB ride: " + p.name;
         p.at = System.currentTimeMillis();
+        /* the team's route (file 121): points on it that every rider's directions pass through */
+        JSONObject rt = plan.optJSONObject("route");
+        if (rt != null) {
+            JSONArray via = rt.optJSONArray("via"), st = new JSONArray();
+            if (via != null) for (int i = 0; i < via.length() && i < 3; i++) {
+                JSONObject v = via.optJSONObject(i); if (v == null) continue;
+                try { st.put(new JSONObject().put("name", VIA).put("lat", v.optDouble("lat")).put("lng", v.optDouble("lng")).put("via", true).put("h", v.optInt("h", -1))); } catch (Exception ignored) { }
+            }
+            p.stops = cleanStops(st);
+            if (p.stops != null) {
+                p.rtVia = rt.optString("text", null); if (p.rtVia != null && p.rtVia.isEmpty()) p.rtVia = null;
+                p.rtPoly = rt.optString("poly", null); if (p.rtPoly != null && p.rtPoly.isEmpty()) p.rtPoly = null;
+            }
+        }
         return p;
     }
 

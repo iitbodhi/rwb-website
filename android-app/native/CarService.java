@@ -906,7 +906,12 @@ public class CarService extends CarAppService {
             super(c); this.p = p;
             getLifecycle().addObserver(this);
             Location here = here(c);
-            if (NavRoutes.fresh(p, here)) {   /* the route the rider picked on the phone */
+            if (p.event > 0 && p.hasStops()) {   /* the RWB team picked this ride's route (file 121): no other routes to pick */
+                NavRoutes.Route r = new NavRoutes.Route();
+                r.poly = p.rtPoly; r.via = p.rtVia;
+                routes.add(r);
+                h.post(this::drawLines);
+            } else if (NavRoutes.fresh(p, here)) {   /* the route the rider picked on the phone */
                 NavRoutes.Route r = new NavRoutes.Route();
                 r.token = p.rtToken; r.poly = p.rtPoly; r.via = p.rtVia; r.m = p.rtM; r.s = p.rtS;
                 routes.add(r);
@@ -990,8 +995,8 @@ public class CarService extends CarAppService {
                 Row.Builder r = new Row.Builder();
                 String line = (x.via != null ? "via " + x.via : "") + (x.label != null ? (x.via != null ? " · " : "") + x.label : "");
                 if (x.m > 0) r.setTitle(spanned(x.s, x.m, x.m > 0 ? NavRoutes.km(x.m) : "Route " + (i + 1)));
-                else r.setTitle(spanned(x.s, -1, p.rtText != null ? p.rtText : "Your route"));
-                r.addText(x.m > 0 ? (line.isEmpty() ? "Route " + (i + 1) : line) : "Picked on your phone");
+                else r.setTitle(spanned(x.s, -1, p.rtText != null ? p.rtText : x.via != null ? "via " + x.via : "Your route"));
+                r.addText(x.m > 0 ? (line.isEmpty() ? "Route " + (i + 1) : line) : p.event > 0 && p.hasStops() ? "Route set by the RWB team" : "Picked on your phone");
                 l.addItem(r.build());
             }
             int n = Math.max(1, routes.size());
@@ -1009,7 +1014,7 @@ public class CarService extends CarAppService {
             final String token = routes.isEmpty() ? null : routes.get(Math.min(sel, routes.size() - 1)).token;
             busy = true; invalidate();
             h.postDelayed(() -> { if (busy) { busy = false; invalidate(); } }, 20000);   /* Google Maps opened instead: show the card again */
-            navigate(c, p.name, p.lat, p.lng, 0, p.id, token, () -> {
+            navigate(c, p.name, p.lat, p.lng, 0, p.id, p.hasStops() ? null : token, p.hasStops() ? p.stops : null, () -> {
                 busy = false;
                 if (MapScreen.live != null) MapScreen.live.clearRoutes();   /* the Navigator draws the route now */
                 NavPlaces.clearWaiting(c);
