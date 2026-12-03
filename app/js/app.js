@@ -6860,7 +6860,7 @@ async function viewCrew() {
     state.boardKey ??= 'gps'; state.boardPer ??= lbDefPer(state.boardKey);   /* every visit opens on Month, Service on Year (Bodhi); reset when leaving #crew */
     if (state.boardPer !== 'all') await lbPeriodLoad(state.boardPer).catch(() => { state.boardPer = 'all'; });
     const keys = Object.keys(BOARDS);
-    const mine = Object.fromEntries(keys.map(k => [k, lbRows(k, raw).find(r => r.is_me)?.rank || 0]));
+    const mine = Object.fromEntries(keys.map(k => [k, isFam() ? 0 : lbRows(k, raw).find(r => r.is_me)?.rank || 0]));   /* RWB FAM aren't on the boards */
     const best = keys.filter(k => mine[k]).sort((a, b) => mine[a] - mine[b])[0];
     app.innerHTML = top('RWB') + `
         <section class="lb-hero"><div class="grow"><span class="lb-kick">RWB Hall of Fame</span><h2>Warriorboards</h2>
@@ -9144,7 +9144,7 @@ function famMenu() {
     openSheet('RWB', `<div class="group fam-menu">
         ${row('#news', '📣', 'Important updates', 'News from the RWB team')}
         <a href="#" data-x="vrn"><span class="g-ico">🔎</span><span class="grow"><b>VRN check</b><span class="small muted">Is this rider in RWB?</span></span>${ICON.chev}</a>
-        ${row('#guides', '❓', 'Guides', 'How to use the app')}
+        ${row('#guides', HELP_ICON, 'Guides', 'How to use the app')}
         <a href="https://roninwb.in" target="_blank" rel="noopener"><span class="g-ico">${ICON.globe}</span><span class="grow"><b>roninwb.in</b><span class="small muted">The RWB website</span></span>${ICON.out}</a>
         </div>`, body => {
         body.querySelectorAll('[data-x=go]').forEach(a => a.onclick = () => closeSheet());
