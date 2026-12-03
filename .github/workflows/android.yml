@@ -74,6 +74,8 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tail -n 400 | tee -a ../../build.log || { echo "retrying once" | tee -a ../../build.log; sleep 20; ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tail -n 400 | tee -a ../../build.log; }
           ls -la app/build/outputs/apk/release/ | tee -a ../../build.log
+      - name: Check 16 KB page-size support (Play Console warning)
+        run: bash scripts/check-16kb.sh "$(ls android/app/build/outputs/apk/release/*.apk | head -1)" 2>&1 | tee -a ../build.log
       - name: Publish to roninwb.in/download
         if: env.HAS_KEY == 'true'
         run: |

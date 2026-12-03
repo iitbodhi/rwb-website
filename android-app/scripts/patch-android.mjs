@@ -222,5 +222,22 @@ if (!g.includes('androidx.credentials:credentials:')) g = g.replace(/dependencie
 /* Legal notices: Google's open-source licences screen (Me → Open-source licences), asked for by the Navigation SDK's terms */
 if (!g.includes('play-services-oss-licenses')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.android.gms:play-services-oss-licenses:17.1.0'");
 if (!g.includes('oss-licenses-plugin')) g += "\napply plugin: 'com.google.android.gms.oss-licenses-plugin'\n";
+/* 16 KB page-size phones (Play Console warning, Dec 3 2026): AndroidX DataStore 1.2.x (pulled in by Firebase / Google
+   libraries) ships libdatastore_shared_counter.so built with an old NDK (r20) whose RELRO end isn't 16 KB aligned.
+   DataStore 1.3.0 ships the same library rebuilt (NDK r27, aligned). Force every androidx.datastore module up to it. */
+if (!g.includes('RWB 16 KB')) g += `
+// RWB 16 KB: newer AndroidX DataStore (16 KB-aligned native library)
+configurations.configureEach {
+    resolutionStrategy.eachDependency { details ->
+        if (details.requested.group == 'androidx.datastore') {
+            def v = details.requested.version ?: '0'
+            def p = v.tokenize('.-')
+            def maj = p.size() > 0 && p[0].isInteger() ? p[0].toInteger() : 0
+            def min = p.size() > 1 && p[1].isInteger() ? p[1].toInteger() : 0
+            if (maj < 1 || (maj == 1 && min < 3)) { details.useVersion '1.3.0'; details.because '16 KB page size support' }
+        }
+    }
+}
+`;
 write(bg, g);
 console.log('patch-android: done (versionCode ' + (100 + run) + (process.env.RWB_KEYSTORE ? ', signed' : ', unsigned check build') + ')');
