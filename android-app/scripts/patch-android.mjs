@@ -84,9 +84,11 @@ if (!m.includes('androidx.car.app.CarAppService')) {
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 </manifest>`);
 }
-// "Start ride on phone": Google's turn-by-turn inside the app (NavActivity.java, same Navigator as the car)
+// "Start ride on phone": Google's turn-by-turn inside the app (NavActivity.java, same Navigator as the car).
+// Own task + picture-in-picture (Dec 3 2026): Minimize/Home shrink it to a corner window and the RWB app stays usable.
 if (!m.includes('.NavActivity"'))
-  m = m.replace('</application>', `    <activity android:name=".NavActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/AppTheme.NoActionBar"
+  m = m.replace('</application>', `    <activity android:name=".NavActivity" android:exported="false" android:launchMode="singleTask" android:theme="@style/AppTheme.NoActionBar"
+            android:taskAffinity="in.roninwb.twa.nav" android:label="RWB directions" android:supportsPictureInPicture="true" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:screenOrientation="fullUser" />
     </application>`);
 /* Google Maps Platform key for the Navigation SDK (GitHub secret MAPS_API_KEY; restricted to this app's signing key) */

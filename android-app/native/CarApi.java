@@ -142,6 +142,34 @@ final class CarApi {
         });
     }
 
+    /* ---------- the RWB team's numbers (file 119, op 'team'): coordinators first; kept 6 h ---------- */
+    static final class Team { String name, role, phone; }
+    static volatile List<Team> team; static long teamAt = 0;
+    static void team(Context c, Done<List<Team>> done) {
+        if (team != null && System.currentTimeMillis() - teamAt < 6 * 3600_000L) { done.done(team); return; }
+        call(c, "team", null, o -> {
+            JSONArray a = o.optJSONArray("team");
+            if (a == null) { done.done(team != null ? team : new ArrayList<>()); return; }
+            List<Team> l = new ArrayList<>();
+            for (int i = 0; i < a.length(); i++) {
+                JSONArray x = a.optJSONArray(i); if (x == null) continue;
+                Team t = new Team(); t.name = x.optString(0, "RWB"); t.role = x.optString(1, ""); t.phone = x.optString(2, "");
+                if (t.phone.length() >= 10) l.add(t);
+            }
+            team = l; teamAt = System.currentTimeMillis();
+            done.done(l);
+        });
+    }
+    static String roleName(String r) { return "coordinator".equals(r) ? "RWB Coordinator" : "superadmin".equals(r) ? "RWB Super admin" : "RWB Admin"; }
+    static String tel(String phone) { String d = phone == null ? "" : phone.replaceAll("[^0-9]", ""); return "tel:+91" + (d.length() > 10 ? d.substring(d.length() - 10) : d); }
+
+    /** SOS (file 119, op 'sos'): the same alert as the app's SOS button. → { id } or { error, msg }. */
+    static void sos(Context c, double lat, double lng, float acc, Done<JSONObject> done) {
+        JSONObject a = new JSONObject();
+        try { a.put("lat", lat).put("lng", lng); if (acc > 0) a.put("acc", acc); } catch (Exception ignored) { }
+        call(c, "sos", a, done);
+    }
+
     private static String[] post(String url, String anon, String fn, JSONObject body) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(url + "/rest/v1/rpc/" + fn).openConnection();

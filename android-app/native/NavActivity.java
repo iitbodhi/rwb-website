@@ -1,6 +1,10 @@
 package in.roninwb.twa;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
+import android.app.Dialog;
+import android.app.PictureInPictureParams;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -9,27 +13,45 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.location.Location;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Rational;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.LatLng;
+import com.google.android.gms.maps.model.LatLngBounds;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.libraries.navigation.NavigationView;
@@ -46,20 +68,33 @@ import java.util.Set;
 /**
  * "Start ride on phone" (Dec 2026): Google's turn-by-turn navigation inside the RWB app, for riders without an Android
  * Auto screen. Same Navigator as the car screen (RwbNav: motorcycle routing, voice, the server's monthly cap first,
- * file 114/117), Google's own navigation look (directions at the top, time/km left at the bottom, re-centre), and every
- * RWB rider sharing on Track as a pin on the map (the same track_car view as the car, every 10 s while this shows).
- * End (button or phone Back) stops the directions. If RWB can't navigate (cap reached, no key, Google refuses) the
- * trip opens in Google Maps instead, like the car screen.
+ * file 114/117), Google's own navigation look, and every RWB rider sharing on Track as a pin (track_car view every
+ * 10 s while this shows).
+ *
+ * Dec 3 2026 (Bodhi): a button column on the right, above Google's report button: Minimize (picture-in-picture, a small
+ * window in the corner like Google Maps; also on Home and Back, so riders can use RWB or any app while directions keep
+ * going), See everyone (camera over all riders + the destination; Google's Re-centre goes back to the route), Riders
+ * (list sorted SOS → nearest: show on map, Ride to them, Call the team), RWB team (Call, 112), SOS (hold 2 s, the same
+ * alert as the app, file 119) and End (asks first, in RWB's own card). The window runs in its own task (manifest:
+ * taskAffinity .nav, singleTask, supportsPictureInPicture) so the RWB app stays usable behind it. Closing the small
+ * window keeps the directions going; the app shows "Back to directions".
+ * If RWB can't navigate (cap reached, no key, Google refuses) the trip opens in Google Maps instead, like the car screen.
  */
+@SuppressLint("NewApi")   /* picture-in-picture calls are behind canPip() (Android 8+) */
 public class NavActivity extends AppCompatActivity {
     private NavigationView nav;
     private GoogleMap gmap;
     private final Map<Long, Marker> pins = new HashMap<>();
     private final Map<Long, String> pinLook = new HashMap<>();
     private final Handler h = new Handler(Looper.getMainLooper());
-    private boolean shown = false, started = false;
+    private boolean shown = false, started = false, inPip = false, ended = false;
     private float density = 1f;
     private Intent waiting;   /* a trip asked for before location permission was given */
+
+    private FrameLayout root, panelHost;
+    private LinearLayout column;
+    private TextView riderBadge;
+    private Runnable panelRefresh;   /* redraws the open panel when riders update */
 
     static Intent intent(Context c, String name, double lat, double lng, String placeId, String routeToken, long rider) {
         return new Intent(c, NavActivity.class)
@@ -72,42 +107,37 @@ public class NavActivity extends AppCompatActivity {
         super.onCreate(b);
         density = getResources().getDisplayMetrics().density;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         nav = new NavigationView(this);
         root.addView(nav, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        Button end = new Button(this);
-        end.setText("End");
-        end.setAllCaps(false);
-        end.setTextColor(Color.WHITE);
-        end.setTextSize(16);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFFE53935); bg.setCornerRadius(28 * density);
-        end.setBackground(bg);
-        end.setPadding(px(22), 0, px(22), 0);
-        end.setMinHeight(px(48)); end.setMinimumHeight(px(48));
-        end.setElevation(6 * density);
-        end.setOnClickListener(v -> askEnd());
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48), Gravity.BOTTOM | Gravity.END);
-        lp.setMargins(0, 0, px(16), px(120));
-        root.addView(end, lp);
+        buildColumn();
+        panelHost = new FrameLayout(this);
+        panelHost.setVisibility(View.GONE);
+        root.addView(panelHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         nav.onCreate(b);
         nav.getMapAsync(m -> {
             gmap = m;
             pins.clear(); pinLook.clear();
+            m.setOnMarkerClickListener(mk -> { mk.showInfoWindow(); return true; });
             if (CarApi.cache != null) riders(CarApi.cache);
         });
-        RwbNav.phone = () -> { if (started && !RwbNav.active()) finish(); };   /* arrived, or ended on the car screen */
+        RwbNav.phone = () -> { if (started && !RwbNav.active()) { ended = true; finish(); } };   /* arrived, or ended on the car screen */
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override public void handleOnBackPressed() { askEnd(); }
+            @Override public void handleOnBackPressed() {
+                if (panelHost.getVisibility() == View.VISIBLE) { closePanel(); return; }
+                if (RwbNav.active()) minimize(); else finish();
+            }
         });
+        CarApi.team(getApplicationContext(), l -> { });   /* ready for the Team panel */
         if (b == null || !RwbNav.active()) begin(getIntent());
         else started = true;
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); begin(i); }
 
-    private int px(int dp) { return Math.round(dp * density); }
+    private int px(float dp) { return Math.round(dp * density); }
+    private boolean night() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
 
     private void begin(Intent i) {
         if (i == null) return;
@@ -119,9 +149,13 @@ public class NavActivity extends AppCompatActivity {
         final String name = i.getStringExtra("name"), placeId = i.getStringExtra("placeId"), token = i.getStringExtra("routeToken");
         final double lat = i.getDoubleExtra("lat", Double.NaN), lng = i.getDoubleExtra("lng", Double.NaN);
         final long rider = i.getLongExtra("rider", 0);
-        if (Double.isNaN(lat) || Double.isNaN(lng)) { finish(); return; }
-        /* already riding there (opened again from the app): just show it */
-        if (RwbNav.active() && Math.abs(RwbNav.destLat - lat) < 0.0005 && Math.abs(RwbNav.destLng - lng) < 0.0005) { started = true; return; }
+        if (Double.isNaN(lat) || Double.isNaN(lng)) { if (RwbNav.active()) { started = true; pipReady(); return; } finish(); return; }
+        /* already riding there (opened again from the app, "Back to directions"): just show it */
+        if (RwbNav.active() && Math.abs(RwbNav.destLat - lat) < 0.0005 && Math.abs(RwbNav.destLng - lng) < 0.0005) { started = true; pipReady(); return; }
+        go(name, lat, lng, placeId, token, rider);
+    }
+
+    private void go(String name, double lat, double lng, String placeId, String token, long rider) {
         CarApi.View v = CarApi.cache;
         if (v != null && !v.navOn) { maps(lat, lng, "Opening Google Maps"); return; }
         RwbNav.askTerms(this, () -> {
@@ -129,7 +163,7 @@ public class NavActivity extends AppCompatActivity {
             Toast.makeText(this, "Finding a route to " + name + "…", Toast.LENGTH_SHORT).show();
             RwbNav.start(getApplicationContext(), name, lat, lng, rider, placeId == null || placeId.isEmpty() ? null : placeId,
                 token == null || token.isEmpty() ? null : token, (ok, why) -> {
-                if (ok) { started = true; return; }
+                if (ok) { started = true; pipReady(); return; }
                 String msg = "month".equals(why) ? "RWB navigation is resting for this month: opening Google Maps"
                     : "rider".equals(why) ? "That's today's RWB navigation limit: opening Google Maps"
                     : "signin".equals(why) ? "Open RWB and sign in again: opening Google Maps"
@@ -155,21 +189,369 @@ public class NavActivity extends AppCompatActivity {
         } catch (Exception e) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&destination=" + lat + "," + lng))); } catch (Exception ignored) { }
         }
+        ended = true;
         finish();
     }
 
     private void askEnd() {
-        if (!RwbNav.active()) { finish(); return; }
-        new AlertDialog.Builder(this).setTitle("End directions?")
-            .setMessage("Your live location sharing on Track keeps going.")
-            .setPositiveButton("End", (d, w) -> { RwbNav.stop(getApplicationContext()); finish(); })
-            .setNegativeButton("Keep riding", null).show();
+        if (!RwbNav.active()) { ended = true; finish(); return; }
+        confirm("End directions?", "Your live location sharing on Track keeps going.", "End", "Keep riding", true, () -> {
+            ended = true; RwbNav.stop(getApplicationContext()); finish();
+        });
     }
 
-    /* ---------- RWB riders on the map, every 10 s while this shows ---------- */
+    /* ---------- the button column (right side, above Google's report button) ---------- */
+    private void buildColumn() {
+        column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.END);
+        int hDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
+        float size = hDp < 700 ? 44 : 50, gap = hDp < 700 ? 8 : 10;
+        column.addView(round(R.drawable.rwb_nav_pip, "Minimize", size, false, v -> minimize()), lpGap(size, gap));
+        column.addView(round(R.drawable.rwb_car_group, "See everyone", size, false, v -> seeAll()), lpGap(size, gap));
+        FrameLayout riders = round(R.drawable.rwb_car_riders, "Riders", size, false, v -> showRiders());
+        riderBadge = new TextView(this);
+        riderBadge.setTextColor(Color.WHITE); riderBadge.setTextSize(11); riderBadge.setTypeface(Typeface.DEFAULT_BOLD); riderBadge.setGravity(Gravity.CENTER);
+        GradientDrawable bb = new GradientDrawable(); bb.setColor(0xFFF0712F); bb.setCornerRadius(px(10)); bb.setStroke(px(2), Color.WHITE);
+        riderBadge.setBackground(bb); riderBadge.setMinWidth(px(20)); riderBadge.setPadding(px(5), 0, px(5), 0); riderBadge.setVisibility(View.GONE);
+        riders.addView(riderBadge, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(20), Gravity.TOP | Gravity.END));
+        column.addView(riders, lpGap(size, gap));
+        column.addView(round(R.drawable.rwb_car_call, "RWB team", size, false, v -> showTeam()), lpGap(size, gap));
+        column.addView(round(0, "SOS", size, true, v -> showSos()), lpGap(size, gap + 4));
+        TextView end = new TextView(this);
+        end.setText("End"); end.setTextColor(Color.WHITE); end.setTextSize(15); end.setTypeface(Typeface.DEFAULT_BOLD); end.setGravity(Gravity.CENTER);
+        GradientDrawable eb = new GradientDrawable(); eb.setColor(0xFFDC2626); eb.setCornerRadius(px(24));
+        end.setBackground(eb); end.setElevation(px(6)); end.setPadding(px(20), 0, px(20), 0);
+        end.setContentDescription("End directions"); end.setOnClickListener(v -> askEnd());
+        column.addView(end, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(46)));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        lp.setMargins(0, 0, px(12), px(hDp < 700 ? 176 : 206));   /* clear of Google's report button and the time/km card */
+        root.addView(column, lp);
+    }
+    private LinearLayout.LayoutParams lpGap(float size, float gap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(size + 6), px(size + 6));
+        lp.bottomMargin = px(gap - 6); lp.gravity = Gravity.END;
+        return lp;
+    }
+    /** a round map button: white with a dark icon (Google's look), or red "SOS" */
+    private FrameLayout round(int icon, String desc, float size, boolean sos, View.OnClickListener click) {
+        FrameLayout f = new FrameLayout(this);
+        f.setClipChildren(false); f.setClipToPadding(false);
+        View face;
+        if (sos) {
+            TextView t = new TextView(this);
+            t.setText("SOS"); t.setTextColor(Color.WHITE); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(13); t.setGravity(Gravity.CENTER);
+            face = t;
+        } else {
+            ImageView iv = new ImageView(this);
+            Drawable d = getDrawable(icon);
+            if (d != null) { d = d.mutate(); d.setTint(night() ? 0xFFE8EAED : 0xFF3C4043); }
+            iv.setImageDrawable(d); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE); iv.setPadding(px(size * .26f), px(size * .26f), px(size * .26f), px(size * .26f));
+            face = iv;
+        }
+        GradientDrawable bg = new GradientDrawable(); bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(sos ? 0xFFDC2626 : night() ? 0xFF2B2D30 : 0xFFFFFFFF);
+        if (sos) bg.setStroke(px(2.5f), Color.WHITE);
+        face.setBackground(bg); face.setElevation(px(5)); face.setContentDescription(desc); face.setOnClickListener(click);
+        face.setClickable(true); face.setFocusable(true);
+        f.addView(face, new FrameLayout.LayoutParams(px(size), px(size), Gravity.CENTER));
+        return f;
+    }
+
+    /* ---------- Minimize: a small window in the corner (picture-in-picture), directions keep going ---------- */
+    private boolean canPip() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+    @SuppressLint("NewApi")
+    private PictureInPictureParams pipParams() {
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(3, 4));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { b.setAutoEnterEnabled(RwbNav.active()); b.setSeamlessResizeEnabled(false); }
+        return b.build();
+    }
+    /** Home (swipe up) shrinks the directions into the corner by itself while a trip is on (Android 12+) */
+    private void pipReady() {
+        if (!canPip()) return;
+        try { setPictureInPictureParams(pipParams()); } catch (Throwable ignored) { }
+    }
+    private void minimize() {
+        closePanel();
+        if (canPip()) {
+            try { if (enterPictureInPictureMode(pipParams())) return; } catch (Throwable ignored) { }
+        }
+        moveTaskToBack(true);   /* no small windows on this phone: back to the app, directions and voice keep going */
+        Toast.makeText(this, "Directions keep going. Tap \"Back to directions\" in RWB to see them.", Toast.LENGTH_LONG).show();
+    }
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && RwbNav.active() && canPip() && !isFinishing()) {
+            try { enterPictureInPictureMode(pipParams()); } catch (Throwable ignored) { }
+        }
+    }
+    @Override public void onPictureInPictureModeChanged(boolean pip, @NonNull Configuration c) {
+        super.onPictureInPictureModeChanged(pip, c);
+        inPip = pip;
+        column.setVisibility(pip ? View.GONE : View.VISIBLE);
+        if (pip) closePanel();
+        /* the small window shows the turn and the map only */
+        navOpt("setEtaCardEnabled", !pip);
+        navOpt("setSpeedometerEnabled", !pip);
+        navOpt("setRecenterButtonEnabled", !pip);
+        navOpt("setReportIncidentButtonEnabled", !pip);
+        navOpt("setTrafficPromptsEnabled", !pip);
+        navOpt("setSpeedLimitIconEnabled", !pip);
+    }
+    /** Navigation SDK switches that may not exist in every version: called by name, skipped if missing */
+    private void navOpt(String method, boolean on) {
+        try { NavigationView.class.getMethod(method, boolean.class).invoke(nav, on); } catch (Throwable ignored) { }
+    }
+
+    /* ---------- See everyone: all riders + you + the destination on screen ---------- */
+    private void seeAll() {
+        if (gmap == null) return;
+        LatLngBounds.Builder bb = LatLngBounds.builder(); int n = 0;
+        CarApi.View v = CarApi.cache;
+        if (v != null) { for (CarApi.Rider r : v.riders) { bb.include(new LatLng(r.lat, r.lng)); n++; } for (CarApi.Rider r : v.sos) { bb.include(new LatLng(r.lat, r.lng)); n++; } }
+        Location me = CarService.here(this);
+        if (me != null) { bb.include(new LatLng(me.getLatitude(), me.getLongitude())); n++; }
+        if (RwbNav.active()) { bb.include(new LatLng(RwbNav.destLat, RwbNav.destLng)); n++; }
+        try {
+            if (n >= 2) gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(bb.build(), px(70)), 700, null);
+            else if (n == 1) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(bb.build().getCenter(), 13), 700, null);
+            else { Toast.makeText(this, "Nobody is sharing on Track right now", Toast.LENGTH_SHORT).show(); return; }
+            Toast.makeText(this, "Tap Re-centre to go back to your route", Toast.LENGTH_SHORT).show();
+        } catch (Throwable ignored) { }
+    }
+
+    /* ---------- panels (Riders, RWB team, SOS): a card that slides up from the bottom ---------- */
+    private LinearLayout openPanel(String title) {
+        panelHost.removeAllViews();
+        View scrim = new View(this); scrim.setBackgroundColor(0x66000000); scrim.setOnClickListener(v -> closePanel());
+        panelHost.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable cb = new GradientDrawable(); cb.setColor(bg());
+        float r = px(24); cb.setCornerRadii(new float[] { r, r, r, r, 0, 0, 0, 0 });
+        card.setBackground(cb); card.setElevation(px(12)); card.setPadding(px(18), px(10), px(18), px(18)); card.setClickable(true);
+        View grip = new View(this); GradientDrawable gb = new GradientDrawable(); gb.setColor(0x33888888); gb.setCornerRadius(px(3)); grip.setBackground(gb);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(px(40), px(5)); glp.gravity = Gravity.CENTER_HORIZONTAL; glp.bottomMargin = px(10);
+        card.addView(grip, glp);
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text(title, 19, true, ink()); head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView x = text("✕", 20, false, muted()); x.setPadding(px(12), px(4), px(4), px(4)); x.setContentDescription("Close"); x.setOnClickListener(v -> closePanel());
+        head.addView(x);
+        card.addView(head);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(0, px(8), 0, 0);
+        sv.addView(body);
+        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * .62f);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        panelHost.addView(card, clp);
+        card.post(() -> { if (card.getHeight() > maxH) { ViewGroup.LayoutParams l = card.getLayoutParams(); l.height = maxH; card.setLayoutParams(l); } });
+        panelHost.setVisibility(View.VISIBLE);
+        column.setVisibility(View.GONE);
+        card.setTranslationY(px(300)); card.setAlpha(0f);
+        card.animate().translationY(0).alpha(1f).setDuration(180).start();
+        return body;
+    }
+    private void closePanel() {
+        if (panelHost == null || panelHost.getVisibility() != View.VISIBLE) return;
+        panelRefresh = null; sosCancel();
+        panelHost.setVisibility(View.GONE); panelHost.removeAllViews();
+        if (!inPip) column.setVisibility(View.VISIBLE);
+    }
+    private int bg() { return night() ? 0xFF1F1E1C : 0xFFFFFFFF; }
+    private int ink() { return night() ? 0xFFF1EFEC : 0xFF16130F; }
+    private int muted() { return night() ? 0xFFA9A39C : 0xFF6B6864; }
+    private TextView text(String s, float sp, boolean bold, int colour) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); t.setTextColor(colour);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+    private TextView pill(String s, int fill, int colour, View.OnClickListener click) {
+        TextView b = text(s, 14, true, colour); b.setGravity(Gravity.CENTER); b.setPadding(px(16), 0, px(16), 0);
+        GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(px(20)); b.setBackground(d);
+        b.setMinHeight(px(40)); b.setOnClickListener(click);
+        return b;
+    }
+    private LinearLayout row(Bitmap face, String title, String sub, View... buttons) {
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(0, px(9), 0, px(9));
+        if (face != null) { ImageView iv = new ImageView(this); iv.setImageBitmap(face); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(38), px(38)); l.rightMargin = px(12); r.addView(iv, l); }
+        LinearLayout txt = new LinearLayout(this); txt.setOrientation(LinearLayout.VERTICAL);
+        txt.addView(text(title, 16, true, ink()));
+        if (sub != null && !sub.isEmpty()) txt.addView(text(sub, 13, false, muted()));
+        r.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        for (View b : buttons) { if (b == null) continue; LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)); l.leftMargin = px(8); r.addView(b, l); }
+        return r;
+    }
+    private void call(String tel) {
+        try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(tel))); } catch (Exception e) { Toast.makeText(this, "Couldn't start the call", Toast.LENGTH_SHORT).show(); }
+    }
+
+    /* Riders: SOS first, then nearest; tap = show on the map, Ride to = directions to them (follows them as they move) */
+    private void showRiders() {
+        LinearLayout body = openPanel("Riders on Track");
+        panelRefresh = () -> fillRiders(body);
+        fillRiders(body);
+    }
+    private void fillRiders(LinearLayout body) {
+        body.removeAllViews();
+        CarApi.View v = CarApi.cache;
+        if (v == null) { body.addView(text("Loading riders…", 15, false, muted())); return; }
+        Location me = CarService.here(this);
+        List<CarApi.Rider> list = new ArrayList<>();
+        for (CarApi.Rider r : CarService.ordered(v, me)) if (!r.me) list.add(r);
+        if (list.isEmpty()) { body.addView(text(v.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing on Track right now", 15, false, muted())); return; }
+        for (CarApi.Rider r : list) {
+            float m = CarService.metres(me, r);
+            String sub = (m < 0 ? "" : km(m) + " away · ") + CarService.status(r, v.fam);
+            if (r.event != null && !r.sos) sub += " · " + r.event;
+            final CarApi.Rider rr = r;
+            TextView goB = r.sos ? null : pill("Ride to", 0xFFF0712F, Color.WHITE, x -> askRideTo(rr));
+            TextView callB = r.phone == null || r.phone.isEmpty() ? null : pill("Call", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> call(CarApi.tel(rr.phone)));
+            if (r.sos && goB == null) goB = pill("Go help", 0xFFDC2626, Color.WHITE, x -> askRideTo(rr));
+            LinearLayout row = row(pin(CarService.initials(r.name), colour(r)), r.sos ? r.name + " · SOS" : r.name, sub, callB, goB);
+            row.setOnClickListener(x -> { closePanel(); showOnMap(rr); });
+            body.addView(row);
+        }
+    }
+    private static String km(float m) {
+        return m < 1000 ? Math.max(10, Math.round(m / 10f) * 10) + " m" : m < 10000 ? String.format(Locale.US, "%.1f km", m / 1000f) : Math.round(m / 1000f) + " km";
+    }
+    private void showOnMap(CarApi.Rider r) {
+        if (gmap == null) return;
+        try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 15), 600, null); } catch (Throwable ignored) { }
+        Marker mk = pins.get(r.id); if (mk != null) mk.showInfoWindow();
+        Toast.makeText(this, "Tap Re-centre to go back to your route", Toast.LENGTH_SHORT).show();
+    }
+    private void askRideTo(CarApi.Rider r) {
+        String now = RwbNav.active() ? " instead of " + RwbNav.destName : "";
+        confirm("Ride to " + r.name + now + "?", r.sos ? "Directions to where they asked for help." : "Directions follow " + r.name + " as they ride.",
+            "Ride to " + r.name, "Not now", r.sos, () -> { closePanel(); go(r.name, r.lat, r.lng, null, null, r.sos ? 0 : r.id); });
+    }
+
+    /* RWB team: coordinators first, then admins; 112 on top */
+    private void showTeam() {
+        LinearLayout body = openPanel("Call the RWB team");
+        fillTeam(body, CarApi.team);
+        CarApi.team(getApplicationContext(), l -> { if (panelHost.getVisibility() == View.VISIBLE && body.isAttachedToWindow()) fillTeam(body, l); });
+    }
+    private void fillTeam(LinearLayout body, List<CarApi.Team> team) {
+        body.removeAllViews();
+        body.addView(row(pin("112", 0xFFDC2626), "Emergency 112", "Police, ambulance, fire", pill("Call", 0xFFDC2626, Color.WHITE, x -> call("tel:112"))));
+        if (team == null) { body.addView(text("Loading the RWB team…", 15, false, muted())); return; }
+        if (team.isEmpty()) { body.addView(text("Couldn't load the RWB team. Check your internet.", 15, false, muted())); return; }
+        for (CarApi.Team t : team)
+            body.addView(row(pin(CarService.initials(t.name), 0xFFF0712F), t.name, CarApi.roleName(t.role),
+                pill("Call", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> call(CarApi.tel(t.phone)))));
+    }
+
+    /* SOS: hold 2 s (like the app), the same alert to every admin and coordinator with your location */
+    private ValueAnimator sosAnim;
+    private void sosCancel() { if (sosAnim != null) { sosAnim.cancel(); sosAnim = null; } }
+    @SuppressLint("ClickableViewAccessibility")
+    private void showSos() {
+        CarApi.View v = CarApi.cache;
+        LinearLayout body = openPanel("SOS");
+        if (v != null && v.fam) {
+            body.addView(text("SOS is for RWB members. Call the RWB team or 112 if someone needs help.", 15, false, ink()));
+            body.addView(row(null, "Call the RWB team", null, pill("Open", 0xFFF0712F, Color.WHITE, x -> showTeam())));
+            return;
+        }
+        TextView info = text("Sends an urgent alert with your location to every RWB admin and coordinator. Use it only in a real emergency.", 15, false, ink());
+        info.setPadding(0, 0, 0, px(14));
+        body.addView(info);
+        TextView hold = text("Hold for 2 seconds to send SOS", 17, true, Color.WHITE);
+        hold.setGravity(Gravity.CENTER);
+        GradientDrawable base = new GradientDrawable(); base.setColor(0xFFB91C1C); base.setCornerRadius(px(18));
+        GradientDrawable fill = new GradientDrawable(); fill.setColor(0xFFEF4444); fill.setCornerRadius(px(18));
+        ClipDrawable clip = new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL);
+        LayerDrawable ld = new LayerDrawable(new Drawable[] { base, clip });
+        hold.setBackground(ld);
+        body.addView(hold, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(64)));
+        TextView status = text("", 14, false, muted()); status.setPadding(0, px(10), 0, 0);
+        body.addView(status);
+        body.addView(row(pin("112", 0xFFDC2626), "In danger right now?", "Call 112 (emergency)", pill("Call 112", 0xFFDC2626, Color.WHITE, x -> call("tel:112"))));
+        hold.setOnTouchListener((view, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                sosCancel();
+                sosAnim = ValueAnimator.ofInt(0, 10000); sosAnim.setDuration(2000);
+                sosAnim.addUpdateListener(an -> clip.setLevel((int) an.getAnimatedValue()));
+                sosAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+                    boolean cancelled = false;
+                    @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
+                    @Override public void onAnimationEnd(android.animation.Animator x) {
+                        if (cancelled) { clip.setLevel(0); return; }
+                        hold.setEnabled(false); hold.setOnTouchListener(null); hold.setText("Sending SOS…");
+                        sendSos(status, hold);
+                    }
+                });
+                sosAnim.start();
+                return true;
+            }
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { sosCancel(); clip.setLevel(0); return true; }
+            return true;
+        });
+    }
+    @SuppressLint("MissingPermission")
+    private void sendSos(TextView status, TextView hold) {
+        Location now = CarService.here(this);
+        Runnable fail = () -> { hold.setText("Not sent"); status.setText("SOS not sent. Call 112 or the RWB team from here."); };
+        if (now != null) { postSos(now, status, hold, fail); return; }
+        try {
+            LocationServices.getFusedLocationProviderClient(this).getLastLocation()
+                .addOnSuccessListener(l -> { if (l != null) postSos(l, status, hold, fail); else { status.setText("No location yet. Step into the open, or call."); fail.run(); } })
+                .addOnFailureListener(e -> fail.run());
+        } catch (Throwable t) { fail.run(); }
+    }
+    private void postSos(Location l, TextView status, TextView hold, Runnable fail) {
+        CarApi.sos(getApplicationContext(), l.getLatitude(), l.getLongitude(), l.hasAccuracy() ? l.getAccuracy() : 0, o -> {
+            if (o.has("id")) {
+                hold.setText("🆘 SOS sent");
+                status.setText("The RWB team has your location. Keep your phone with you; they'll call you.");
+                root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            } else {
+                fail.run();
+                String why = "net".equals(o.optString("error")) ? "No internet." : o.optString("msg", "");
+                if (!why.isEmpty()) status.setText(why + " Call 112 or the RWB team from here.");
+            }
+        });
+    }
+
+    /* ---------- RWB's own "Are you sure?" card (same look as the app's) ---------- */
+    private void confirm(String title, String msg, String ok, String no, boolean danger, Runnable yes) {
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable cb = new GradientDrawable(); cb.setColor(bg()); cb.setCornerRadius(px(24)); card.setBackground(cb);
+        card.setPadding(px(22), px(24), px(22), px(18));
+        TextView t = text(title, 18, true, ink()); t.setGravity(Gravity.CENTER); card.addView(t);
+        if (msg != null) { TextView m = text(msg, 14, false, muted()); m.setGravity(Gravity.CENTER); m.setPadding(0, px(8), 0, 0); card.addView(m); }
+        LinearLayout btns = new LinearLayout(this); btns.setPadding(0, px(20), 0, 0);
+        TextView n = pill(no, night() ? 0xFF33312E : 0xFFF1EEEA, ink(), v -> d.dismiss());
+        TextView y = pill(ok, danger ? 0xFFDC2626 : 0xFFF0712F, Color.WHITE, v -> { d.dismiss(); yes.run(); });
+        n.setMinHeight(px(48)); y.setMinHeight(px(48));
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, px(48), 1); l1.rightMargin = px(6);
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, px(48), 1); l2.leftMargin = px(6);
+        btns.addView(n, l1); btns.addView(y, l2);
+        card.addView(btns, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        d.setContentView(card);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(px(360), Math.round(getResources().getDisplayMetrics().widthPixels * .9f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(.5f);
+        }
+        d.show();
+    }
+
+    /* ---------- RWB riders on the map, every 10 s while this shows (also in the small window) ---------- */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!shown) return;
+            CarService.refreshHere(getApplicationContext());   /* for distances and See everyone */
             CarApi.view(getApplicationContext(), v -> {
                 riders(v);
                 RwbNav.follow(getApplicationContext(), v);
@@ -181,15 +563,21 @@ public class NavActivity extends AppCompatActivity {
         }
     };
 
+    private int colour(CarApi.Rider r) { return r.sos ? 0xFFE53935 : r.mine ? 0xFF1E88E5 : r.moving() ? 0xFF2E9E4F : 0xFFF0A020; }
+
     private void riders(CarApi.View v) {
-        if (gmap == null || v == null || v.error != null) return;
+        if (v == null || v.error != null) return;
+        int others = v.sos.size(); for (CarApi.Rider r : v.riders) if (!r.me) others++;
+        if (riderBadge != null) { riderBadge.setText(String.valueOf(Math.min(others, 99))); riderBadge.setVisibility(others > 0 ? View.VISIBLE : View.GONE); }
+        if (panelRefresh != null) panelRefresh.run();
+        if (gmap == null) return;
         Set<Long> keep = new HashSet<>();
         Set<Long> sosIds = new HashSet<>(); for (CarApi.Rider s : v.sos) sosIds.add(s.id);
         List<CarApi.Rider> all = new ArrayList<>(v.sos);
         for (CarApi.Rider r : v.riders) if (!r.me && !sosIds.contains(r.id)) all.add(r);
         for (CarApi.Rider r : all) {
             keep.add(r.id);
-            int colour = r.sos ? 0xFFE53935 : r.mine ? 0xFF1E88E5 : r.moving() ? 0xFF2E9E4F : 0xFFF0A020;
+            int colour = colour(r);
             String text = CarService.initials(r.name), look = text + colour;
             LatLng at = new LatLng(r.lat, r.lng);
             Marker mk = pins.get(r.id);
@@ -218,20 +606,26 @@ public class NavActivity extends AppCompatActivity {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0xFFFFFFFF); cv.drawCircle(s / 2f, s / 2f, s / 2f, p);
         p.setColor(colour); cv.drawCircle(s / 2f, s / 2f, s / 2f - 2.5f * density, p);
-        p.setColor(0xFFFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setFakeBoldText(true); p.setTextSize(13 * density);
+        p.setColor(0xFFFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setFakeBoldText(true); p.setTextSize((text.length() > 2 ? 11 : 13) * density);
         cv.drawText(text.toUpperCase(Locale.ROOT), s / 2f, s / 2f - (p.descent() + p.ascent()) / 2, p);
         return b;
     }
 
-    /* ---------- Google's view needs every lifecycle step ---------- */
-    @Override protected void onStart() { super.onStart(); nav.onStart(); }
-    @Override protected void onResume() { super.onResume(); nav.onResume(); shown = true; h.removeCallbacks(tick); h.post(tick); }
-    @Override protected void onPause() { shown = false; h.removeCallbacks(tick); nav.onPause(); super.onPause(); }
-    @Override protected void onStop() { nav.onStop(); super.onStop(); }
+    /* ---------- Google's view needs every lifecycle step (kept running in the small window) ---------- */
+    private boolean navResumed = false;
+    private void resumeNav() { if (!navResumed) { nav.onResume(); navResumed = true; } }
+    private void pauseNav() { if (navResumed) { nav.onPause(); navResumed = false; } }
+    @Override protected void onStart() { super.onStart(); nav.onStart(); shown = true; h.removeCallbacks(tick); h.post(tick); }
+    @Override protected void onResume() { super.onResume(); resumeNav(); if (started) pipReady(); }
+    @Override protected void onPause() { if (!isInPictureInPictureMode()) pauseNav(); super.onPause(); }   /* the small window keeps drawing */
+    @Override protected void onStop() { shown = false; h.removeCallbacks(tick); pauseNav(); nav.onStop(); super.onStop(); }
     @Override protected void onDestroy() {
         if (RwbNav.phone != null) RwbNav.phone = null;
         h.removeCallbacksAndMessages(null);
         try { nav.onDestroy(); } catch (Throwable ignored) { }
+        /* the small window was closed: directions keep going, the app has "Back to directions" */
+        if (!ended && !isChangingConfigurations() && RwbNav.active())
+            Toast.makeText(getApplicationContext(), "Directions keep going. Tap \"Back to directions\" in RWB to see them.", Toast.LENGTH_LONG).show();
         super.onDestroy();
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle out) { super.onSaveInstanceState(out); nav.onSaveInstanceState(out); }

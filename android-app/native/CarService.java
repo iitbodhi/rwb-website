@@ -405,6 +405,8 @@ public class CarService extends CarAppService {
                 strip.addAction(new Action.Builder().setIcon(icon(c, sharing ? R.drawable.rwb_car_stop : R.drawable.rwb_car_share))
                     .setOnClickListener(() -> getScreenManager().push(sharing ? new StopScreen(c) : new ShareScreen(c))).build());
             }
+            /* Help: SOS, call the RWB team, 112 (Dec 2026) */
+            strip.addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_help)).setOnClickListener(() -> getScreenManager().push(new HelpScreen(c))).build());
             ActionStrip mapStrip = new ActionStrip.Builder()
                 .addAction(Action.PAN)
                 .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders)).setOnClickListener(this::fitRiders).build())   /* show everyone (like the app's Track button) */
@@ -660,6 +662,70 @@ public class CarService extends CarAppService {
                 else p.addAction(new Action.Builder().setTitle("Google Maps").setOnClickListener(() -> googleMaps(c, lat, lng, null)).build());
             }
             return new PaneTemplate.Builder(p.build()).setTitle(name).setHeaderAction(Action.BACK).build();
+        }
+    }
+
+    /* ---------- Help (Dec 2026): SOS, the RWB team's numbers, 112 ---------- */
+    static final class HelpScreen extends Screen {
+        private List<CarApi.Team> team;
+        HelpScreen(CarContext c) {
+            super(c);
+            CarApi.team(c, l -> { team = l; invalidate(); });
+        }
+        @NonNull @Override
+        public Template onGetTemplate() {
+            CarContext c = getCarContext();
+            CarApi.View v = CarApi.cache;
+            ItemList.Builder l = new ItemList.Builder();
+            int max = listLimit(c), n = 0;
+            if (v == null || !v.fam) {
+                l.addItem(new Row.Builder().setTitle("Send SOS").addText("Alerts every RWB admin and coordinator with your location")
+                    .setImage(icon(c, R.drawable.rwb_car_sos)).setOnClickListener(() -> getScreenManager().push(new SosScreen(c))).build());
+                n++;
+            }
+            l.addItem(new Row.Builder().setTitle("Emergency 112").addText("Police, ambulance, fire")
+                .setImage(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> dial(c, "tel:112")).build());
+            n++;
+            if (team != null) for (CarApi.Team t : team) {
+                if (n >= max) break;
+                final String tel = CarApi.tel(t.phone);
+                l.addItem(new Row.Builder().setTitle(t.name).addText(CarApi.roleName(t.role) + " · Call")
+                    .setImage(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> dial(c, tel)).build());
+                n++;
+            }
+            ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Help").setHeaderAction(Action.BACK);
+            if (team == null && n < 2) return t.setLoading(true).build();
+            return t.setSingleList(l.build()).build();
+        }
+        private static void dial(CarContext c, String tel) {
+            try { c.startCarApp(new Intent(Intent.ACTION_DIAL, Uri.parse(tel))); }
+            catch (Exception e) { CarToast.makeText(c, "Couldn't start the call", CarToast.LENGTH_SHORT).show(); }
+        }
+    }
+    static final class SosScreen extends Screen {
+        private boolean sending = false;
+        SosScreen(CarContext c) { super(c); }
+        @NonNull @Override
+        public Template onGetTemplate() {
+            CarContext c = getCarContext();
+            if (sending) return new MessageTemplate.Builder("Sending SOS…").setTitle("SOS").setHeaderAction(Action.BACK).setLoading(true).build();
+            return new MessageTemplate.Builder("Every RWB admin and coordinator gets an urgent alert with your location. Use it only in a real emergency.")
+                .setTitle("Send SOS?").setHeaderAction(Action.BACK)
+                .addAction(new Action.Builder().setTitle("Send SOS").setBackgroundColor(CarColor.RED).setOnClickListener(this::send).build())
+                .addAction(new Action.Builder().setTitle("Cancel").setOnClickListener(() -> getScreenManager().pop()).build())
+                .build();
+        }
+        private void send() {
+            CarContext c = getCarContext();
+            refreshHere(c);
+            Location l = here(c);
+            if (l == null) { CarToast.makeText(c, "No location yet. Call 112 or an admin from Help.", CarToast.LENGTH_LONG).show(); return; }
+            sending = true; invalidate();
+            CarApi.sos(c, l.getLatitude(), l.getLongitude(), l.hasAccuracy() ? l.getAccuracy() : 0, o -> {
+                sending = false;
+                if (o.has("id")) { CarToast.makeText(c, "SOS sent to the RWB team with your location", CarToast.LENGTH_LONG).show(); getScreenManager().popToRoot(); }
+                else { CarToast.makeText(c, "SOS not sent: " + ("net".equals(o.optString("error")) ? "no internet" : o.optString("msg", "try again")) + ". Call from Help.", CarToast.LENGTH_LONG).show(); invalidate(); }
+            });
         }
     }
 

@@ -30,7 +30,7 @@ k: view riders, map, where is everyone, rider speed, km/h, average speed, follow
 b: app
 Track → View shows everyone sharing right now. Pin ring colours: green = moving, amber = stopped, grey = no signal; the arrow shows direction and km/h shows on moving riders.
 Tap a rider for: km/h now, average speed, km ridden this ride, how long they've shared, distance from you, Call, Directions (Google Maps) and Follow (the map keeps them in view).
-Buttons on the map: full screen, map style, zoom, show everyone, and centre on me (tap again to follow yourself). In the RWB app from Google Play (latest version), the Track map is Google Maps: map style has Google Maps (Map, which turns dark with the app's dark theme; Terrain; Satellite) and the Classic map (Street, Clean, Satellite). If the Google map ever shows blank or acts up, pick a Classic map style in map style. In a web browser Track always uses the Classic map.
+Buttons on the map: full screen, map style, call the RWB team (phone button: 112, coordinators and admins with Call and WhatsApp), SOS (red, members), zoom, show everyone, and centre on me (tap again to follow yourself). In the RWB app from Google Play (latest version), the Track map is Google Maps: map style has Google Maps (Map, which turns dark with the app's dark theme; Terrain; Satellite) and the Classic map (Street, Clean, Satellite). If the Google map ever shows blank or acts up, pick a Classic map style in map style. In a web browser Track always uses the Classic map.
 An event link (from the event page) highlights only that ride; other riders are dimmed under "Also riding now".
 
 ## RWB Track on Android Auto: riders and navigation on the car or bike screen
@@ -39,7 +39,7 @@ b: app
 The RWB App works on Android Auto screens (cars and motorcycle displays that support Android Auto; Apple CarPlay isn't supported). Open RWB from the Android Auto app list.
 The screen shows a Google navigation map with every RWB rider sharing on Track: green = moving, amber = stopped, red = SOS, blue = your family's rider (RWB FAM).
 Riders (top right) lists them: SOS first, then your event's riders, then the nearest. Tap a rider: Navigate (turn-by-turn on a motorcycle route with voice; it keeps following a rider who moves), Call (team only) or Google Maps.
-Buttons on the map: show everyone, centre on me, and Share / Stop sharing your own live location (members).
+Buttons on the map: show everyone, centre on me, Share / Stop sharing your own live location (members), and Help (the lifebuoy): Send SOS (asks first), Emergency 112, and Call any RWB coordinator or admin.
 First time: open the RWB App on your phone once and accept Google's navigation terms. If RWB's free navigation limit for the month is reached, Navigate opens Google Maps instead.
 
 ## Ride to: choose where to ride (search a place, share a Google Maps place or WhatsApp location to RWB)
@@ -60,7 +60,7 @@ Google may still switch to a better road if traffic or a closure changes things 
 ## Ride to an RWB event: directions in the RWB app (phone or bike screen)
 k: ride plan, where are we going, event destination, navigate, navigation, directions, start ride on phone, turn by turn, gps, navigate on bike, route to the event, google maps
 b: app
-Every RWB event with a place shows "Ride to" on the event page. Tap "Start ride on phone" for turn-by-turn directions with voice inside the RWB app (Google's map, motorcycle routes, every RWB rider sharing on Track as a pin); you can share your live location for the ride at the same time. "On the bike screen" gets it ready for Android Auto: open RWB there and tap Start. If you're Going to an event that's on now, the bike screen offers it by itself. End stops the directions (Back works too).
+Every RWB event with a place shows "Ride to" on the event page. Tap "Start ride on phone" for turn-by-turn directions with voice inside the RWB app (Google's map, motorcycle routes, every RWB rider sharing on Track as a pin); you can share your live location for the ride at the same time. "On the bike screen" gets it ready for Android Auto: open RWB there and tap Start. If you're Going to an event that's on now, the bike screen offers it by itself. Directions on the phone have buttons on the right: Minimize (shrinks the directions into a small window in the corner, like Google Maps, so you can use RWB, WhatsApp or any app; the voice keeps going; tap the small window to open it again; pressing Home or Back does the same), See everyone (all riders and where you're going on one screen; Re-centre goes back to your route), Riders (everyone sharing, nearest first: tap one to see them on the map, Ride to them, or Call the team), Call the RWB team (and 112), SOS (hold 2 seconds) and End (asks first). If you close the small window the directions keep going: tap "Back to directions" (blue, at the bottom of the RWB app) to see them again.
 The RWB team sets the place with Ride to → Set / Change (search, or paste a Google Maps link, a WhatsApp location or "22.57, 88.36"); an event's map link is used by itself. No stops: one destination per event. On Track, tap a rider → Directions to ride to them (it follows them as they move). Needs the latest RWB app from Google Play; older copies open Google Maps.
 
 ## Track ride lines: recent rides, ride replay, delete my ride line
@@ -78,7 +78,7 @@ The RWB app doesn't show top speed anywhere (the club removed it so nobody feels
 ## SOS in the RWB app: how to send an emergency alert
 k: emergency, accident, help, breakdown alert, danger, sos button, cancel sos, i'm safe
 b: app
-Track → SOS → press and HOLD the button for 2 seconds. Every RWB admin and coordinator gets an urgent alert with your location (it's hold-to-send so it can't go by accident).
+Track → SOS (the red button under the map or on the map itself) → press and HOLD the button for 2 seconds. It's also on the phone directions screen (SOS button) and on the bike screen (Help → Send SOS). Every RWB admin and coordinator gets an urgent alert with your location (it's hold-to-send so it can't go by accident).
 The SOS screen also lists the RWB team with Call buttons. In real danger also call 112.
 When you're OK, open SOS again and tap "Cancel SOS · I'm safe". Admins can mark it resolved. RWB FAM members can't send SOS.
 

@@ -102,7 +102,39 @@ async function busy(btn, fn) {
     catch (e) { toast(e.message || 'Something went wrong', true); }
     finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
-const confirmBox = (msg) => window.confirm(msg);
+/* ---------- "Are you sure?" (Dec 2026): the app's own card instead of the phone's plain "roninwb.in says" box.
+   confirmBox(message, {ok, no, danger}) → Promise<boolean>. The first line (or up to the first "?") is the title,
+   the rest the small print; the main button is named from the message ("Delete", "Remove", "Save anyway"…) and is
+   red for things that can't be undone. Back / tapping outside = No. ---------- */
+const CFM_WORDS = ['Delete', 'Remove', 'Leave', 'Send', 'Publish', 'Approve', 'Promote', 'Demote', 'Change', 'Record', 'Reset', 'Move', 'Start', 'Undo', 'Keep', 'Set', 'Cancel'];
+function confirmBox(msg, o = {}) {
+    msg = String(msg || '');
+    let title = msg, body = '';
+    const nn = msg.indexOf('\n\n');
+    if (nn > 0) { title = msg.slice(0, nn); body = msg.slice(nn + 2); }
+    else { const q = msg.indexOf('? '); if (q > 0 && q < msg.length - 2) { title = msg.slice(0, q + 1); body = msg.slice(q + 2); } }
+    const first = (title.match(/^[A-Za-z]+/) || [''])[0];
+    let ok = o.ok || (/anyway\?\s*$/i.test(msg) ? (CFM_WORDS.includes(first) ? first : 'Save') + ' anyway' : CFM_WORDS.includes(first) ? first : 'Yes');
+    if (ok === 'Cancel') ok = 'Yes, cancel';
+    const danger = o.danger ?? /^(Delete|Remove|Leave|Cancel|Undo|Reset|Demote)\b|can.t be (undone|brought back)/i.test(msg);
+    const no = o.no || (/^(Cancel|Leave)\b/.test(first) ? 'No, keep it' : 'Not now');
+    const ico = /^(Delete|Remove)\b/.test(first) ? '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>';
+    return new Promise(done => {
+        const d = document.createElement('dialog');
+        d.className = 'cfm' + (danger ? ' danger' : '');
+        d.innerHTML = `<form method="dialog" class="cfm-card"><span class="cfm-ico">${ico}</span><h3>${esc(title)}</h3>${body ? `<p>${esc(body).replace(/\n/g, '<br>')}</p>` : ''}
+            <div class="cfm-btns"><button value="no" class="btn ghost" type="submit">${esc(no)}</button><button value="ok" class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(ok)}</button></div></form>`;
+        document.body.append(d);
+        let said = false;
+        const end = v => { if (said) return; said = true; done(v); setTimeout(() => d.remove(), 200); };
+        d.addEventListener('close', () => end(d.returnValue === 'ok'));
+        d.addEventListener('click', e => { if (e.target === d) d.close('no'); });
+        d.showModal();
+        d.querySelector('[value=no]').focus();
+        navigator.vibrate?.(10);
+    });
+}
 
 /* ---------- WhatsApp ---------- */
 const waShare = text => `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -519,7 +551,7 @@ app.addEventListener('click', e => {
 });
 const globalActions = {
     'fam-menu': () => famMenu(),
-    'reset-demo': () => { if (confirmBox('Reset the demo data?')) { api.resetDemo(); Object.assign(state, { services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); boot(); } },
+    'reset-demo': async () => { if (await confirmBox('Reset the demo data?')) { api.resetDemo(); Object.assign(state, { services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); boot(); } },
     'add-service': () => serviceForm(),
     'add-fuel': () => fuelForm(),
     'chat-close': () => { if (history.length > 1 && state.cameFrom) history.back(); else location.hash = '#home'; },
@@ -1065,9 +1097,9 @@ function odoSheet() {
         <button class="btn block">Save</button></form>`, body => {
         const f = body.querySelector('#of'); setTimeout(() => f.km.select(), 50);
         bindScan(body, 'odo', d => setField(f.km, d.odometer_km));
-        f.onsubmit = e => {
+        f.onsubmit = async e => {
             e.preventDefault(); const v = Math.round(Number(f.km.value));
-            if (cur && v < cur.km && !confirmBox(`${km(v)} is lower than your last reading (${km(cur.km)}). Save anyway?`)) return;
+            if (cur && v < cur.km && !await confirmBox(`${km(v)} is lower than your last reading (${km(cur.km)}). Save anyway?`)) return;
             busy(e.submitter, async () => { const m = await api.updateMe({ odo_km: v, odo_date: todayISO() }); Object.assign(state.me, m || { odo_km: v, odo_date: todayISO() }); state.board = null; closeSheet(); render(); toast('Odometer updated'); });
         };
     });
@@ -1501,7 +1533,7 @@ function partSheet(p, odo, ride, fromHint = null, swap = null) {
             await api.saveRidePart({ id: p.id, retired_on: todayISO(), retired_km: odo || null });
             await api.saveRidePart({ kind: p.kind, part: p.part, brand: p.brand, spec: p.spec, installed_on: todayISO(), installed_km: odo || null, life_km: p.life_km, life_days: p.life_days });
             state.ride = null; closeSheet(); toast(`New ${title.toLowerCase()} started at ${km(odo)}. Edit it to add the brand and cost.`); render(); }));
-        f.querySelector('[data-x=del]')?.addEventListener('click', e => { if (confirmBox(`Remove ${title}?`)) busy(e.target, async () => { await api.deleteRidePart(p.id); done('Removed'); }); });
+        f.querySelector('[data-x=del]')?.addEventListener('click', async e => { if (await confirmBox(`Remove ${title}?`)) busy(e.target, async () => { await api.deleteRidePart(p.id); done('Removed'); }); });
     });
 }
 
@@ -1915,8 +1947,8 @@ function galPhotoMenu(it, after) {
             <p class="small muted">This photo is in the RWB Gallery on the app and on roninwb.in.</p></div>
         <button class="btn danger block" data-x="del">Delete from the gallery</button>
         <p class="small muted gal-note">It moves to the bin of the RWB Gallery Google Drive folder, where the RWB super admin can restore it for 30 days.</p>`, body => {
-        body.querySelector('[data-x=del]').onclick = e => {
-            if (!confirmBox('Delete this photo from the RWB Gallery?\n\nIt disappears from the app and roninwb.in.')) return;
+        body.querySelector('[data-x=del]').onclick = async e => {
+            if (!await confirmBox('Delete this photo from the RWB Gallery?\n\nIt disappears from the app and roninwb.in.')) return;
             busy(e.target, async () => { await galDelete(it); closeSheet(); toast('Photo deleted'); after?.(); galRefreshScreens(); });
         };
     });
@@ -2023,7 +2055,7 @@ function serviceDetail(s) {
         <div class="btns" style="margin-bottom:10px">${s.bill_path ? '<button class="btn ghost" data-x="bill">🧾 View bill</button>' : ''}<button class="btn" data-x="edit">Edit</button></div>
         <button class="btn danger block" data-x="del">Delete this record</button>`, body => {
         body.querySelector('[data-x=edit]').onclick = () => serviceForm(s);
-        body.querySelector('[data-x=del]').onclick = e => { if (confirmBox('Delete this service record and its bill?')) busy(e.target, async () => { await api.deleteService(s); await syncServiceParts(s, {}, s).catch(() => {}); await load.services(true); state.board = null; closeSheet(); render(); toast('Deleted'); }); };
+        body.querySelector('[data-x=del]').onclick = async e => { if (await confirmBox('Delete this service record and its bill?')) busy(e.target, async () => { await api.deleteService(s); await syncServiceParts(s, {}, s).catch(() => {}); await load.services(true); state.board = null; closeSheet(); render(); toast('Deleted'); }); };
         const b = body.querySelector('[data-x=bill]'); if (b) b.onclick = () => showBill(s);
     });
 }
@@ -2194,7 +2226,7 @@ function serviceForm(s = null) {
             e.target.value = '';
         });
         const rm = body.querySelector('#rm-bill');
-        if (rm) rm.onclick = () => { if (confirmBox('Remove the attached bill?')) busy(rm, async () => { const u = await api.removeBill(s); r.bill_path = null; Object.assign(s, u); await load.services(true); rm.remove(); body.querySelector('#pick-text').textContent = 'Bill / invoice (optional)'; toast('Bill removed'); }); };
+        if (rm) rm.onclick = async () => { if (await confirmBox('Remove the attached bill?')) busy(rm, async () => { const u = await api.removeBill(s); r.bill_path = null; Object.assign(s, u); await load.services(true); rm.remove(); body.querySelector('#pick-text').textContent = 'Bill / invoice (optional)'; toast('Bill removed'); }); };
         f.onsubmit = e => {
             e.preventDefault();
             const d = Object.fromEntries(new FormData(f));
@@ -2253,9 +2285,9 @@ function bindCentrePicker(body) {
         draw();
     };
     q.oninput = draw;
-    list.onclick = e => {
+    list.onclick = async e => {
         const del = e.target.closest('[data-del]');
-        if (del) { const c = all.find(x => String(x.id) === del.dataset.del); if (c && confirmBox(`Remove “${c.name}” from the list for everyone?`)) api.deleteCentre(c.id).then(() => { state.centres = all = all.filter(x => x !== c); draw(); toast('Removed'); }).catch(err => toast(err.message, true)); return; }
+        if (del) { const c = all.find(x => String(x.id) === del.dataset.del); if (c && await confirmBox(`Remove “${c.name}” from the list for everyone?`)) api.deleteCentre(c.id).then(() => { state.centres = all = all.filter(x => x !== c); draw(); toast('Removed'); }).catch(err => toast(err.message, true)); return; }
         const it = e.target.closest('.cp-item'); if (!it) return;
         if (it.dataset.other) { setVal('Other (type below)', true); return; }
         const c = all.find(x => String(x.id) === it.dataset.id); if (c) setVal(centreLabel(c));
@@ -2528,7 +2560,7 @@ async function eventPage(e) {
         ${mod ? `<section class="section"><h2>Organiser</h2><div class="btns">${live ? '<button class="btn ghost" data-act="evt-edit">Edit</button><button class="btn ghost" data-act="evt-cancel">Cancel event</button>' : ''}<button class="btn danger" data-act="evt-del">Delete</button></div></section>` : ''}`;
     actions = {
         rsvp: b => busy(b, async () => { const go = b.dataset.s === 'going';
-            if (!go && !confirmBox(`Not going to “${e.title}” anymore?`)) return;
+            if (!go && !await confirmBox(`Not going to “${e.title}” anymore?`)) return;
             await api.rsvp(e.id, go ? 'going' : 'no', 0); delete state.evPeople[e.id]; await loadEvents(true); toast(go ? "You're going 🏍️ Everyone can see you joined." : "You're off the list"); render(); }),
         'evt-share': b => { if (b.disabled) return; b.disabled = true; shareEvent(e, headcount).catch(er => toast(er.message || 'Could not share', true)).finally(() => { b.disabled = false; }); },
         'evt-edit': () => eventForm(e),
@@ -2540,8 +2572,8 @@ async function eventPage(e) {
         'evt-copy': () => evtShareList(e, going),
         'evt-track-share': () => shareSheet(e.id, e.title),
         'plan-edit': () => planEditor(e), 'plan-bike': b => busy(b, () => planBike(e)), 'plan-phone': b => busy(b, () => planPhone(e)), 'plan-gm': b => busy(b, () => planGm(e)), 'plan-share': () => planShare(e),
-        'evt-cancel': b => { if (confirmBox(`Cancel “${e.title}”? Everyone gets a notification.`)) busy(b, async () => { await api.saveEvent({ id: e.id, status: 'cancelled' }); await loadEvents(true); toast('Event cancelled'); render(); }); },
-        'evt-del': b => { if (confirmBox(`Delete “${e.title}” with its RSVPs and expenses? This can't be undone.`)) busy(b, async () => { if (e.cover_url) await api.eventCover(e.id, null).catch(() => {}); await api.deleteEvent(e.id); await loadEvents(true); location.hash = '#events'; toast('Deleted'); }); }
+        'evt-cancel': async b => { if (await confirmBox(`Cancel “${e.title}”? Everyone gets a notification.`)) busy(b, async () => { await api.saveEvent({ id: e.id, status: 'cancelled' }); await loadEvents(true); toast('Event cancelled'); render(); }); },
+        'evt-del': async b => { if (await confirmBox(`Delete “${e.title}” with its RSVPs and expenses? This can't be undone.`)) busy(b, async () => { if (e.cover_url) await api.eventCover(e.id, null).catch(() => {}); await api.deleteEvent(e.id); await loadEvents(true); location.hash = '#events'; toast('Deleted'); }); }
     };
     const g = $('#evt-guest'); if (g) g.onchange = () => busy(null, async () => { try { await api.rsvp(e.id, 'going', g.checked ? 1 : 0); } catch (er) { g.checked = false; throw er; } delete state.evPeople[e.id]; await loadEvents(true); toast(g.checked ? 'Guest added' : 'Guest removed'); render(); });
     if (!fam && cached && (me || mod)) drawExpenses(e, going, myUid);
@@ -2775,14 +2807,14 @@ function eventForm(e = null) {
         body.querySelector('.rl-opts').onchange = () => { const k = Number(f.ride_level.value) || 1; body.querySelector('#rl-hint').textContent = k === 1 ? 'Open to every warrior' : `Warrior Level ${k} and above`; };
         f.tag_pick.onchange = () => { const c = f.tag_pick.value === 'Custom'; body.querySelector('#tag-custom').hidden = !c; if (c) setTimeout(() => f.tag.focus(), 30); };
         if (!e) setTimeout(() => f.title.focus(), 60);
-        f.onsubmit = ev => {
+        f.onsubmit = async ev => {
             ev.preventDefault();
             const v = Object.fromEntries(new FormData(f)), same = sd.checked;
             const starts = new Date(`${v.d1}T${v.t1}`), ends = same ? (v.t2 ? new Date(`${v.d1}T${v.t2}`) : null) : new Date(`${v.d2}T${v.t2}`);
             if (isNaN(starts)) { toast('Pick a date and time', true); return; }
             if (!same && (isNaN(ends) || v.d2 <= v.d1)) { toast('Pick an end date after the start date, or turn on Same day', true); return; }
             if (same && ends && ends <= starts) { toast('The end time must be after the start. Ends after midnight? Turn off Same day.', true); return; }
-            if (!e && starts < new Date(Date.now() - 36e5) && !confirmBox('This event is in the past. Publish anyway?')) return;
+            if (!e && starts < new Date(Date.now() - 36e5) && !await confirmBox('This event is in the past. Publish anyway?')) return;
             const rec = { id: e?.id, title: v.title.trim(), description: v.description.trim() || null, starts_at: starts.toISOString(), ends_at: ends ? ends.toISOString() : null,
                 location: v.location.trim() || null, map_url: v.map_url.trim() || null, call_link: v.call_link.trim() || null,
                 reminder_minutes: v.reminder === '' ? null : Number(v.reminder), allow_guests: !!f.allow_guests.checked,
@@ -2841,7 +2873,7 @@ async function drawExpenses(e, people, myUid) {
             : '<p class="small muted" style="margin-top:10px">No expenses yet. Add fuel, food, hotel or anything the group shares, and choose who it’s split between.</p>'}`;
     actions['exp-add'] = () => expenseForm(e, crowd, myUid);
     actions['exp-open'] = el => { const x = exps.find(y => String(y.id) === el.dataset.id); if (x) expenseView(e, x, crowd, myUid, nm); };
-    actions['exp-del'] = el => { if (confirmBox('Undo this payment?')) busy(el, async () => { await api.deleteExpense(Number(el.dataset.id)); drawExpenses(e, people, myUid); }); };
+    actions['exp-del'] = async el => { if (await confirmBox('Undo this payment?')) busy(el, async () => { await api.deleteExpense(Number(el.dataset.id)); drawExpenses(e, people, myUid); }); };
     actions['exp-settle'] = () => settleSheet(e, bal, transfers, people, myUid, nm, spent);
 }
 function expenseView(e, x, crowd, myUid, nm) {
@@ -2851,7 +2883,7 @@ function expenseView(e, x, crowd, myUid, nm) {
         ${canEdit ? '<div class="btns" style="margin-top:14px"><button class="btn ghost" data-x="edit">Edit</button><button class="btn danger" data-x="del">Delete</button></div>' : ''}`, body => {
         if (!canEdit) return;
         body.querySelector('[data-x=edit]').onclick = () => expenseForm(e, crowd, myUid, x);
-        body.querySelector('[data-x=del]').onclick = ev => { if (confirmBox('Delete this expense?')) busy(ev.target, async () => { await api.deleteExpense(x.id); closeSheet(); render(); toast('Deleted'); }); };
+        body.querySelector('[data-x=del]').onclick = async ev => { if (await confirmBox('Delete this expense?')) busy(ev.target, async () => { await api.deleteExpense(x.id); closeSheet(); render(); toast('Deleted'); }); };
     });
 }
 function expenseForm(e, crowd, myUid, x = null) {
@@ -2894,9 +2926,9 @@ function settleSheet(e, bal, transfers, people, myUid, nm, spent) {
         ${lines.length ? `<details class="tech" style="margin-top:12px"><summary>Everyone's balance</summary><div class="group" style="margin-top:8px">${lines.map(([u, v]) => `<div><span class="grow">${esc(full(u))}</span><span class="num ${v > 0 ? 'pos' : 'neg'}">${v > 0 ? 'gets ' : 'owes '}${rsP(v)}</span></div>`).join('')}</div></details>` : ''}
         <button class="btn wa block" id="xshare" style="margin-top:14px">Share on WhatsApp</button>`, body => {
         body.querySelector('#xshare').onclick = () => openWA(waShare(shareText()));
-        body.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => {
+        body.querySelectorAll('[data-paid]').forEach(b => b.onclick = async () => {
             const t = transfers[Number(b.dataset.paid)];
-            if (!confirmBox(`Record that ${full(t.from)} paid ${full(t.to)} ${rsP(t.amt)}?`)) return;
+            if (!await confirmBox(`Record that ${full(t.from)} paid ${full(t.to)} ${rsP(t.amt)}?`)) return;
             busy(b, async () => { await api.saveExpense({ event_id: e.id, kind: 'settlement', title: 'Settlement', amount: t.amt / 100, paid_by: t.from, split: [{ u: t.to, w: 1 }] }); closeSheet(); render(); toast('Payment recorded'); });
         });
     });
@@ -3163,7 +3195,7 @@ function calItemSheet(i) {
             ${!i.done && n >= -1 ? `<a class="btn ghost block" href="${esc(calGcalUrl(i))}" target="_blank" rel="noopener">Add to Google Calendar</a>` : ''}
             ${r ? '<button class="btn ghost block danger" data-x="del">Delete reminder</button>' : ''}</div>`, body => {
         body.querySelector('[data-x=edit]')?.addEventListener('click', () => reminderForm(r));
-        body.querySelector('[data-x=del]')?.addEventListener('click', e => { if (confirmBox(`Delete “${r.title}”?`)) busy(e.target, async () => { await api.deleteReminder(r.id); state.reminders = undefined; closeSheet(); toast('Deleted'); viewCalendar(); }); });
+        body.querySelector('[data-x=del]')?.addEventListener('click', async e => { if (await confirmBox(`Delete “${r.title}”?`)) busy(e.target, async () => { await api.deleteReminder(r.id); state.reminders = undefined; closeSheet(); toast('Deleted'); viewCalendar(); }); });
     });
 }
 const REM_IDEAS = ['FASTag recharge', 'Chain clean & lube', 'Tyre pressure check', 'Bike loan EMI', 'Wash the bike', 'Helmet visor change', 'Road tax', 'Ride permit'];
@@ -3219,7 +3251,7 @@ async function docView(d) {
         <div class="doc-pages" id="pages">${d.files.length ? d.files.map((_, i) => `<div class="doc-page" data-i="${i}"><p class="small muted">Loading page ${i + 1}…</p></div>`).join('') : '<p class="muted small">No pages attached.</p>'}</div>
         <div class="btns" style="margin-top:14px"><button class="btn ghost" data-x="edit">Edit</button><button class="btn danger" data-x="del">Delete</button></div>`, async body => {
         body.querySelector('[data-x=edit]').onclick = () => docForm(d);
-        body.querySelector('[data-x=del]').onclick = e => { if (confirmBox(`Delete ${docName(d)} and its pages?`)) busy(e.target, async () => { await api.deleteDoc(d); await load.docs(true); closeSheet(); render(); toast('Deleted'); }); };
+        body.querySelector('[data-x=del]').onclick = async e => { if (await confirmBox(`Delete ${docName(d)} and its pages?`)) busy(e.target, async () => { await api.deleteDoc(d); await load.docs(true); closeSheet(); render(); toast('Deleted'); }); };
         for (const [i, path] of d.files.entries()) {
             const box = body.querySelector(`.doc-page[data-i="${i}"]`);
             try {
@@ -3437,7 +3469,7 @@ function fuelForm(f = null, slot = 1, opt = {}) {
         const missed = body.querySelector('#ff-missed');
         if (missed) missed.onclick = () => fuelForm(null, bike.slot, { preset: { fill_date: f.fill_date, odometer_km: '' }, before: f });
         const del = body.querySelector('#del');
-        if (del) del.onclick = () => { if (confirmBox('Delete this fill-up?')) busy(del, async () => { await api.deleteFuel(f); await load.fuel(true); state.board = null; closeSheet(); render(); toast('Deleted'); }); };
+        if (del) del.onclick = async () => { if (await confirmBox('Delete this fill-up?')) busy(del, async () => { await api.deleteFuel(f); await load.fuel(true); state.board = null; closeSheet(); render(); toast('Deleted'); }); };
         form.onsubmit = async e => {
             e.preventDefault();
             const btn = btns.querySelector('button.btn.block');
@@ -3446,7 +3478,7 @@ function fuelForm(f = null, slot = 1, opt = {}) {
             const c = check(rec);
             if (rec.litres > (cap || 20) + 0.5) { toast(c.why); form.litres.focus(); return; }
             const later = prev.filter(x => x.fill_date < rec.fill_date).sort((a, b) => b.odometer_km - a.odometer_km)[0];
-            if (later && rec.odometer_km < later.odometer_km && !confirmBox(`The odometer (${km(rec.odometer_km)}) is lower than an earlier fill-up (${km(later.odometer_km)}). Save anyway?`)) return;
+            if (later && rec.odometer_km < later.odometer_km && !await confirmBox(`The odometer (${km(rec.odometer_km)}) is lower than an earlier fill-up (${km(later.odometer_km)}). Save anyway?`)) return;
             /* Trip A and the odometer disagree: ask before saving */
             if (c.tripOff && !sure.trip) {
                 const ok = await askSure('trip', 'Check the odometer', `${c.tripOff} Which one is right?`, 'The odometer is right', 'Let me fix it');
@@ -3466,7 +3498,7 @@ function fuelForm(f = null, slot = 1, opt = {}) {
                 if (!ok) { form.range_km.value = ''; rec.range_km = null; }
                 sure.dte = true;
             }
-            if (c.why && !(later && rec.odometer_km < later.odometer_km) && !confirmBox(`${c.why} It won't count until it adds up. Save anyway?`)) return;
+            if (c.why && !(later && rec.odometer_km < later.odometer_km) && !await confirmBox(`${c.why} It won't count until it adds up. Save anyway?`)) return;
             busy(btn, async () => {
                 await api.saveFuel(rec); await load.fuel(true); state.board = null; state.mileSlot = bike.slot; closeSheet();
                 location.hash.startsWith('#mileage') ? (location.hash === '#mileage' ? render() : (location.hash = '#mileage')) : (location.hash = '#mileage');
@@ -3882,8 +3914,8 @@ function gdManage(it) {
         <button type="button" class="btn danger block" data-x="del" style="margin-top:10px">Delete from Guides</button></form>`, body => {
         body.querySelector('#gde').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); busy(e.submitter || e.target.querySelector('.btn'), async () => {
             await api.guideEdit(it.id, f); await loadGuides(true); closeSheet(); toast('Saved'); gdRefresh(); }); };
-        body.querySelector('[data-x=del]').onclick = el => { if (!confirmBox(`Delete “${it.title}” from Guides? It's removed for everyone.`)) return;
-            busy(el.currentTarget || el.target, async () => { await api.guideDelete(it); await loadGuides(true); closeSheet(); toast('Deleted'); gdRefresh(); }); };
+        body.querySelector('[data-x=del]').onclick = async el => { const btn = el.currentTarget || el.target; if (!await confirmBox(`Delete “${it.title}” from Guides? It's removed for everyone.`)) return;
+            busy(btn, async () => { await api.guideDelete(it); await loadGuides(true); closeSheet(); toast('Deleted'); gdRefresh(); }); };
     });
 }
 function gdRefresh() { if (location.hash.startsWith('#guides')) drawGuides(); else if (location.hash.startsWith('#admin') && state.adminTab === 'guides') adminGuides(); }
@@ -4255,7 +4287,7 @@ function tncGate() {
     actions = {
         'g-agree': b => busy(b, async () => { await api.agreeTnc(); state.me = await api.me(); toast('Thank you! Welcome back.'); render(); }),
         'g-msg': () => adminsSheet(),
-        'g-leave': b => { if (!confirmBox('Leave Ronin Warriors of Bengal? Your RWB membership ends and you\'ll be signed out of the app. An admin can add you back later if you change your mind.')) return;
+        'g-leave': async b => { if (!await confirmBox('Leave Ronin Warriors of Bengal? Your RWB membership ends and you\'ll be signed out of the app. An admin can add you back later if you change your mind.')) return;
             busy(b, async () => { await api.leaveRwb('Did not agree to the RWB Terms & Conditions'); toast('You have left RWB. Ride safe!'); setTimeout(() => api.signOut(), 1200); }); }
     };
 }
@@ -4294,7 +4326,7 @@ function rulesSheet(m, done) {
             : '<p class="small muted" style="margin-top:16px">You agreed to these Terms & Conditions as an RWB member.</p><button class="btn ghost block" data-x="disagree" style="margin-top:8px">I no longer agree</button>'}`, body => {
         const a = body.querySelector('[data-x=agree]'), d = body.querySelector('[data-x=disagree]');
         if (a) a.onclick = () => busy(a, async () => { await api.agreeTnc(); state.me = await api.me(); closeSheet(); toast('Thank you!'); render(); });
-        if (d) d.onclick = () => { if (confirmBox('No longer agree to the RWB Terms & Conditions? Your access to the RWB App pauses until you agree again, and the admins are told.')) busy(d, async () => { await api.withdrawTnc(); state.me = await api.me(); closeSheet(); render(); }); };
+        if (d) d.onclick = async () => { if (await confirmBox('No longer agree to the RWB Terms & Conditions? Your access to the RWB App pauses until you agree again, and the admins are told.')) busy(d, async () => { await api.withdrawTnc(); state.me = await api.me(); closeSheet(); render(); }); };
     });
 }
 /* full-tank capacity of a non-Ronin vehicle (Ronins are 14 L and never asked) */
@@ -4323,7 +4355,7 @@ function bikeSheet(slot, b, done) {
             busy(e.submitter, async () => { if (tl) await saveTanks({ [bikeKey(slot, v)]: tl, ...(b?.vrn ? { [bikeKey(slot, b.vrn)]: tl } : {}) }); state.myBikes = null; const r = main ? await api.requestChange('vrn', v, null, e.target.model.value.trim()) : await api.saveBike(slot, v, e.target.model.value.trim()); if (main) state.me = await api.me(); closeSheet(); state.dir = null; toast(r === 'pending' ? 'Sent to the admins for approval' : r === 'unchanged' ? 'Nothing changed' : 'Bike saved'); main ? render() : done(); });
         };
         const del = body.querySelector('[data-x=del]');
-        if (del) del.onclick = () => { if (confirmBox('Remove this bike from your profile?')) busy(del, async () => { await api.saveBike(slot, ''); closeSheet(); state.dir = null; toast('Bike removed'); done(); }); };
+        if (del) del.onclick = async () => { if (await confirmBox('Remove this bike from your profile?')) busy(del, async () => { await api.saveBike(slot, ''); closeSheet(); state.dir = null; toast('Bike removed'); done(); }); };
     });
 }
 
@@ -4466,7 +4498,7 @@ function viewMe() {
         catch (err) { toast(err.message, true); }
     };
     if (m.avatar_url) app.querySelector('.profile .grow').insertAdjacentHTML('beforeend', '<button class="link-btn small" data-act="rm-pic">Remove photo</button>');
-    actions['rm-pic'] = b => { if (confirmBox('Remove your profile photo?')) busy(b, async () => { state.me = await api.setAvatar(null); render(); toast('Photo removed'); }); };
+    actions['rm-pic'] = async b => { if (await confirmBox('Remove your profile photo?')) busy(b, async () => { state.me = await api.setAvatar(null); render(); toast('Photo removed'); }); };
     drawPushState();
 }
 
@@ -4812,7 +4844,7 @@ async function adminDupes() {
     const groupOf = el => list.find(g => g.key === el.closest('.dupe').dataset.key);
     Object.assign(actions, {
         'dupe-pick': b => { const row = b.closest('.dupe-e'); row.classList.toggle('rm', b.dataset.v === 'rm'); row.querySelectorAll('[data-act=dupe-pick]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); },
-        'dupe-go': b => {
+        'dupe-go': async b => {
             const g = groupOf(b), card = b.closest('.dupe');
             const rm = [...card.querySelectorAll('.dupe-e.rm')].map(x => g.entries.find(e => e.id === x.dataset.id));
             if (!rm.length) return toast('Mark at least one entry Remove, or tap Not a duplicate', true);
@@ -4821,10 +4853,10 @@ async function adminDupes() {
             const lines = rm.map(e => keepPhones.has(e.phone) || e.member !== 'active'
                 ? `• ${e.name} (row ${e.row}): the row moves to the "Older entries" tab`
                 : `• ${e.name} (${phoneTxt(e.phone)}): removed from RWB${e.on_app ? ', and their app account is deleted' : ''}. You can restore them from Members → Left / removed`);
-            if (!confirmBox(`Remove ${rm.length === 1 ? 'this entry' : 'these entries'}?\n\n${lines.join('\n')}`)) return;
+            if (!await confirmBox(`Remove ${rm.length === 1 ? 'this entry' : 'these entries'}?\n\n${lines.join('\n')}`)) return;
             busy(b, async () => { await api.admin.resolveDupe(g.key, rm.map(e => e.id)); state.adminMembers = null; state.dir = null; toast('Done. The sheet updates in a few seconds'); await adminDupes(); });
         },
-        'dupe-skip': b => { const g = groupOf(b); if (confirmBox('Keep all of these entries? This group won\'t be shown again.')) busy(b, async () => { await api.admin.resolveDupe(g.key, [], true); toast('Marked as not a duplicate'); await adminDupes(); }); }
+        'dupe-skip': async b => { const g = groupOf(b); if (await confirmBox('Keep all of these entries? This group won\'t be shown again.')) busy(b, async () => { await api.admin.resolveDupe(g.key, [], true); toast('Marked as not a duplicate'); await adminDupes(); }); }
     });
 }
 /* ---------- WhatsApp check: an admin pastes the RWB WhatsApp group's member list (names and numbers, as WhatsApp shows them)
@@ -4990,7 +5022,7 @@ async function adminRequests() {
     Object.assign(actions, {
         digest: () => openWA(waShare(digest())),
         'chg-msg': b => { const c = byCid(b.dataset.cid); tellOnWhatsApp(`Message ${firstName(c)}`, c.phone, `Hi ${realFirst(c)}! 👋 About your ${CHANGE_TXT[c.kind].toLowerCase()} update in the RWB App: \n\n– ${realFirst(state.me)}, RWB`); },
-        'chg-ok': b => { const c = byCid(b.dataset.cid); if ((c.kind === 'vrn' || c.kind === 'bike') && !c.vrn_verified && !confirmBox('The VRN isn\'t ticked as verified. Approve anyway?')) return;
+        'chg-ok': async b => { const c = byCid(b.dataset.cid); if ((c.kind === 'vrn' || c.kind === 'bike') && !c.vrn_verified && !await confirmBox('The VRN isn\'t ticked as verified. Approve anyway?')) return;
             busy(b, async () => { await api.admin.decideChange(c.id, true); state.adminMembers = null; state.dir = null; toast(c.kind === 'tnc' ? 'Recorded' : 'Change approved'); await viewAdmin();
                 if (c.kind !== 'tnc') tellOnWhatsApp(`Let ${firstName(c)} know`, c.phone, waMsg('change_ok', { ...c, what: CHANGE_TXT[c.kind].toLowerCase() })); }); },
         'chg-no': b => { const c = byCid(b.dataset.cid); reasonSheet(`Reject ${firstName(c)}'s change`, ['Could not verify the VRN', 'Please message an admin', 'Not allowed'], async reason => { await api.admin.decideChange(c.id, false, reason); toast(c.kind === 'tnc' ? 'Dismissed' : 'Change rejected'); await viewAdmin();
@@ -5004,9 +5036,9 @@ async function adminRequests() {
     Object.assign(actions, {
         'vrn-sites': b => vrnSheet(b.dataset.v),
         'copy-vrn': async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('VRN copied'); } catch { toast(b.dataset.v); } },
-        approve: b => {
+        approve: async b => {
             const r = byId(b.dataset.id), miss = checksOf(r).filter(c => !c.ok).map(c => c.t);
-            if (miss.length && !confirmBox(`Not all 4 checks are green:\n• ${miss.join('\n• ')}\n\nApprove ${r.full_name} anyway?`)) return;
+            if (miss.length && !await confirmBox(`Not all 4 checks are green:\n• ${miss.join('\n• ')}\n\nApprove ${r.full_name} anyway?`)) return;
             busy(b, async () => {
                 await api.admin.approve(r.id); state.adminMembers = null; state.dir = null; toast(`${r.full_name} approved`); await viewAdmin();
                 const kind = r.check_entry === 'existing' || r.check_entry === 'recent' ? 'existing' : r.check_entry === 'returning' ? 'returning' : 'welcome';
@@ -5017,7 +5049,7 @@ async function adminRequests() {
         },
         reject: b => rejectSheet(byId(b.dataset.id)),
         hold: b => holdSheet(byId(b.dataset.id)),
-        reopen: b => { const r = byId(b.dataset.id); if (confirmBox(`Move ${r.full_name} back to New?${r.spam ? ' They will be able to apply again.' : ''}`)) busy(b, async () => { await api.admin.reopen(r.id); toast('Moved back to New'); state.joinView = 'pending'; await adminRequests(); }); },
+        reopen: async b => { const r = byId(b.dataset.id); if (await confirmBox(`Move ${r.full_name} back to New?${r.spam ? ' They will be able to apply again.' : ''}`)) busy(b, async () => { await api.admin.reopen(r.id); toast('Moved back to New'); state.joinView = 'pending'; await adminRequests(); }); },
         jview: el => { state.joinView = el.dataset.v; adminRequests(); },
         ask: b => askSheet(byId(b.dataset.id)),
         chk: el => checkSheet(byId(el.dataset.id), el.dataset.k)
@@ -5099,7 +5131,7 @@ function bindFollowUps(inc, all) {
             openWA(waTo(m.phone, text));
             if (kind === 'todo' || kind === 'notapp') { api.admin.markReminded(m.id).catch(() => {}); m.reminded_at = new Date().toISOString(); }
         },
-        'fu-agree': b => { const m = byMid(b.dataset.mid); if (confirmBox(`Record that ${m.full_name} agreed to the RWB Terms & Conditions?`)) busy(b, async () => { await api.admin.setTnc(m.id, true); toast('Recorded'); adminRequests(); }); },
+        'fu-agree': async b => { const m = byMid(b.dataset.mid); if (await confirmBox(`Record that ${m.full_name} agreed to the RWB Terms & Conditions?`)) busy(b, async () => { await api.admin.setTnc(m.id, true); toast('Recorded'); adminRequests(); }); },
         'fu-share': () => {
             const t = inTab(), v = state.fuView, n = { tnc: t.tnc.length, other: t.other.length, app: t.app.length, gone: t.gone.length, sticker: t.sticker.length };
             const opt = (k, label) => v === 'app' && k === 'app' ? '' : `<label class="share-pick"><input type="checkbox" name="${k}"${n[k] ? ' checked' : ' disabled'}> <span class="grow">${label}</span><span class="badge ${n[k] ? 'orange' : ''}">${n[k]}</span></label>`;
@@ -5246,9 +5278,9 @@ function bulkMembers(kind, list, done) {
         openSheet(`Warrior Level · ${ms.length} member${ms.length === 1 ? '' : 's'}`, `${skipNote(list.length - ms.length)}
             <div class="lv-set bulk" role="radiogroup" aria-label="Warrior Level">${[1, 2, 3, 4].map(k => `<button class="lv-opt lv${k}" data-lv="${k}">${k}</button>`).join('')}</div>
             <p class="small muted" style="margin-top:12px">Everyone moved up gets a notification (RWB sends at most 20 an hour).</p>`, body =>
-            body.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const k = Number(b.dataset.lv), go = ms.filter(m => lvOf(m) !== k);
+            body.querySelectorAll('[data-lv]').forEach(b => b.onclick = async () => { const k = Number(b.dataset.lv), go = ms.filter(m => lvOf(m) !== k);
                 if (!go.length) return toast(`They're all at Level ${k} already`);
-                if (confirmBox(`Set ${go.length} member${go.length === 1 ? '' : 's'} to Warrior Level ${k}?`)) run(b, go, m => api.admin.setLevel(m.id, k), `Level ${k}:`); }));
+                if (await confirmBox(`Set ${go.length} member${go.length === 1 ? '' : 's'} to Warrior Level ${k}?`)) run(b, go, m => api.admin.setLevel(m.id, k), `Level ${k}:`); }));
         return;
     }
     if (kind === 'role') {
@@ -5256,9 +5288,9 @@ function bulkMembers(kind, list, done) {
             ...(superA ? [['admin', 'Make admin', m => m.role !== 'admin'], ['member', 'Remove admin rights', m => m.role === 'admin']] : [])];
         openSheet(`Role · ${ms.length} member${ms.length === 1 ? '' : 's'}`, `${skipNote(list.length - ms.length)}
             <div class="btns col">${opts.map(([to, t, f], i) => { const n = ms.filter(f).length; return `<button class="btn ghost block" data-i="${i}"${n ? '' : ' disabled'}>${t} <span class="muted">(${n})</span></button>`; }).join('')}</div>`, body =>
-            body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const [to, t, f] = opts[Number(b.dataset.i)], go = ms.filter(f);
+            body.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { const [to, t, f] = opts[Number(b.dataset.i)], go = ms.filter(f);
                 const off = go.filter(m => !m.user_id).length;
-                if (confirmBox(`${t}: ${go.length} member${go.length === 1 ? '' : 's'}?${off && to !== 'member' ? ` ${off} aren't on the app yet; they get the rights when they sign in.` : ''}`)) run(b, go, m => api.admin.setRole(m.id, to), `${t}:`); }));
+                if (await confirmBox(`${t}: ${go.length} member${go.length === 1 ? '' : 's'}?${off && to !== 'member' ? ` ${off} aren't on the app yet; they get the rights when they sign in.` : ''}`)) run(b, go, m => api.admin.setRole(m.id, to), `${t}:`); }));
         return;
     }
     if (kind === 'vrn') {
@@ -5321,16 +5353,16 @@ function memberSheet(m) {
         ${canRemove ? `<button class="btn danger block" data-x="remove">Remove from RWB</button><p class="small muted" style="margin-top:6px">Use when someone leaves the RWB WhatsApp community. Deletes their profile${m.user_id ? ', app account, service records, fuel log and bills' : ''}, and their row in the RWB contact sheet (a copy goes to its “Removed members” tab). This can't be undone in the app.</p>` : ''}`, body => {
         bindFamRemove(body, () => { closeSheet(); state.adminMembers && adminMembers(); });
         body.querySelector('[data-x=edit]').onclick = () => memberEdit(m);
-        body.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const k = Number(b.dataset.lv), was = lvOf(m); if (k === was) return;
-            if (!confirmBox(`${k > was ? 'Promote' : 'Demote'} ${m.full_name} to Warrior Level ${k}?${k > was ? ' Everyone gets a notification.' : ''}`)) return;
+        body.querySelectorAll('[data-lv]').forEach(b => b.onclick = async () => { const k = Number(b.dataset.lv), was = lvOf(m); if (k === was) return;
+            if (!await confirmBox(`${k > was ? 'Promote' : 'Demote'} ${m.full_name} to Warrior Level ${k}?${k > was ? ' Everyone gets a notification.' : ''}`)) return;
             busy(b, async () => { m.warrior_level = await api.admin.setLevel(m.id, k); state.dir = null; toast(`${firstName(m)} is now Warrior Level ${k}`); memberSheet(m); adminMembers(); }); });
         body.querySelectorAll('[data-x=vv]').forEach(btn => btn.onclick = () => {
             const slot = Number(btn.dataset.slot), b = (m.member_bikes || []).find(x => x.slot === slot), now = slot === 1 ? !m.vrn_verified : !b?.verified;
             busy(btn, async () => { await api.admin.setVrnVerified(m.id, slot, now); if (slot === 1) m.vrn_verified = now; else b.verified = now; state.dir = null; toast(now ? 'VRN verified' : 'Marked as not verified'); memberSheet(m); });
         });
-        body.querySelectorAll('[data-x=role]').forEach(role => role.onclick = () => {
+        body.querySelectorAll('[data-x=role]').forEach(role => role.onclick = async () => {
             const to = role.dataset.to;
-            if (to !== 'member' && !m.user_id && !confirmBox(`${m.full_name} hasn't signed in to the app yet. They'll get ${ROLE[to].toLowerCase()} rights when they do. Continue?`)) return;
+            if (to !== 'member' && !m.user_id && !await confirmBox(`${m.full_name} hasn't signed in to the app yet. They'll get ${ROLE[to].toLowerCase()} rights when they do. Continue?`)) return;
             busy(role, async () => { await api.admin.setRole(m.id, to); m.role = to; state.dir = null; toast(to === 'member' ? 'Role removed' : `Now ${to === 'admin' ? 'an admin' : 'a coordinator'}`); memberSheet(m); adminMembers(); });
         });
         const rm = body.querySelector('[data-x=remove]');
@@ -5373,7 +5405,7 @@ function memberEdit(m) {
     openSheet('Edit ' + firstName(m), `<form id="ae">
         ${joinFields(m, 'admin')}
         <button class="btn block">Save</button></form>`, body => {
-        body.querySelector('#ae').onsubmit = e => {
+        body.querySelector('#ae').onsubmit = async e => {
             e.preventDefault();
             const d = joinData(e.target), err = joinCheck(d, 'admin');
             if (err) return toast(err, true);
@@ -5384,7 +5416,7 @@ function memberEdit(m) {
             }
             const emailChanged = 'email' in d && d.email !== String(m.email || '').toLowerCase();
             const self = m.user_id && m.user_id === state.me.user_id;
-            if (emailChanged && m.user_id && !confirmBox(`Change ${self ? 'your' : firstName(m) + "'s"} email to ${d.email}?\n\n${self ? 'You' : firstName(m)} will be signed out of the RWB App and must sign in with ${d.email}. ${self ? 'Your' : 'Their'} records and role come along.`)) return;
+            if (emailChanged && m.user_id && !await confirmBox(`Change ${self ? 'your' : firstName(m) + "'s"} email to ${d.email}?\n\n${self ? 'You' : firstName(m)} will be signed out of the RWB App and must sign in with ${d.email}. ${self ? 'Your' : 'Their'} records and role come along.`)) return;
             busy(e.submitter, async () => {
                 const r = await api.admin.update(m.id, d);
                 Object.assign(m, d, { phone: d.phone.replace(/\D/g, '').slice(-10), dob: d.dob || null, email: d.email || null });
@@ -5538,11 +5570,11 @@ async function viewNews() {
             ${NEWS_GROUPS.map(([key, title]) => { const l = news.filter(n => newsGroup(n) === key); return l.length ? `<h3 class="news-h">${title}<span>${l.length}</span></h3><div class="group">${l.map(n => newsRow(n, isAdmin())).join('')}</div>` : ''; }).join('')}` : `<div class="card empty"><b>${all.length ? 'All caught up' : 'No news yet'}</b>${isFam() ? 'Important announcements from the RWB admins show up here.' : 'Announcements, birthdays and new MotoMart posts show up here.'}</div>`}</section>`;
     swipeToDismiss(app, () => { if ([...app.querySelectorAll('.section .group')].some(g => !g.querySelector('[data-swipe]'))) render(); });
     actions = {
-        'clear-news': () => clearNews(all), 'del-news': b => { if (confirmBox('Delete this from the feed?')) busy(b, async () => { await api.deleteNews(Number(b.dataset.id)); render(); }); } };
+        'clear-news': () => clearNews(all), 'del-news': async b => { if (await confirmBox('Delete this from the feed?')) busy(b, async () => { await api.deleteNews(Number(b.dataset.id)); render(); }); } };
     const f = $('#ann');
-    if (f) f.onsubmit = e => {
+    if (f) f.onsubmit = async e => {
         e.preventDefault(); const d = Object.fromEntries(new FormData(f));
-        if (!confirmBox(`Send “${d.title}” to all members?`)) return;
+        if (!await confirmBox(`Send “${d.title}” to all members?`)) return;
         busy(e.submitter, async () => { await api.announce(d.title.trim(), d.body.trim()); toast('Announcement sent'); render(); });
     };
 }
@@ -6089,7 +6121,7 @@ function listingDetail(l) {
         on('toggle', b => busy(b, async () => { await api.setListingStatus(l.id, l.status === 'live' ? 'sold' : 'live'); await after(l.status === 'live' ? (team ? 'Marked as sold out' : `Marked as sold 🎉 It’s removed after ${SOLD_DAYS} days.`) : 'Back on sale'); }));
         on('share', b => { if (b.disabled) return; b.disabled = true; shareListing(l).catch(er => toast(er.message || 'Could not share', true)).finally(() => { b.disabled = false; }); });
         on('edit', () => team ? teamForm(l, k) : listingForm(l));
-        on('del', b => { if (confirmBox(l.static ? 'Remove this item from MotoMart?' : 'Delete this post and its photos?')) busy(b, async () => { await (l.static ? api.hideStoreItem(l.id) : api.deleteListing(l)); await after(l.static ? 'Removed from MotoMart' : 'Deleted'); }); });
+        on('del', async b => { if (await confirmBox(l.static ? 'Remove this item from MotoMart?' : 'Delete this post and its photos?')) busy(b, async () => { await (l.static ? api.hideStoreItem(l.id) : api.deleteListing(l)); await after(l.static ? 'Removed from MotoMart' : 'Deleted'); }); });
     });
 }
 
@@ -6379,7 +6411,7 @@ async function viewChat() {
     };
     form.onsubmit = e => { e.preventDefault(); sendChat(q.value); };
     actions = {
-        clear: () => { if (confirmBox('Start a new chat? This clears the conversation on this phone.')) { chat.msgs = []; saveChat(); viewChat(); } },
+        clear: async () => { if (await confirmBox('Start a new chat? This clears the conversation on this phone.')) { chat.msgs = []; saveChat(); viewChat(); } },
         suggest: el => sendChat(el.textContent),
         'rm-att': () => { URL.revokeObjectURL(chat.image.url); chat.image = null; drawAttach(); can(); }
     };
@@ -6558,7 +6590,7 @@ async function adminAI() {
         const ok = b.dataset.x === 'ok'; await api.admin.teachReview(Number(r.dataset.id), ok, r.querySelector('textarea').value.trim());
         r.remove(); toast(ok ? 'Approved. Pookie knows it now 🎓' : 'Rejected');
         const left = body.querySelectorAll('.tq-review').length; pookieBadge(left); const c = $('#ai-count'); if (c) c.textContent = left ? ` (${left})` : ''; })));
-    body.querySelectorAll('[data-forget]').forEach(b => b.onclick = () => { if (confirmBox('Remove this from what Pookie knows?')) busy(b, async () => { await api.admin.pookieForget(Number(b.dataset.forget)); b.closest('.kn-row').remove(); toast('Pookie forgot it'); }); });
+    body.querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => { if (await confirmBox('Remove this from what Pookie knows?')) busy(b, async () => { await api.admin.pookieForget(Number(b.dataset.forget)); b.closest('.kn-row').remove(); toast('Pookie forgot it'); }); });
     $('#learn').onclick = e => busy(e.target, async () => {
         const out = $('#learn-out'); out.hidden = false; out.textContent = 'Reading the Guides PDFs, one at a time (a few seconds each)…\n';
         let errs = 0, finished = false;
@@ -7306,10 +7338,10 @@ document.addEventListener('click', e => {
     e.preventDefault(); reportSheet(b.dataset.report, b.dataset.ref || '', b.dataset.label || '');
 });
 /* Me → Delete my account (Google Play asks every app with accounts to offer this) */
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
     const b = e.target.closest('[data-del-acct]'); if (!b) return;
     const fam = isFam();
-    if (!confirmBox(fam ? 'Delete your RWB FAM account?\n\nYou will no longer see your rider on Track or RWB updates. Your rider can invite you again later.'
+    if (!await confirmBox(fam ? 'Delete your RWB FAM account?\n\nYou will no longer see your rider on Track or RWB updates. Your rider can invite you again later.'
         : 'Delete your RWB App account?\n\nYou leave RWB, and your app account, service records, bills, fuel log and documents are deleted. This can\'t be undone (an admin can add you back as a member).')) return;
     const typed = prompt('Type DELETE to confirm'); if (String(typed || '').trim().toUpperCase() !== 'DELETE') return toast('Not deleted');
     busy(b, async () => { stopShare(true); await api.deleteMyAccount(); toast('Your account is deleted. Ride safe!'); setTimeout(() => api.signOut(), 1200); });
@@ -7800,6 +7832,29 @@ async function navSharedCheck() {
     toast(r.q ? `Couldn't find "${r.q.slice(0, 40)}". Try Ride to → Search` : "RWB couldn't find a place in what you shared", true);
 }
 
+/* ---------- "Back to directions" (Dec 3 2026): RWB's phone directions run in their own window (minimized to a corner,
+   or closed while the voice keeps going); this pill over every screen brings them back ---------- */
+async function dirPill() {
+    if (document.hidden || !NATIVE || !navHas('navNow')) return;
+    let r; try { r = await RT().navNow(); } catch { return; }
+    let el = document.getElementById('dir-pill');
+    if (!r?.on || r.lat == null) { if (el) el.hidden = true; return; }
+    if (!el) {
+        el = document.createElement('button'); el.id = 'dir-pill'; el.type = 'button';
+        el.onclick = () => { const d = el._d; if (d) RT().navPhone({ name: d.name, lat: d.lat, lng: d.lng }).catch(() => toast('Couldn\'t open directions', true)); };
+        document.body.append(el);
+    }
+    el._d = r;
+    el.innerHTML = `<span class="dp-ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></span><span class="dp-t"><b>Back to directions</b><small>${esc(r.name || 'Your ride')}</small></span>`;
+    el.hidden = false;
+}
+setTimeout(() => {
+    if (!NATIVE) return;
+    dirPill();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { dirPill(); setTimeout(dirPill, 1500); } });
+    setInterval(dirPill, 20000);
+}, 2500);
+
 /* ---------- what each rider is doing right now ---------- */
 const kmhOf = r => (r.spd != null && r.spd >= 0 ? r.spd * 3.6 : null);
 const durTxt = ms => { const m = Math.max(1, Math.round(ms / 6e4)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`; };
@@ -7825,6 +7880,7 @@ const TI = {   /* small line icons for the map buttons */
     me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" class="fill"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>',
     shrink: '<svg viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg>',
+    phone: '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>'
 };
 function riderIcon(L, r, sos = false, dim = false) {
@@ -7842,6 +7898,7 @@ async function viewTrack() {
         <div class="trk-map-box" id="trk-box"><div id="trk-map" class="trk-map"></div>
             <div class="trk-chips" id="trk-chips"></div>
             <div class="trk-fab"><button type="button" class="tf" data-act="trk-full" aria-label="Full screen" id="trk-fullb">${TI.full}</button><button type="button" class="tf" data-act="trk-layers" aria-label="Map style">${TI.layers}</button>
+                <button type="button" class="tf" data-act="trk-team" aria-label="Call the RWB team">${TI.phone}</button>${isFam() ? '' : '<button type="button" class="tf sos" data-act="trk-sos" aria-label="SOS">SOS</button>'}
                 <span class="tf-zoom"><button type="button" class="tf" data-act="trk-zin" aria-label="Zoom in">${TI.plus}</button><button type="button" class="tf" data-act="trk-zout" aria-label="Zoom out">${TI.minus}</button></span>
                 <button type="button" class="tf" data-act="trk-fit" aria-label="Show everyone">${TI.fit}</button><button type="button" class="tf me" data-act="trk-me" aria-label="Centre on me" id="trk-meb">${TI.me}</button></div>
             <div class="trk-hud" id="trk-hud" hidden></div>
@@ -7855,7 +7912,7 @@ async function viewTrack() {
         <div class="trk-stats" id="trk-stats"></div>
         <div id="trk-list" class="trk-list">${SKEL(3)}</div>
         <div id="trk-rides" class="trk-list trk-rides"></div></section>`;
-    actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-sos': () => sosSheet(),
+    actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-sos': () => sosSheet(), 'trk-team': () => teamSheet(),
         'trk-all': () => setFilter(null), 'trk-ev': el => setFilter(Number(el.dataset.e)), 'trk-rider': el => openRider(el.dataset.k), 'trk-fit': () => { trkFollow(null); fitAll(true); },
         'trk-me': () => centreMe(), 'trk-layers': () => layersSheet(), 'trk-full': () => trkFull(), 'trk-zin': () => trk.map?.zoomIn(), 'trk-zout': () => trk.map?.zoomOut(),
         'trk-unfollow': () => trkFollow(null), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
@@ -8202,7 +8259,7 @@ async function ridePlay(rid, eid, skey) {
     const saveTap = async () => {
         try {
             if (isKept) {
-                if (!confirmBox('Remove this ride from your phone?' + (live ? '' : ' It can’t be brought back.'))) return;
+                if (!await confirmBox('Remove this ride from your phone?' + (live ? '' : ' It can’t be brought back.'))) return;
                 await savedRideDel(key); isKept = false; toast('Removed from your phone');
             } else {
                 const t0 = Math.min(...lines.map(x => Date.parse(x.started_at))), t1 = Math.max(...lines.map(x => Date.parse(x.ended_at)));
@@ -8270,10 +8327,10 @@ async function ridePlay(rid, eid, skey) {
     range.oninput = () => { st.t = T0 + span * range.value / 1000; draw(true); };
     panel.querySelector('[data-x=spd]').onclick = e => { st.speed = SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEEDS.length]; e.currentTarget.textContent = st.speed + '×'; };
     panel.querySelectorAll('.tp-chip').forEach(c => c.onclick = () => { const r = R[c.dataset.i]; st.focus = st.focus === r ? null : r; draw(true); if (st.focus) map.fitBounds(r.ll, { padding: [30, 30], maxZoom: 15 }); });
-    el.querySelector('[data-x=del]')?.addEventListener('click', e => {
-        const r = mine || R[0];
-        if (!confirmBox(mine ? 'Delete your line from this ride? It can’t be brought back.' : `Delete ${rName(r)}'s ride line?`)) return;
-        busy(e.currentTarget, async () => { await api.trackRideDelete(r.id); trk.lines.clear(); trk.rides = (trk.rides || []).filter(x => x.id !== r.id); drawRides(); gdClose(); toast('Ride line deleted'); });
+    el.querySelector('[data-x=del]')?.addEventListener('click', async e => {
+        const r = mine || R[0], btn = e.currentTarget;
+        if (!await confirmBox(mine ? 'Delete your line from this ride? It can’t be brought back.' : `Delete ${rName(r)}'s ride line?`)) return;
+        busy(btn, async () => { await api.trackRideDelete(r.id); trk.lines.clear(); trk.rides = (trk.rides || []).filter(x => x.id !== r.id); drawRides(); gdClose(); toast('Ride line deleted'); });
     });
     draw(true);
     setTimeout(() => { map.invalidateSize(); setPlay(true); }, 250);
@@ -8454,7 +8511,7 @@ function planEditor(e) {
         const plan = await api.eventRidePlan(e.id, { dest: planPt(place) });
         e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet(); toast('Saved: riders get directions to ' + plan.dest.name);
         if (location.hash === '#events/' + e.id) render();
-    }), closeSheet, old ? async () => { if (!confirmBox('Remove where the ride goes? Riders keep the event map link.')) return;
+    }), closeSheet, old ? async () => { if (!await confirmBox('Remove where the ride goes? Riders keep the event map link.')) return;
         await busy(null, async () => { await api.eventRidePlan(e.id, null); e.ride_plan = null; await loadEvents(true).catch(() => {}); closeSheet(); toast('Removed'); render(); }); } : null);
 }
 /* find one place: search (Play build: Google Places, file 115 passes) or paste a map link / WhatsApp location / "lat, lng" */
@@ -8807,12 +8864,15 @@ async function viewFamHome() {
     };
 }
 /* the RWB team a family member can call: admins and coordinators (file 100: fam_team) */
-async function famTeamSheet() {
+/* the RWB team's numbers (coordinators first): RWB FAM's "Call RWB Coordinator" and the Track map's phone button */
+const famTeamSheet = () => teamSheet();
+async function teamSheet() {
     const list = await api.famTeam().catch(() => api.joinHelpAdmins().then(l => l.map(a => ({ ...a, role: 'admin' }))).catch(() => []));
     const f = state.fam || {}, rider = f.member?.full_name ? realFirst(f.member) : 'an RWB rider';
-    const hi = a => `Hi ${a.first_name}, I'm ${f.full_name || 'family of an RWB rider'}, ${rider}'s family (RWB FAM). `;
+    const hi = a => isFam() ? `Hi ${a.first_name}, I'm ${f.full_name || 'family of an RWB rider'}, ${rider}'s family (RWB FAM). `
+        : `Hi ${a.first_name}, it's ${state.me ? realFirst(state.me) : 'an RWB rider'} from RWB. `;
     const role = r => r === 'coordinator' ? 'RWB Coordinator' : r === 'superadmin' ? 'RWB Super admin' : 'RWB Admin';
-    openSheet('Call or WhatsApp RWB', `<div class="group fam-team">${list.length ? list.map(a => `<div class="bike-row"><span class="g-ico">🛡️</span><span class="grow"><b>${esc(a.first_name)}</b><span class="small muted">${role(a.role)}</span></span>
+    openSheet('Call or WhatsApp RWB', `<div class="group fam-team"><div class="bike-row"><span class="g-ico">🚨</span><span class="grow"><b>Emergency 112</b><span class="small muted">Police, ambulance, fire</span></span><a class="btn sm danger-fill" href="tel:112">Call</a></div>${list.length ? list.map(a => `<div class="bike-row"><span class="g-ico">🛡️</span><span class="grow"><b>${esc(a.first_name)}</b><span class="small muted">${role(a.role)}</span></span>
             <a class="btn sm wa" href="${waTo(a.phone, hi(a))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+91${esc(String(a.phone).slice(-10))}">Call</a></div>`).join('') : '<p class="small muted" style="padding:12px">Could not load the RWB team right now.</p>'}</div>`);
 }
 /* everything else for RWB FAM: tap the RWB logo */
@@ -8933,7 +8993,7 @@ async function famSheet() {
         body.querySelector('[data-x=wa]')?.addEventListener('click', () => openWA(waShare(msg)));
         body.querySelector('[data-x=copy]')?.addEventListener('click', () => { navigator.clipboard?.writeText(msg.replace(/\*/g, '')).then(() => toast('Invite copied'), () => toast(famLink(d.code))); });
         body.querySelector('[data-x=all]')?.addEventListener('click', () => famAdminSheet());
-        body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirmBox(`Remove ${b.dataset.n} from your RWB FAM? They lose access straight away.`)) busy(b, async () => { await api.removeFam(Number(b.dataset.rm)); toast('Removed'); famSheet(); }); });
+        body.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (await confirmBox(`Remove ${b.dataset.n} from your RWB FAM? They lose access straight away.`)) busy(b, async () => { await api.removeFam(Number(b.dataset.rm)); toast('Removed'); famSheet(); }); });
     });
 }
 
@@ -8949,7 +9009,7 @@ async function famAdminSheet() {
     });
 }
 function bindFamRemove(body, after) {
-    body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirmBox(`Remove ${b.dataset.n} from RWB FAM? They lose access straight away.`)) busy(b, async () => { await api.removeFam(Number(b.dataset.rm)); state.famAll = null; toast('Removed'); after(); }); });
+    body.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (await confirmBox(`Remove ${b.dataset.n} from RWB FAM? They lose access straight away.`)) busy(b, async () => { await api.removeFam(Number(b.dataset.rm)); state.famAll = null; toast('Removed'); after(); }); });
 }
 function famAdminCard(x) {
     return `<div class="card fam-adm${x.approved === false ? ' off' : ''}" data-q="${esc([x.full_name, x.phone, x.email, x.member?.full_name, x.member?.nickname].join(' ').toLowerCase())}">
@@ -9037,6 +9097,7 @@ if (NATIVE) try {
     });
     App.getLaunchUrl?.().then(r => { if (r?.url?.startsWith('https://roninwb.in/app')) appLink(r.url); }).catch(() => {});
     App.addListener('backButton', ({ canGoBack }) => {
+        const cf = document.querySelector('dialog.cfm[open]'); if (cf) return cf.close('no');   /* an "Are you sure?" card: Back = No */
         if (document.body.classList.contains('blocked')) return App.minimizeApp();
         if (gdLayer) return gdClose();   /* a photo, video or PDF open full screen: back closes it (on Home it used to close the app) */
         if (document.querySelector('dialog#sheet[open]')) return closeSheet();

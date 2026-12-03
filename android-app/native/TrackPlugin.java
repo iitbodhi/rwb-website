@@ -143,7 +143,7 @@ public class TrackPlugin extends Plugin {
     /** → { on, name } while RWB's directions are running (to show "Back to directions" in the app). */
     @PluginMethod
     public void navNow(PluginCall call) {
-        JSObject r = new JSObject(); r.put("on", RwbNav.active()); if (RwbNav.active()) r.put("name", RwbNav.destName); call.resolve(r);
+        JSObject r = new JSObject(); r.put("on", RwbNav.active()); if (RwbNav.active()) { r.put("name", RwbNav.destName); r.put("lat", RwbNav.destLat); r.put("lng", RwbNav.destLng); } call.resolve(r);
     }
 
     /** { text } (a pasted map link / location) → { name, addr, lat, lng } or { q, name } or { none }. Short links followed. */

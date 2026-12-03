@@ -3370,3 +3370,29 @@ html.nmap .tc:not(.on),html.nmap .tf:not(.on),html.nmap .trk-hud,html.nmap .trk-
 .ts-prev.g-map{background:linear-gradient(90deg,transparent 44%,#fdd663 44% 50%,transparent 50%),linear-gradient(0deg,transparent 58%,#fff 58% 64%,transparent 64%),radial-gradient(circle at 76% 26%,#c8e6c9 17%,transparent 18%),linear-gradient(30deg,transparent 60%,#9ccbf0 60% 70%,transparent 70%),#f1f3f4}
 .ts-prev.g-terrain{background:radial-gradient(ellipse at 30% 70%,#cfd8b6 22%,transparent 46%),radial-gradient(ellipse at 72% 30%,#dfe3c9 18%,transparent 42%),linear-gradient(90deg,transparent 48%,#fff 48% 53%,transparent 53%),#e9e5d6}
 .ts-prev.g-satellite{background:radial-gradient(circle at 30% 30%,#5f7f43 20%,transparent 40%),radial-gradient(circle at 75% 70%,#3d5a2c 18%,transparent 40%),linear-gradient(120deg,transparent 45%,#fdd663 45% 49%,transparent 49%),#4b6436}
+
+/* ===== "Are you sure?" card (Dec 2026, confirmBox): the app's own look instead of the phone's plain box ===== */
+dialog.cfm{border:0;padding:0;margin:auto;width:min(92vw,380px);border-radius:24px;background:var(--card-solid,var(--paper));color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden}
+dialog.cfm::backdrop{background:rgba(0,0,0,.5)}
+dialog.cfm[open]{animation:cfm-in .18s ease-out}
+@keyframes cfm-in{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}
+.cfm-card{display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px 20px 18px;margin:0}
+.cfm-ico{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;margin-bottom:12px;color:var(--orange);background:color-mix(in srgb,var(--orange) 14%,transparent)}
+dialog.cfm.danger .cfm-ico{color:#dc2626;background:rgba(220,38,38,.12)}
+.cfm-card h3{font-size:1.06rem;line-height:1.35;margin:0 0 6px;font-weight:800;overflow-wrap:anywhere}
+.cfm-card p{font-size:.88rem;line-height:1.45;color:var(--muted);margin:0 0 4px;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+.cfm-btns{display:flex;gap:10px;width:100%;margin-top:16px}
+.cfm-btns .btn{flex:1;min-height:48px;justify-content:center;font-weight:700}
+.cfm-btns .btn.danger{background:#dc2626;color:#fff;border-color:#dc2626}
+@media (prefers-reduced-motion:reduce){dialog.cfm[open]{animation:none}}
+
+/* ===== Back to directions (Dec 3 2026, dirPill): RWB's phone directions are running in their own window ===== */
+#dir-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px)) + 78px);z-index:55;display:inline-flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:8px 18px 8px 8px;border:0;border-radius:99px;color:#fff;background:linear-gradient(135deg,#1a73e8,#1557b0);box-shadow:0 10px 28px -10px rgba(21,87,176,.8);cursor:pointer;text-align:left;font:inherit}
+#dir-pill[hidden]{display:none}
+#dir-pill .dp-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);flex:none}
+#dir-pill .dp-t{display:grid;min-width:0}#dir-pill b{font-size:.88rem;line-height:1.2}
+#dir-pill small{font-size:.74rem;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-route=chat] #dir-pill{bottom:calc(max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px)) + 84px)}
+/* Track map: call the RWB team + SOS (Dec 3 2026) */
+.tf.sos{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important;font:800 .74rem/1 var(--body,inherit);letter-spacing:.02em;border-radius:50%;box-shadow:0 4px 14px rgba(220,38,38,.45)}
+.btn.sm.danger-fill{background:#dc2626!important;color:#fff!important;border-color:#dc2626!important;box-shadow:0 8px 20px -10px rgba(220,38,38,.8)!important}
