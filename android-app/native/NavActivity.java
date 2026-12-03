@@ -453,7 +453,7 @@ public class NavActivity extends AppCompatActivity {
     private void askRideTo(CarApi.Rider r) {
         String now = RwbNav.active() ? " instead of " + RwbNav.destName : "";
         confirm("Ride to " + r.name + now + "?", r.sos ? "Directions to where they asked for help." : "Directions follow " + r.name + " as they ride.",
-            "Ride to " + r.name, "Not now", r.sos, () -> { closePanel(); go(r.name, r.lat, r.lng, null, null, r.sos ? 0 : r.id); });
+            "Ride to " + r.name, "Not now", r.sos, () -> { closePanel(); go(r.name, r.lat, r.lng, null, null, r.sos ? 0 : r.id, null); });
     }
 
     /* RWB team: coordinators first, then admins; 112 on top */
