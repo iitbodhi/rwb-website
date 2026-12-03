@@ -70,7 +70,9 @@ final class RwbNav {
             NavigationApi.getNavigator((Application) c.getApplicationContext(), new NavigationApi.NavigatorListener() {
                 @Override public void onNavigatorReady(Navigator n) {
                     starting = false; navigator = n; error = 0;
-                    try { n.setAudioGuidance(Navigator.AudioGuidance.VOICE_ALERTS_AND_GUIDANCE); } catch (Throwable ignored) { }
+                    /* Google's voice off: RwbVoice speaks the steps instead, ducking music like Google Maps (Dec 3 2026) */
+                    try { n.setAudioGuidance(Navigator.AudioGuidance.SILENT); } catch (Throwable ignored) { }
+                    RwbVoice.warm(c);
                     try {
                         n.addArrivalListener(event -> main.post(() -> {
                             /* a stop of an RWB ride plan: on to the next place (Google's own way: continueToNextDestination) */
@@ -89,7 +91,7 @@ final class RwbNav {
                                     return;
                                 } catch (Throwable ignored) { }
                             }
-                            String who = destName; stop(c); if (who != null) toast(c, "You've reached " + who);
+                            String who = destName; stop(c); if (who != null) { toast(c, "You've reached " + who); RwbVoice.say(c, "You have arrived at " + who + "."); }
                         }));
                     } catch (Throwable ignored) { }
                     ready.run();
@@ -200,8 +202,9 @@ final class RwbNav {
                 boolean fresh = destName == null;
                 destName = name; destLat = lat; destLng = lng; destRider = riderId; routedAt = System.currentTimeMillis();
                 if (riderId == 0) stopsLeft = nStops;
+                RwbVoice.warm(c);
                 if (fresh) {
-                    reroutes = 0;
+                    reroutes = 0; RwbVoice.reset();
                     try {
                         navigator.registerServiceForNavUpdates(c.getPackageName(), NavInfoService.class.getName(),
                             NavigationUpdatesOptions.builder().setNumNextStepsToPreview(1)
@@ -241,11 +244,11 @@ final class RwbNav {
 
     static void stop(Context c) {
         try { if (navigator != null) { navigator.stopGuidance(); navigator.clearDestinations(); navigator.unregisterServiceForNavUpdates(); } } catch (Throwable ignored) { }
-        destName = null; destRider = 0; info = null; reroutes = 0; stopsLeft = 0;
+        destName = null; destRider = 0; info = null; reroutes = 0; stopsLeft = 0; RwbVoice.reset();
         changed();
     }
 
-    static void onInfo(NavInfo i) { main.post(() -> { info = i; changed(); }); }
+    static void onInfo(NavInfo i) { main.post(() -> { info = i; RwbVoice.onInfo(i); changed(); }); }
     static void changed() { Listener l = listener; if (l != null) l.onNav(); Listener p = phone; if (p != null) p.onNav(); }
     private static void toast(Context c0, String s) {
         Context c = last != null ? last : c0;

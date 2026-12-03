@@ -3413,3 +3413,72 @@ body[data-route=chat] #dir-pill{bottom:calc(max(env(safe-area-inset-bottom),var(
 /* Google's map + full screen (Dec 3 2026): the map box is see-through over Google's map, so the rest of the page
    (header, Track list, tab bar, pills) showed through on top of it. Hide it while the map is full screen. */
 html.nmap body.trk-full-on #app,html.nmap body.trk-full-on .tabbar,html.nmap body.trk-full-on .pookie-fab,html.nmap body.trk-full-on #dir-pill,html.nmap body.trk-full-on #net-pill{visibility:hidden!important}
+/* Dec 3 2026 (Bodhi): Guides moved into the tab bar (book icon), Warriorboards up to the header (trophy); RWB FAM keep Warriors in the bar */
+.tabbar a.tab-crew{display:none}
+body[data-fam] .tabbar a.tab-crew{display:flex}
+.crew-btn svg{width:22px;height:22px}
+body[data-route=crew] .crew-btn,body[data-route=members] .crew-btn{color:var(--orange)}
+/* Home ride card: the km/l + fill-up stats open Mileage, the service stat opens Service */
+a.rw-st{text-decoration:none;padding:6px 4px;margin:-6px -4px;border-radius:10px;-webkit-tap-highlight-color:transparent}
+a.rw-st:active{background:rgba(255,255,255,.08)}
+/* Home: VRN check + Challan check tiles side by side (Dec 3 2026) */
+.hc-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.card.hc-tile{position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:12px;margin:0;border-radius:18px;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.hc-tile:active{transform:scale(.98)}
+.hc-tile .grow{min-width:0;display:flex;flex-direction:column}
+.hc-tile b{font-size:.92rem;line-height:1.2}
+.hc-tile em{font-style:normal;font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-ico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--orange) 14%,transparent)}
+.hc-ico svg{width:20px;height:20px;fill:none;stroke:var(--orange);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hc-ico svg .ac{fill:var(--orange);fill-opacity:.2;stroke:none}
+.hc-tile .dot{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:50%;background:#ef4444}
+.hc-tile .dot[hidden]{display:none}
+.ch-bike{display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap}
+.ch-bike + .ch-bike{border-top:1px solid var(--line)}
+.ch-bike .grow{min-width:0;display:flex;flex-direction:column}
+.ch-bike small{color:var(--muted);font-size:.75rem}
+.ch-plate{flex:none;font:700 .78rem/1 ui-monospace,monospace;letter-spacing:.04em;padding:6px 8px;border-radius:6px;background:#fff;color:#111;border:1.5px solid #111}
+.ch-go{display:flex;gap:6px;margin-left:auto}
+.ch-other input{text-transform:uppercase}
+.ch-how{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:14px;font-size:.78rem;color:var(--muted)}
+.ch-how span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange);font-weight:700;font-size:.7rem}
+.ch-pay{margin-top:8px}
+/* Part number finder (Guides → Maintenance, Dec 3 2026) */
+.pf-sico{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--orange) 14%,transparent)}
+.pf-sico svg{width:22px;height:22px;fill:none;stroke:var(--orange);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pf-sico svg .ac{fill:var(--orange);fill-opacity:.2;stroke:none}
+.pf-entry{margin-bottom:12px}
+.pf-head{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.pf-cats{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.pf-cats button{flex:1 0 auto;white-space:nowrap}
+.pf-search{display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.pf-search svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.pf-search input{flex:1;border:0;background:transparent;padding:12px 0;font-size:16px;color:var(--ink);outline:none;box-shadow:none}
+.pf-pop{display:flex;flex-wrap:wrap;gap:8px}
+.pf-figs,.pf-list{padding:0;overflow:hidden}
+.pf-figrow,.pf-row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pf-figrow + .pf-figrow,.pf-row + .pf-row{border-top:1px solid var(--line)}
+.pf-figrow svg{width:16px;height:16px;flex:none;opacity:.5}
+.pf-fn{flex:none;width:30px;font:700 .8rem/1 ui-monospace,monospace;color:var(--orange)}
+.pf-row .grow{min-width:0;display:flex;flex-direction:column;gap:2px}
+.pf-row b{font-size:.9rem;font-weight:600;line-height:1.25}
+.pf-row small{font-size:.76rem;color:var(--muted)}
+.pf-no{font:600 .78rem ui-monospace,monospace;color:var(--ink);letter-spacing:.02em}
+.pf-fig{font-style:normal;font-size:.7rem;color:var(--orange);font-weight:600}
+.pf-ref{flex:none;min-width:28px;height:28px;padding:0 4px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line);font:700 .72rem/1 var(--display,inherit)}
+.pf-qty{flex:none;font-size:.78rem;color:var(--muted)}
+.pf-row.hit{background:color-mix(in srgb,var(--orange) 14%,transparent)}
+.pf-n{margin:10px 2px 6px;font-size:.8rem;color:var(--muted)}
+.pf-figback{margin:4px 0 6px;color:var(--orange);font-weight:600}
+.pf-ftitle{display:flex;align-items:baseline;gap:8px;font-size:1.05rem;margin:4px 2px 10px}
+.pf-ftitle span{font-size:.75rem;color:var(--orange);font-weight:700}
+.pf-dia{background:#fff;border-radius:16px;overflow:auto;margin-bottom:12px;max-height:70vh;border:1px solid var(--line);-webkit-touch-callout:none}
+.pf-dia img{display:block;width:100%;height:auto;pointer-events:none;user-select:none}
+.pf-dia.z img{width:230%}
+.pf-sites{display:grid;gap:10px;margin:16px 0 90px}
+.pf-sites .card{margin:0}
+.pf-big{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;padding:16px;border-radius:16px;border:1.5px dashed var(--orange);background:color-mix(in srgb,var(--orange) 8%,transparent);color:var(--ink);font:700 1.5rem/1 ui-monospace,monospace;letter-spacing:.06em;cursor:pointer}
+.pf-big small{font:500 .72rem var(--body,inherit);letter-spacing:0;color:var(--muted)}
+.pf-one .vc-facts{margin:14px 0}
+.pf-btns{display:flex;flex-wrap:wrap;gap:8px}
+.pf-btns .btn{flex:1 1 140px}

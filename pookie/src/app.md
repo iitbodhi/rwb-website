@@ -39,7 +39,7 @@ b: app
 The RWB App works on Android Auto screens (cars and motorcycle displays that support Android Auto; Apple CarPlay isn't supported). Open RWB from the Android Auto app list.
 The screen shows a Google navigation map with every RWB rider sharing on Track: green = moving, amber = stopped, red = SOS, blue = your family's rider (RWB FAM).
 Riders (top right) lists them: SOS first, then your event's riders, then the nearest. Tap a rider: Navigate (turn-by-turn on a motorcycle route with voice; it keeps following a rider who moves), Call (the RWB team, and riders on the same RWB event as you) or Google Maps.
-Buttons on the map: show everyone, centre on me, Share / Stop sharing your own live location (members), and Help (the lifebuoy): Send SOS (asks first), Emergency 112, and Call any RWB coordinator or admin.
+Buttons on the map: show everyone, centre on me, voice on/off (the speaker), Share / Stop sharing your own live location (members), and Help (the lifebuoy): Send SOS (asks first), Emergency 112, and Call any RWB coordinator or admin.
 First time: open the RWB App on your phone once and accept Google's navigation terms. If RWB's free navigation limit for the month is reached, Navigate opens Google Maps instead.
 
 ## Ride to: choose where to ride (search a place, share a Google Maps place or WhatsApp location to RWB)
@@ -116,8 +116,8 @@ An RWB FAM member must sign in with the same Google account they used when joini
 ## Home screen in the RWB app
 k: home page, dashboard, odometer dial, ride health, shortcuts, quick buttons
 b: app
-Home shows your bike at a glance: the odometer dial (tap it to type the km your bike shows; the ring fills as the next service comes closer), Fuel left under it (litres and km left from your fill-ups and the odometer, using YOUR recent mileage; exact after a Full tank, ≈ otherwise; a Full tank or DTE reading makes it exact again; update the odometer for a fresher number; with no fill-up yet it says Add a fill-up), km/l average, fuel cost per km and service spend this year.
-Below: My Ride (part wear), quick buttons (Add fuel, Log service, FAM, Sell gear, Documents), the VRN check, the next RWB event, Fresh on MotoMart, the RWB Gallery strip and Explore (Teach Pookie, Maintenance guides, Accessories, roninwb.in).
+Home shows your bike at a glance (tap the km/l or fill-up figure to open Mileage, the service figure to open your service history): the odometer dial (tap it to type the km your bike shows; the ring fills as the next service comes closer), Fuel left under it (litres and km left from your fill-ups and the odometer, using YOUR recent mileage; exact after a Full tank, ≈ otherwise; a Full tank or DTE reading makes it exact again; update the odometer for a fresher number; with no fill-up yet it says Add a fill-up), km/l average, fuel cost per km and service spend this year.
+Below: My Ride (part wear), quick buttons (Add fuel, Log service, FAM, Sell gear, Documents), VRN check and Challan check side by side, the next RWB event, Fresh on MotoMart, the RWB Gallery strip and Explore (Teach Pookie, Maintenance guides, Accessories, roninwb.in).
 Admins and coordinators also get their panel shortcuts on Home.
 
 ## How to update my odometer km in the app
@@ -202,19 +202,19 @@ On the event they can Edit, Cancel or Delete it, add or remove anyone from the G
 ## Warriors and Warriorboards (leaderboards)
 k: leaderboard, ranking, top riders, rank, warriorboard, hall of fame, track warriors, mileage warriors, road warriors, service warriors, pookie warriors
 b: app
-Tap Warriors at the bottom. Five boards: Track Warriors (km ridden while sharing on Track), Mileage Warriors (best average km/l of each rider's main bike), Service Warriors (services logged), Road Warriors (odometer km) and Pookie Warriors (XP from Teach Pookie).
+Tap the trophy at the top of the app (next to the calendar). Five boards: Track Warriors (km ridden while sharing on Track), Mileage Warriors (best average km/l of each rider's main bike), Service Warriors (services logged), Road Warriors (odometer km) and Pookie Warriors (XP from Teach Pookie).
 Boards open on Month every time; switch period with Week, Month, 3M, 6M, Year, All. Swipe or tap tiles to change board; your own rank shows on each tile.
 Don't want to appear? Me → Privacy → turn off "Show me on the Warriorboards".
 
 ## RWB Members list: find a rider, team contacts
 k: member list, directory, find member, search rider, contact admin, members page
 b: app
-Warriors → RWB Members lists every rider and the RWB team. Everyone in the app is shown by their first name (or their nickname, if they set one) and photo; other details (VRN, bike model, locality, mileage) show only if that rider shares them (Me → Privacy). Admins and coordinators can see full details.
+Warriorboards (trophy at the top) → RWB Members lists every rider and the RWB team. Everyone in the app is shown by their first name (or their nickname, if they set one) and photo; other details (VRN, bike model, locality, mileage) show only if that rider shares them (Me → Privacy). Admins and coordinators can see full details.
 
 ## VRN check: is this bike's rider in RWB?
 k: number plate check, registration check, vrn, spotted a ronin, is he a member
 b: app
-On Home, type a bike number in "VRN check" (e.g. WB 02 AB 1234) and tap Check. ✅ means the rider is an RWB member (name partly hidden for privacy, with their area); ❌ means not a member, so say hi politely and tell them about RWB or roninwb.in.
+On Home, tap "VRN check", type a bike number (e.g. WB 02 AB 1234) and tap Check. ✅ means the rider is an RWB member (name partly hidden for privacy, with their area); ❌ means not a member, so say hi politely and tell them about RWB or roninwb.in.
 
 ## Me: profile, edit details, photo, my bikes
 k: profile, edit profile, change name, change phone, change email, add bike, second bike, change photo, blood group, emergency contact
@@ -263,9 +263,9 @@ Tap "Sell gear" on Home or "+ Sell something" in MotoMart. Add clear photos, the
 Limits for members: 8 active posts and 5 new posts a day (admins and coordinators have no limit). When it's sold, mark it sold (it greys out and is deleted 7 days later). WhatsApp shares of a post hide your name and number; buyers contact you from inside the app.
 
 ## Guides: maintenance PDFs, riding tips and app how-to videos
-k: guides, help, question mark button, maintenance guide, pdf, how to videos, tutorials
+k: guides, help, book button, guides tab, maintenance guide, pdf, how to videos, tutorials
 b: app
-Tap the ? at the top. Three categories: App (short how-to videos for the app), Maintenance (bike care PDFs, videos and pictures; opens first) and Ride (riding tips). Filters: All, Videos, PDFs, Pictures, plus search. Guides open inside the app.
+Tap Guides (the book) in the bottom bar. Three categories: App (short how-to videos for the app), Maintenance (bike care PDFs, videos and pictures; opens first) and Ride (riding tips). Filters: All, Videos, PDFs, Pictures, plus search. Guides open inside the app.
 Only the team posts guides (Bodhi: all three; admins: Maintenance and Ride; coordinators: Ride).
 
 ## Pookie: the RWB AI, daily question limit, photos, languages
@@ -371,3 +371,18 @@ b: app
 If your odometer hasn't been updated for 2+ days (no fill-up, service or Update odometer), Home shows "N days old" under the odometer and you get a push reminder (then every 5 days while it stays old; switch: Me → Notifications → "Renewal, service and my reminders").
 If you haven't opened the app for 2 days you get a short funny "come back" notification (again after 5 and 12 days, then every 2 weeks). Turn them off in Me → Notifications → "Come-back nudges".
 My Ride lists the basics you still need to add first, then your parts with the most-used (closest to due) at the top.
+
+## Challan check: do I have a traffic fine on my bike?
+k: challan, e-challan, echallan, traffic fine, police case, sanjog, parivahan, penalty, fine on my bike, kolkata police fine
+b: app
+On Home, tap "Challan check". Your bikes from your profile are listed: tap Parivahan (all India) or Sanjog (West Bengal Police) next to a bike. The app copies the bike number and opens that official site: paste the number, type the captcha and you'll see any challans. Check another vehicle with the box below. Each bike shows when you last checked it; a red dot on Home means a bike wasn't checked for 30 days. Pay only on these official sites, never through SMS links.
+
+## Part number finder: what's the part number of a Ronin part, where can I buy it
+k: part number, spare part, parts catalogue, genuine part, part no, which part, parts availability, tvs parts, dealer stock, parts on call, exploded diagram
+b: app
+Guides → Maintenance → Part number finder. Pick your Ronin's catalogue (OBD-2A · Special Edition, or the earlier Base · Mid · Top), then search by name or part number (e.g. oil filter, clutch plate, M1080540) or tap a popular part, or browse the 32 diagrams. Tap a part: tap the number to copy it, "Check availability" copies it and opens TVS Parts on Call (dealers that have it; updated by hand, so call the dealer before going; if it shows "Internal Server Error", try again) and "TVS catalogue" opens TVS Advantage. "See diagram" shows where the part sits on the bike (tap the picture to zoom).
+
+## Voice directions: music pausing, turning the voice off
+k: voice, navigation voice, music stops, music pauses, spotify pauses, mute directions, sound off, voice lag
+b: app
+RWB speaks directions itself (phone directions and the Android Auto screen): music keeps playing and just gets quieter while a direction is spoken, like Google Maps. To turn the voice off or on, tap the speaker button: on the phone it's at the bottom left of the directions screen, on the bike screen it's with the map buttons. Needs the latest RWB app from Google Play.

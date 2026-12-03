@@ -118,6 +118,8 @@ public class NavActivity extends AppCompatActivity {
         root.addView(panelHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         nav.onCreate(b);
+        slimHeader();
+        RwbVoice.warm(getApplicationContext());
         nav.getMapAsync(m -> {
             gmap = m;
             pins.clear(); pinLook.clear();
@@ -168,7 +170,7 @@ public class NavActivity extends AppCompatActivity {
             Toast.makeText(this, "Finding a route to " + name + "…", Toast.LENGTH_SHORT).show();
             RwbNav.start(getApplicationContext(), name, lat, lng, rider, placeId == null || placeId.isEmpty() ? null : placeId,
                 token == null || token.isEmpty() ? null : token, via, (ok, why) -> {
-                if (ok) { started = true; pipReady(); return; }
+                if (ok) { started = true; pipReady(); h.postDelayed(this::myView, 900); return; }   /* open on the turn-by-turn view, never the overview */
                 String msg = "month".equals(why) ? "RWB navigation is resting for this month: opening Google Maps"
                     : "rider".equals(why) ? "That's today's RWB navigation limit: opening Google Maps"
                     : "signin".equals(why) ? "Open RWB and sign in again: opening Google Maps"
@@ -222,7 +224,7 @@ public class NavActivity extends AppCompatActivity {
     private void myView() {
         closePanel();
         if (gmap == null) return;
-        try { gmap.followMyLocation(RwbNav.active() ? GoogleMap.CameraPerspective.TILTED : GoogleMap.CameraPerspective.TOP_DOWN_NORTH_UP); } catch (Throwable ignored) { }
+        try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
     }
 
     /* ---------- the button column (right side, above Google's report button) ---------- */
@@ -253,6 +255,36 @@ public class NavActivity extends AppCompatActivity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         lp.setMargins(0, 0, px(12), px(hDp < 700 ? 176 : 206));   /* clear of Google's report button and the time/km card */
         root.addView(column, lp);
+        /* Voice on/off (Bodhi, 3 Dec 2026): bottom-left, above Google's speedometer, like Google Maps' sound button */
+        voiceBtn = round(RwbVoice.on(this) ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off, "Voice directions", size, false, v -> toggleVoice());
+        FrameLayout.LayoutParams vl = new FrameLayout.LayoutParams(px(size + 6), px(size + 6), Gravity.BOTTOM | Gravity.START);
+        vl.setMargins(px(10), 0, 0, px(hDp < 700 ? 236 : 272));
+        root.addView(voiceBtn, vl);
+    }
+    private FrameLayout voiceBtn;
+    private void toggleVoice() {
+        boolean on = !RwbVoice.on(this);
+        RwbVoice.setOn(getApplicationContext(), on);
+        try {
+            ImageView iv = (ImageView) voiceBtn.getChildAt(0);
+            Drawable d = getDrawable(on ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off);
+            if (d != null) { d = d.mutate(); d.setTint(night() ? 0xFFE8EAED : 0xFF3C4043); }
+            iv.setImageDrawable(d);
+        } catch (Throwable ignored) { }
+        Toast.makeText(this, on ? "Voice directions on" : "Voice directions off", Toast.LENGTH_SHORT).show();
+    }
+
+    /* A slimmer turn banner (Bodhi, 3 Dec 2026: "the turn prompt is too big, give the map the room"): smaller text and
+       icons in Google's header. StylingOptions setters are called by name so a missing one in this SDK is just skipped. */
+    private void slimHeader() {
+        try {
+            Class<?> so = Class.forName("com.google.android.libraries.navigation.StylingOptions");
+            Object o = so.getConstructor().newInstance();
+            String[][] f = { { "headerInstructionsFirstRowTextSize", "20" }, { "headerInstructionsSecondRowTextSize", "16" },
+                { "headerDistanceValueTextSize", "18" }, { "headerDistanceUnitsTextSize", "13" }, { "headerNextStepTextSize", "13" } };
+            for (String[] x : f) { try { so.getMethod(x[0], Float.class).invoke(o, Float.valueOf(x[1])); } catch (Throwable ignored) { } }
+            NavigationView.class.getMethod("setStylingOptions", so).invoke(nav, o);
+        } catch (Throwable ignored) { }
     }
     private LinearLayout.LayoutParams lpGap(float size, float gap) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(size + 6), px(size + 6));
@@ -317,6 +349,7 @@ public class NavActivity extends AppCompatActivity {
         super.onPictureInPictureModeChanged(pip, c);
         inPip = pip;
         column.setVisibility(pip ? View.GONE : View.VISIBLE);
+        if (voiceBtn != null) voiceBtn.setVisibility(pip ? View.GONE : View.VISIBLE);
         if (pip) closePanel();
         /* the small window shows the turn and the map only */
         navOpt("setEtaCardEnabled", !pip);

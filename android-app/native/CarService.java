@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Point;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.location.Location;
@@ -414,6 +415,12 @@ public class CarService extends CarAppService {
                 .addAction(Action.PAN)
                 .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders)).setOnClickListener(this::fitRiders).build())   /* show everyone (like the app's Track button) */
                 .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow).build())
+                /* voice directions on/off (Bodhi, 3 Dec 2026) */
+                .addAction(new Action.Builder().setIcon(icon(c, RwbVoice.on(c) ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off)).setOnClickListener(() -> {
+                    boolean on = !RwbVoice.on(c); RwbVoice.setOn(c, on);
+                    CarToast.makeText(c, on ? "Voice directions on" : "Voice directions off", CarToast.LENGTH_SHORT).show();
+                    invalidate();
+                }).build())
                 .build();
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(strip.build()).setMapActionStrip(mapStrip);
             if (RwbNav.active() && navStarted) {
@@ -432,9 +439,13 @@ public class CarService extends CarAppService {
             try { ic = s.getManeuverBitmap() != null ? new CarIcon.Builder(IconCompat.createWithBitmap(s.getManeuverBitmap())).build() : icon(c, R.drawable.rwb_car_maneuver); }
             catch (Throwable t) { ic = icon(c, R.drawable.rwb_car_maneuver); }
             Maneuver m = new Maneuver.Builder(maneuverType(s.getManeuver())).setIcon(ic).build();
-            String cue = s.getFullInstructionText() != null ? s.getFullInstructionText() : "Continue";
+            /* a small turn card (Bodhi, 3 Dec 2026: "too big, give the map the room"): only the short road name next to the
+               turn arrow and distance, like Google Maps on Android Auto; the full sentence only when there's no road name */
+            String road = null;
+            try { Object o = s.getClass().getMethod("getSimpleRoadName").invoke(s); if (o != null) road = o.toString(); } catch (Throwable ignored) { }
+            if (road == null || road.trim().isEmpty()) road = s.getFullRoadName();
+            String cue = road != null && !road.trim().isEmpty() ? road : s.getFullInstructionText() != null ? s.getFullInstructionText() : "Continue";
             Step.Builder sb = new Step.Builder(cue).setManeuver(m);
-            if (s.getFullRoadName() != null) sb.setRoad(s.getFullRoadName());
             Integer toStep = i.getDistanceToCurrentStepMeters();
             return new RoutingInfo.Builder().setCurrentStep(sb.build(), distance(toStep == null ? 0 : Math.max(0, toStep))).build();
         }
@@ -468,6 +479,7 @@ public class CarService extends CarAppService {
             if (!RwbNav.termsOk(getCarContext())) return;
             release();
             density = sc.getDpi() / 160f;
+            surfW = sc.getWidth(); surfH = sc.getHeight();
             display = getCarContext().getSystemService(DisplayManager.class).createVirtualDisplay("rwb-track",
                 sc.getWidth(), sc.getHeight(), sc.getDpi(), sc.getSurface(), DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
             presentation = new Presentation(getCarContext(), display.getDisplay());
@@ -479,6 +491,7 @@ public class CarService extends CarAppService {
                 gmap = m;
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                 pins.clear(); pinLook.clear();
+                pad();
                 follow();
                 if (CarApi.cache != null) riders(CarApi.cache);
                 if (shownRoutes != null && !RwbNav.active()) showRoutes(shownRoutes, shownSel);
@@ -487,6 +500,18 @@ public class CarService extends CarAppService {
         }
 
         @Override public void onSurfaceDestroyed(@NonNull SurfaceContainer sc) { release(); }
+
+        /* Your arrow in the middle of the part of the screen you can see (Bodhi, 3 Dec 2026: "my location should always be
+           at the centre like Google Maps"): Android Auto tells us the area its turn card and buttons leave free, and the
+           map's padding follows it, so Google's camera centres you there, not under the turn card. */
+        private int surfW, surfH; private Rect stable, visible;
+        @Override public void onStableAreaChanged(@NonNull Rect r) { stable = new Rect(r); pad(); }
+        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); }
+        private void pad() {
+            Rect a = stable != null && !stable.isEmpty() ? stable : visible;
+            if (gmap == null || a == null || a.isEmpty() || surfW == 0) return;
+            try { gmap.setPadding(Math.max(0, a.left), Math.max(0, a.top), Math.max(0, surfW - a.right), Math.max(0, surfH - a.bottom)); } catch (Throwable ignored) { }
+        }
 
         private void release() {
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
@@ -504,14 +529,16 @@ public class CarService extends CarAppService {
         /* while navigating, the map goes back to your turn-by-turn view by itself 20 s after you last moved it (like Google
            Maps); the centre button does it at once (Bodhi, 3 Dec 2026) */
         private final Handler backH = new Handler(Looper.getMainLooper());
-        private final Runnable backRun = () -> { if (RwbNav.active()) follow(); };
-        private void backSoon() { backH.removeCallbacks(backRun); if (RwbNav.active()) backH.postDelayed(backRun, 20000L); }
+        private final Runnable backRun = () -> { if (RwbNav.active() || this.shownRoutes == null) follow(); };
+        private void backSoon() { backH.removeCallbacks(backRun); backH.postDelayed(backRun, RwbNav.active() ? 12000L : 20000L); }
 
         @SuppressLint("MissingPermission")
         private void follow() {
             backH.removeCallbacks(backRun);
             if (gmap == null) return;
-            try { gmap.followMyLocation(RwbNav.active() ? GoogleMap.CameraPerspective.TILTED : GoogleMap.CameraPerspective.TOP_DOWN_NORTH_UP); } catch (Throwable ignored) { }
+            /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
+               closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
+            try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
         }
 
         private void fitRiders() {

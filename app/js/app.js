@@ -371,7 +371,7 @@ function mileageStats(allLogs, b = mainBike()) {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { calendar: viewCalendar, docs: viewDocs, home: viewHome, service: viewService, mileage: viewMileage, motomart: viewMotoMart, guides: viewGuides, gallery: viewGallery, me: viewMe, admin: viewAdmin, news: viewNews, chat: viewChat, teach: viewTeach, ride: viewRide, crew: viewCrew, members: viewMembers, events: viewEvents, terms: viewTerms, track: viewTrack };
+const ROUTES = { calendar: viewCalendar, docs: viewDocs, home: viewHome, service: viewService, mileage: viewMileage, motomart: viewMotoMart, guides: viewGuides, gallery: viewGallery, me: viewMe, admin: viewAdmin, news: viewNews, chat: viewChat, teach: viewTeach, ride: viewRide, crew: viewCrew, members: viewMembers, events: viewEvents, terms: viewTerms, track: viewTrack, parts: viewParts };
 /* roninwb.in/app/#terms: Me screen with the Terms & Conditions open, ready to agree */
 function viewTerms() {
     history.replaceState(history.state, '', '#me'); document.body.dataset.route = 'me';
@@ -459,7 +459,7 @@ async function doRender() {
     if (name === 'motomart' && document.body.dataset.route !== 'motomart' && !navReturn) Object.assign(mmState, { branch: 'used', cat: 'all', sub: '', sort: 'newest', q: '', mine: false, review: false, f: mmF0() });   /* MotoMart always opens on Pre-owned, newest first (Bodhi, Nov 26 2026) */
     if (name === 'guides' && document.body.dataset.route !== 'guides') Object.assign(gState, { cat: isFam() ? 'app' : 'maint', type: 'all', q: '' });   /* Guides always opens on Maintenance */
     document.body.dataset.route = name;
-    tabbar.querySelectorAll('a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (name === 'members' ? 'crew' : name)));
+    tabbar.querySelectorAll('a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === ({ members: 'crew', parts: 'guides' }[name] || name)));
     tabbar.querySelectorAll('a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
     /* the entrance animation plays when the screen changes, not when the same screen refreshes */
     const route = name + '/' + (param || '');
@@ -539,7 +539,7 @@ const getAppBtn = () => !NATIVE && /android/i.test(navigator.userAgent) ? `<a cl
 const SKEL = (n = 3) => `<div class="skel" aria-hidden="true">${'<i></i>'.repeat(n)}</div><span class="sr-only">Loading</span>`;
 const top = (title, right = '') => `${demoBar()}<header class="top">${isFam() && famOn() ? `<button type="button" class="fam-logo" data-act="fam-menu" aria-label="RWB menu: updates, VRN check, guides"><img class="logo" src="icons/logo-128.webp" alt="" decoding="sync"><i aria-hidden="true">${FAM_MENU_ICO}</i></button>` : '<img class="logo" src="icons/logo-128.webp" alt="RWB" decoding="sync">'}<h1>${esc(title)}</h1>${right}${getAppBtn()}
     ${isFam() ? '' : `<a class="icon-btn bell cal-btn" href="#calendar" aria-label="Calendar${calAlert() ? ' (something due soon)' : ''}">${CAL_ICON}${calAlert() ? '<i class="dot"></i>' : ''}</a>`}
-    <a class="icon-btn bell guide-btn" href="#guides" aria-label="Guides and how-to videos">${HELP_ICON}</a>
+    ${isFam() ? `<a class="icon-btn bell guide-btn" href="#guides" aria-label="Guides and how-to videos">${HELP_ICON}</a>` : `<a class="icon-btn bell crew-btn" href="#crew" aria-label="Warriorboards">${TROPHY_ICON}</a>`}
     <a class="icon-btn bell" href="#news" aria-label="Announcements${unread() ? ' (new)' : ''}">${BELL}${unread() ? '<i class="dot"></i>' : ''}</a>
     <a href="#me" aria-label="My profile" class="avatar-link">${face(state.me)}</a></header>`;
 
@@ -554,6 +554,8 @@ const globalActions = {
     'reset-demo': async () => { if (await confirmBox('Reset the demo data?')) { api.resetDemo(); Object.assign(state, { services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); boot(); } },
     'add-service': () => serviceForm(),
     'add-fuel': () => fuelForm(),
+    'vrn-sheet': () => openSheet('VRN check', vrnCheckCard(), () => bindVrnCheck()),
+    'challan': () => challanSheet(),
     'chat-close': () => { if (history.length > 1 && state.cameFrom) history.back(); else location.hash = '#home'; },
     'odo': () => odoSheet(),
     'wish': () => wishSheet(state.bdays.filter(b => b.day === todayISO())),
@@ -1359,7 +1361,7 @@ function rideWidget(services, fuel, ride) {
     if (ride?.parts !== null && rst.missing.length) pills.push(`<a class="rw-pill warn" href="#ride">Add ${rst.missing.length} basic${rst.missing.length === 1 ? '' : 's'} for 100%</a>`);
     tracked.filter(x => x.w.lvl === 'warn').forEach(x => pills.push(`<a class="rw-pill warn" href="#ride">${esc(x.name)}: ${x.w.left != null ? km(x.w.left) + ' left' : 'nearly due'}</a>`));
     if (!pills.length && odo) pills.push(`<span class="rw-pill ok">${tracked.length ? 'All tracked parts OK' : 'Next: ' + dueText(n).replace(/^[A-Z]/, c => c.toLowerCase())}</span>`);
-    const stat = (ico, b, t) => `<span class="rw-st">${ico}<b>${b}</b>${t ? `<em>${t}</em>` : ''}</span>`;
+    const stat = (ico, b, t, href, lab) => `<a class="rw-st tap" href="${href}" aria-label="${lab}">${ico}<b>${b}</b>${t ? `<em>${t}</em>` : ''}</a>`;
     return `<section class="cluster ride-w ${state_}">
         <div class="rw-mid"><div class="rw-left"><div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div></div>
             <button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
@@ -1368,7 +1370,7 @@ function rideWidget(services, fuel, ride) {
             ${fl ? fuelGauge(fl) : ''}</div>
             ${ride?.parts === null ? '' : healthTacho(rst, 'rw-tacho')}</div>
         <div class="rw-pills">${pills.slice(0, 3).join('')}${pills.length > 3 ? `<a class="rw-pill more" href="#ride">+${pills.length - 3}</a>` : ''}</div>
-        <div class="rw-line">${stat(pIco('drop'), ms.avg ? ms.avg.toFixed(1) : '–', 'km/l')}${stat(ICON.fuel, lastFill ? fmtDayMonth(lastFill.fill_date) : '–', lastFill ? Number(lastFill.litres).toFixed(1) + ' L' : '')}${stat(ICON.wrench, lastSvc ? fmtDayMonth(lastSvc.service_date) : '–', lastSvc && odo ? km(Math.max(0, odo - lastSvc.odometer_km)).replace(' km', '') + ' km ago' : '')}</div>
+        <div class="rw-line">${stat(pIco('drop'), ms.avg ? ms.avg.toFixed(1) : '–', 'km/l', '#mileage', 'Mileage and fill-ups')}${stat(ICON.fuel, lastFill ? fmtDayMonth(lastFill.fill_date) : '–', lastFill ? Number(lastFill.litres).toFixed(1) + ' L' : '', '#mileage', 'Fill-ups')}${stat(ICON.wrench, lastSvc ? fmtDayMonth(lastSvc.service_date) : '–', lastSvc && odo ? km(Math.max(0, odo - lastSvc.odometer_km)).replace(' km', '') + ' km ago' : '', '#service', 'Service history')}</div>
     </section>`;
 }
 /* fuel left: 7 bars like the Ronin's dash, litres and range; tap to update the odometer for a fresher estimate.
@@ -1680,7 +1682,7 @@ async function viewHome() {
             <button data-act="sell"><span>${ICON.cart}</span>Sell gear</button>
             <a href="#docs" aria-label="Documents${docsAlert() ? ' (something needs renewing)' : ''}"><span>${DOC_ICON}${docsAlert() ? '<i class="dot dot-red"></i>' : ''}</span>Documents</a>
         </nav>
-        ${vrnCheckCard()}
+        ${homeChecks()}
         ${isAdmin() ? `<section class="admin-dock" aria-label="Admin">
             <div class="ad-head"><b>${ICON.shield} Admin</b><span class="small muted" id="ad-sum"></span><a href="#admin" data-adtab="requests" class="ad-all">Open ›</a></div>
             <div class="ad-grid">
@@ -1710,7 +1712,7 @@ async function viewHome() {
             <a href="#motomart/new"><span class="g-ico">${ICON.helmet}</span><span class="grow"><b>Accessories</b><span class="small muted">Picked by the RWB team, in MotoMart</span></span>${ICON.chev}</a>
             <a href="https://roninwb.in" target="_blank" rel="noopener"><span class="g-ico">${ICON.globe}</span><span class="grow"><b>roninwb.in</b><span class="small muted">Rides, events, gallery and the team</span></span>${ICON.out}</a>
         </div></section>`;
-    bindVrnCheck(); bindRideWidget(); teachUrgent('#teach-sub'); watchPreviews(app); bindHomeGallery(navN);
+    bindRideWidget(); teachUrgent('#teach-sub'); watchPreviews(app); bindHomeGallery(navN);
     actions = {
         evt: el => location.hash = '#events/' + el.dataset.id,
         'push-on': b => busy(b, async () => { await enablePush(); toast('Notifications are on'); render(); }),
@@ -3555,7 +3557,10 @@ const pdfTitle = n => n.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\
    Who adds what: Bodhi (super admin) App + Maintenance + Ride, admins Maintenance + Ride, coordinators Ride.
    Files don't use Supabase storage: the guides-media Edge Function keeps them in the free GitHub repo rwb-media and
    phones load them from jsDelivr (free CDN). The old Drive maintenance PDFs and the built-in app videos still show. */
-const HELP_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.25.9c0 1.8-2.65 2.4-2.65 4.1"/><path d="M12 17.3h.01" stroke-width="2.4"/></svg>';
+/* Guides = an open book (Bodhi, Dec 3 2026: was a ?) */
+const HELP_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.6C10.3 5.2 7.8 4.6 4 4.8v13.4c3.8-.2 6.3.4 8 1.8 1.7-1.4 4.2-2 8-1.8V4.8c-3.8-.2-6.3.4-8 1.8z"/><path d="M12 6.6V20"/></svg>';
+/* Warriorboards trophy for the header (moved up from the tab bar, Dec 3 2026) */
+const TROPHY_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5v1.5A3 3 0 0 0 7.4 10.5M17 6h2.5v1.5a3 3 0 0 1-2.9 3M12 14v3.5M8.5 20.5h7M9.5 17.5h5v3h-5z"/></svg>';
 const GS = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const GD_ICO = {
     app: GS('<rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.6h3"/><path d="M10.6 8.4v5.2l4.3-2.6z" fill="currentColor"/>'),
@@ -3675,6 +3680,89 @@ async function viewGuides() {
     try { await loadGuides(); } catch (e) { if (stillHere(n)) $('#gd-body').innerHTML = `<div class="card empty"><b>Could not load Guides</b>${esc(e.message)}<p style="margin-top:12px"><button class="btn sm" onclick="location.reload()">Try again</button></p></div>`; return; }
     if (stillHere(n)) drawGuides();
 }
+/* =================== Part number finder (Guides → Maintenance, Dec 3 2026) ===================
+   Built from the two TVS Ronin parts catalogues in Guides (the PDFs "TVS Ronin Base/Mid/Top part number guide" and
+   "TVS Ronin Mid/Top variant part number"): `tools/parts/build_parts.py` reads them into app/data/parts.json
+   (rows [catalogue, fig, ref, part no, description, qty, remark]) and draws each figure's diagram to app/data/parts/<c><fig>.webp.
+   Static files on roninwb.in: no Supabase. Catalogue b = OBD-2A / Special Edition (opens first), a = the earlier Base/Mid/Top.
+   Availability: TVS Parts on Call (dealer stock, updated by hand, can show "Internal Server Error" for a moment);
+   part numbers: TVS Advantage. Both links come from the Guides PDF "Website for checking part number and parts availability". */
+const PF_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M12 3.5l2 2.6 3.2-.4.4 3.2 2.6 2-2 2.6.4 3.2-3.2.4-2 2.6-2-2.6-3.2-.4-.4-3.2-2.6-2 2-2.6-.4-3.2 3.2.4z"/><path d="M12 3.5l2 2.6 3.2-.4.4 3.2 2.6 2-2 2.6.4 3.2-3.2.4-2 2.6-2-2.6-3.2-.4-.4-3.2-2.6-2 2-2.6-.4-3.2 3.2.4z"/><circle cx="12" cy="11.6" r="2.6"/></svg>';
+const PF_CATS = { b: 'OBD-2A · Special Edition', a: 'Base · Mid · Top (earlier)' };
+const PF_STOCK = 'https://partsoncall.tvsmotor.com/redirection-main?RedirectToken=zsR%2BXuHbmH4cv7tSlWiN6A%3D%3D';
+const PF_TVS = 'https://www.advantagetvs.com/PartEcommerceUI/motor';
+const PF_POP = [['Oil filter', 'filter engine oil'], ['Spark plug', 'spark plug'], ['Air filter', 'air cleaner'], ['Chain kit', 'chain sprocket kit'], ['Brake pads', 'pad'],
+    ['Clutch plates', 'plate clutch'], ['Clutch cable', 'cable clutch'], ['Levers', 'lever'], ['Mirrors', 'mirror'], ['Indicators', 'turn signal'], ['Fuses', 'fuse'], ['Bearings', 'bearing']];
+const PF_SYN = { indicator: 'turn signal', indicators: 'turn signal', blinker: 'turn signal', speedo: 'speedometer', meter: 'speedometer', console: 'speedometer',
+    silencer: 'muffler', exhaust: 'muffler', handle: 'handlebar', light: 'lamp', lights: 'lamp', bulb: 'lamp', footpeg: 'footrest', peg: 'footrest', 'side stand': 'prop stand', tank: 'fuel tank' };
+const pf = { cat: (() => { try { return localStorage.getItem('rwb-pf-cat') || 'b'; } catch { return 'b'; } })(), q: '', fig: null, ref: null };
+const PF_UP = /^(ABS|LH|RH|LED|ECU|EFI|USB|ISG|TDC|RR|FR|CH|MC|SPL|OBDIIA|BSVI|PCV|IACV|VRLA|TL|SE|ZNB|ZNG|ZNK|ZNC|CAL|MTG|BRKT|ASSY|COMP)$/;
+const pfName = d => d.split(' ').map(w => /\d/.test(w) || PF_UP.test(w.replace(/[.,]/g, '')) ? w.replace(/^ASSY\.?$/, 'Assy').replace(/^COMP\.?$/, 'Comp').replace(/^BRKT$/, 'Bracket').replace(/^MTG$/, 'mounting') : w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
+const pfRem = r => { const t = r[6]; if (!t) return ''; return /^[A-Z]\d{5,}|^\d{6,}/.test(t) ? `Also ${t}` : /COLOUR/i.test(t) ? 'Colour part' : t.replace(/\s*\/\s*/g, ' / '); };
+async function pfLoad() { if (state.parts) return state.parts; const r = await fetch('data/parts.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('Could not load the parts list'); return state.parts = await r.json(); }
+function pfQuery(q) { let t = ' ' + normText(q) + ' '; for (const [k, v] of Object.entries(PF_SYN)) t = t.replace(' ' + k + ' ', ' ' + v + ' '); return t.trim(); }
+async function viewParts() {
+    app.innerHTML = top('Parts') + `<a class="back-link" href="#guides">‹ Guides</a>
+        <div class="pf-head"><div class="seg pf-cats" role="tablist">${Object.entries(PF_CATS).map(([k, n]) => `<button role="tab" aria-selected="${pf.cat === k}" data-act="pf-cat" data-c="${k}">${n}</button>`).join('')}</div>
+        <label class="pf-search">${SEARCH_ICO}<input id="pf-q" type="search" enterkeyhint="search" placeholder="Part name or number" value="${esc(pf.q)}" aria-label="Search parts"></label></div>
+        <div id="pf-body">${SKEL(4)}</div>
+        <div class="pf-sites"><a class="card tap row" href="${PF_STOCK}" target="_blank" rel="noopener"><span class="pf-sico">${ICON.cart}</span><div class="grow"><h3>Parts availability</h3><p class="small muted">TVS Parts on Call: dealers that have it</p></div><span class="kmpl">↗</span></a>
+            <a class="card tap row" href="${PF_TVS}" target="_blank" rel="noopener"><span class="pf-sico">${ICON.book}</span><div class="grow"><h3>TVS parts catalogue</h3><p class="small muted">TVS Advantage</p></div><span class="kmpl">↗</span></a></div>`;
+    actions = {
+        'pf-cat': el => { pf.cat = el.dataset.c; try { localStorage.setItem('rwb-pf-cat', pf.cat); } catch { /* ignore */ } app.querySelectorAll('.pf-cats button').forEach(b => b.setAttribute('aria-selected', b.dataset.c === pf.cat)); pfDraw(); },
+        'pf-pop': el => { pf.q = el.dataset.q; pf.fig = null; $('#pf-q').value = el.textContent; pfDraw(); },
+        'pf-fig': el => { pf.fig = +el.dataset.f; pf.ref = null; pfDraw(); window.scrollTo({ top: 0 }); },
+        'pf-figback': () => { pf.fig = null; pf.ref = null; pfDraw(); },
+        'pf-row': el => pfSheet(state.parts.rows[+el.dataset.i]),
+        'pf-zoom': el => el.classList.toggle('z')
+    };
+    const qi = $('#pf-q'); let tm;
+    qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { pf.q = qi.value; if (pf.q.trim()) pf.fig = null; pfDraw(); }, 150); };
+    const n = navN;
+    try { await pfLoad(); } catch (e) { if (stillHere(n)) $('#pf-body').innerHTML = `<div class="card empty"><b>Couldn't load the parts list</b>${esc(e.message)}</div>`; return; }
+    if (stillHere(n)) pfDraw();
+}
+const pfRowHtml = (r, i, q) => `<button type="button" class="pf-row" data-act="pf-row" data-i="${i}"><span class="pf-ref">${esc(r[2])}</span><span class="grow"><b>${q ? markWords(esc(pfName(r[4])), q) : esc(pfName(r[4]))}</b><small><span class="pf-no">${q ? markWords(esc(r[3]), q) : esc(r[3])}</span>${pfRem(r) ? ` · ${esc(pfRem(r))}` : ''}</small></span><span class="pf-qty">×${esc(r[5])}</span></button>`;
+function pfDraw() {
+    const box = $('#pf-body'); if (!box || !state.parts) return;
+    const { rows, figs } = state.parts, F = figs[pf.cat] || {}, idx = rows.map((r, i) => [r, i]).filter(([r]) => r[0] === pf.cat);
+    const q = pf.q.trim();
+    if (pf.fig) {
+        const f = F[pf.fig], list = idx.filter(([r]) => r[1] === pf.fig);
+        box.innerHTML = `<button type="button" class="linkish pf-figback" data-act="pf-figback">‹ All diagrams</button>
+            <h2 class="pf-ftitle"><span>Fig ${pf.fig}</span>${esc(f?.t || '')}</h2>
+            ${f?.img ? `<div class="pf-dia" data-act="pf-zoom" aria-label="Tap to zoom"><img src="data/parts/${f.img}" alt="Diagram: ${esc(f.t)}" draggable="false"></div>` : ''}
+            <div class="group pf-list">${list.map(([r, i]) => pfRowHtml(r, i)).join('')}</div>`;
+        if (pf.ref) box.querySelector(`.pf-row[data-i="${pf.ref}"]`)?.classList.add('hit');
+        return;
+    }
+    if (q) {
+        const qq = pfQuery(q), code = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        /* a part number (letters + digits): exact part of the number first, words only if nothing matches */
+        let hits = /\d/.test(code) && code.length >= 4 ? idx.filter(([r]) => r[3].includes(code) || r[6].replace(/[^A-Z0-9]/g, '').includes(code)) : [];
+        if (!hits.length) hits = idx.filter(([r]) => searchMatch(qq, `${r[4]} ${r[3]} ${F[r[1]]?.t || ''} ${r[6]}`));
+        const seen = new Set(), uniq = hits.filter(([r]) => { const k = r[3] + r[4]; if (seen.has(k)) return false; seen.add(k); return true; });
+        box.innerHTML = uniq.length ? `<p class="pf-n">${uniq.length} part${uniq.length === 1 ? '' : 's'}</p>
+            <div class="group pf-list">${uniq.slice(0, 80).map(([r, i]) => pfRowHtml(r, i, qq).replace('<span class="grow">', `<span class="grow"><i class="pf-fig">Fig ${r[1]} · ${esc(F[r[1]]?.t || '')}</i>`)).join('')}</div>${uniq.length > 80 ? '<p class="small muted pf-n">Type more to narrow it down.</p>' : ''}`
+            : `<div class="card empty"><b>No part matches “${esc(q)}”</b>Try another word, or open the diagram below it would be in.</div>${pfFigList(F)}`;
+        return;
+    }
+    box.innerHTML = `<p class="st-title">Popular</p><div class="pf-pop">${PF_POP.map(([n, w]) => `<button type="button" class="chip" data-act="pf-pop" data-q="${esc(w)}">${n}</button>`).join('')}</div>${pfFigList(F)}`;
+}
+const pfFigList = F => `<p class="st-title">Browse by diagram</p><div class="group pf-figs">${Object.entries(F).map(([n, f]) => `<button type="button" class="pf-figrow" data-act="pf-fig" data-f="${n}"><span class="pf-fn">${String(n).padStart(2, '0')}</span><span class="grow">${esc(f.t)}</span>${ICON.chev}</button>`).join('')}</div>`;
+function pfSheet(r) {
+    const F = state.parts.figs[r[0]][r[1]];
+    openSheet(pfName(r[4]), `<div class="pf-one"><button type="button" class="pf-big" data-x="copy" aria-label="Copy part number">${esc(r[3])}<small>Tap to copy</small></button>
+        <div class="vc-facts"><div><span class="muted">Diagram</span><span>Fig ${r[1]} · ${esc(F?.t || '')} · no. ${esc(r[2])}</span></div><div><span class="muted">Quantity</span><span>${esc(r[5])} on the bike</span></div>
+        ${pfRem(r) ? `<div><span class="muted">Note</span><span>${esc(pfRem(r))}</span></div>` : ''}<div><span class="muted">Catalogue</span><span>${esc(PF_CATS[r[0]])}</span></div></div>
+        <div class="btns pf-btns"><button type="button" class="btn" data-x="stock">Check availability ↗</button><button type="button" class="btn ghost" data-x="tvs">TVS catalogue ↗</button>${pf.fig === r[1] ? '' : '<button type="button" class="btn ghost" data-x="fig">See diagram</button>'}</div></div>`, body => {
+        const copy = async () => { try { await navigator.clipboard.writeText(r[3]); return true; } catch { return false; } };
+        body.querySelector('[data-x=copy]').onclick = async () => toast(await copy() ? `${r[3]} copied` : r[3]);
+        body.querySelector('[data-x=stock]').onclick = async () => { await copy(); toast(`${r[3]} copied. Paste it in Parts on Call`); window.open(PF_STOCK, '_blank', 'noopener'); };
+        body.querySelector('[data-x=tvs]').onclick = async () => { await copy(); toast(`${r[3]} copied`); window.open(PF_TVS, '_blank', 'noopener'); };
+        const fg = body.querySelector('[data-x=fig]'); if (fg) fg.onclick = () => { closeSheet(); pf.q = ''; const qi = $('#pf-q'); if (qi) qi.value = ''; pf.fig = r[1]; pf.ref = state.parts.rows.indexOf(r); pfDraw(); window.scrollTo({ top: 0 }); };
+    });
+}
 /* while the very first list loads: a quiet placeholder in the shape of the real screen */
 const GD_SKEL = `<div class="gd-skel" aria-hidden="true"><i class="sk-line"></i><div class="sk-row"><i class="sk-pill"></i><i class="sk-pill"></i><i class="sk-pill"></i></div>
     <i class="sk-h"></i><div class="sk-row"><i class="sk-short"></i><i class="sk-short"></i><i class="sk-short"></i></div><i class="sk-h"></i><i class="sk-doc"></i><i class="sk-doc"></i></div><span class="sr-only">Loading</span>`;
@@ -3714,6 +3802,7 @@ function drawGuides(fade = false) {
         <p class="gd-intro"><span>${GD_CATS[cat][1]}</span>${count ? `<b>${count} ${count === 1 ? 'item' : 'items'}</b>` : ''}</p>
         ${types.length > 2 ? `<div class="gd-types" role="tablist">${types.map(k => `<button class="gd-type" role="tab" aria-selected="${t === k}" data-act="gtype" data-t="${k}">${GD_ICO[k]}<span>${k === 'all' ? 'All' : GD_KIND[k]}</span><i>${k === 'all' ? list.length : by(k).length}</i></button>`).join('')}</div>` : ''}
         ${q ? `<div class="mm-qbar"><span>${list.length} result${list.length === 1 ? '' : 's'} for <b>“${esc(q)}”</b></span><button class="linkish" data-act="gq-clear">Clear ✕</button></div>` : ''}
+        ${cat === 'maint' && !q ? `<a class="card tap row gd-link pf-entry" href="#parts"><span class="pf-sico">${PF_ICO}</span><div class="grow"><h3>Part number finder</h3><p class="small muted">Every Ronin part, its number and where to get it</p></div><span class="kmpl">›</span></a>` : ''}
         ${body}${setupNote}
         ${cat === 'maint' ? `<a class="card tap row gd-link" href="#motomart/new"><span class="ai-badge sm">${ICON.helmet}</span><div class="grow"><h3>Looking for accessories?</h3><p class="small muted">They’re in MotoMart → Accessories</p></div><span class="kmpl">›</span></a>` : ''}
         ${isFam() ? '' : `<a class="card tap row ai-card gd-link" href="#chat"><span class="pk-ava sm" aria-hidden="true">${POOKIE_FACE}</span><div class="grow"><h3>Can't find it?</h3><p class="small muted">Ask Pookie: it reads these guides too</p></div><span class="kmpl">›</span></a>`}
@@ -6848,6 +6937,50 @@ async function viewMembers() {
     $('#cf').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; state.crewFilter = b.dataset.f; limit = 50; $('#cf').querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
     $('#cmore').onclick = () => { limit += 100; draw(); };
     draw();
+}
+/* Home: VRN check and Challan check side by side (Bodhi, Dec 3 2026); each opens its own sheet */
+const CHALLAN_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M6 3.5h9l3.5 3.5v13.5H6zM15 3.5V7h3.5M9 11h6.5M9 14.5h4"/><path d="M14.5 17.8l1.4 1.4 2.8-2.8"/></svg>';
+const VRN_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="ac" x="2.5" y="7" width="19" height="10" rx="2"/><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M6 12h3M11 12h2.5M15.5 12H18"/></svg>';
+const homeChecks = () => `<section class="hc-row" aria-label="Checks">
+    <button type="button" class="card hc-tile" data-act="vrn-sheet"><span class="hc-ico">${VRN_ICO}</span><span class="grow"><b>VRN check</b><em>Is this rider in RWB?</em></span></button>
+    <button type="button" class="card hc-tile" data-act="challan"><span class="hc-ico">${CHALLAN_ICO}</span><span class="grow"><b>Challan check</b><em>${challanSub()}</em></span>${challanDue() ? '<i class="dot"></i>' : ''}</button></section>`;
+/* Challan check (Dec 3 2026). India has no free challan API: Parivahan and West Bengal's Sanjog show challans only after
+   a captcha (Sanjog also asks the chassis number). So the app keeps the rider's bikes ready: tap one → its number is
+   copied and the official site opens; paste, type the captcha, done. When each bike was last checked stays on the
+   phone (`rwb-challan`), and Home shows a dot when a bike wasn't checked for 30+ days. Nothing goes to Supabase. */
+const CHALLAN_SITES = [['parivahan', 'Parivahan e-Challan', 'All India', 'https://echallan.parivahan.gov.in/index/accused-challan'],
+    ['sanjog', 'Sanjog', 'West Bengal Police', 'https://sanjog.wb.gov.in/']];
+const challanLog = () => { try { return JSON.parse(localStorage.getItem('rwb-challan') || '{}'); } catch { return {}; } };
+const challanBikes = () => bikeList().filter(b => vrnKey(b.vrn).length >= 6);
+const challanDue = () => { const l = challanLog(); return challanBikes().some(b => !l[vrnKey(b.vrn)] || Date.now() - l[vrnKey(b.vrn)] > 30 * 864e5); };
+function challanSub() { const l = challanLog(), t = challanBikes().map(b => l[vrnKey(b.vrn)] || 0);
+    if (!t.length) return 'Fines on your bikes'; const old = Math.min(...t);
+    if (!old) return 'Fines on your bikes'; const d = Math.floor((Date.now() - old) / 864e5);
+    return d < 1 ? 'Checked today' : `Checked ${d} day${d === 1 ? '' : 's'} ago`; }
+const vrnPretty = v => { const k = vrnKey(v).toUpperCase(), m = k.match(/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{1,4})$/); return m ? [m[1], m[2].padStart(2, '0'), m[3], m[4]].filter(Boolean).join(' ') : k; };
+function challanSheet() {
+    const draw = () => { const l = challanLog(), bikes = challanBikes();
+        return `<div class="ch-sheet">
+        ${bikes.length ? `<p class="st-title">Your bikes</p><div class="group ch-bikes">${bikes.map(b => { const k = vrnKey(b.vrn), t = l[k];
+            return `<div class="ch-bike"><span class="ch-plate">${esc(vrnPretty(b.vrn))}</span><span class="grow"><b>${esc(b.name)}</b><small>${t ? 'Checked ' + fmtDayMonth(new Date(t).toISOString().slice(0, 10)) : 'Not checked yet'}</small></span>
+                <span class="ch-go">${CHALLAN_SITES.map(([id, n]) => `<button type="button" class="btn sm${id === 'parivahan' ? '' : ' ghost'}" data-ch="${id}" data-v="${esc(k)}">${n === 'Parivahan e-Challan' ? 'Parivahan' : n}</button>`).join('')}</span></div>`; }).join('')}</div>`
+            : '<div class="card empty"><b>No bike number yet</b>Add your VRN in Me → My bikes.</div>'}
+        <p class="st-title">Another vehicle</p>
+        <form class="row ch-other" style="gap:8px"><input name="v" autocapitalize="characters" autocomplete="off" placeholder="WB 02 AB 1234" aria-label="Vehicle number" style="flex:1"><button class="btn" data-ch="parivahan">Check</button></form>
+        <div class="ch-how"><span>1</span>Number copied<span>2</span>Paste it on the site<span>3</span>Type the captcha</div>
+        <p class="small muted ch-pay">Pay only on these official sites. Ignore SMS links asking you to pay a challan.</p></div>`; };
+    const go = (site, v) => { const s = CHALLAN_SITES.find(x => x[0] === site); const num = vrnKey(v).toUpperCase();
+        navigator.clipboard?.writeText(num).catch(() => {});
+        const l = challanLog(); l[vrnKey(v)] = Date.now();
+        try { localStorage.setItem('rwb-challan', JSON.stringify(l)); } catch { /* ignore */ }
+        const tile = document.querySelector('.hc-tile[data-act=challan]'); if (tile) { tile.querySelector('em').textContent = challanSub(); tile.querySelector('.dot')?.toggleAttribute('hidden', !challanDue()); }
+        toast(`${vrnPretty(num)} copied. Paste it on ${s[1]}`);
+        window.open(s[3], '_blank', 'noopener'); };
+    const bind = body => {
+        body.querySelectorAll('.ch-bikes [data-ch]').forEach(b => b.onclick = () => { go(b.dataset.ch, b.dataset.v); body.innerHTML = draw(); bind(body); });
+        const f = body.querySelector('.ch-other'); f.onsubmit = e => { e.preventDefault(); const v = f.v.value; if (vrnKey(v).length < 6) return toast('Type the full vehicle number, e.g. WB 02 AB 1234', true); go('parivahan', v); };
+    };
+    openSheet('Challan check', draw(), bind);
 }
 /* VRN check on Home: members learn only "member or not"; admins and coordinators also see who it is */
 const vrnCheckCard = () => `<form class="card vrn-check" id="vcf"><b>🔎 VRN check</b><span class="small muted">Spotted a Ronin? See if the rider is in RWB.</span>
