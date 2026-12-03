@@ -398,8 +398,10 @@ public class CarService extends CarAppService {
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             CarApi.View v = CarApi.cache;
+            /* the count of riders sharing sits in the button's own text on the bike screen (Android Auto has no badges) */
+            int nRiders = CarApi.riderCount(v);
             ActionStrip.Builder strip = new ActionStrip.Builder()
-                .addAction(new Action.Builder().setTitle("Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build());
+                .addAction(new Action.Builder().setTitle(nRiders > 0 ? "Riders " + Math.min(nRiders, 99) : "Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build());
             if (RwbNav.active())
                 strip.addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_close)).setOnClickListener(() -> RwbNav.stop(c)).build());
             else

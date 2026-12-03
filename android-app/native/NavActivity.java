@@ -242,6 +242,7 @@ public class NavActivity extends AppCompatActivity {
         riderBadge.setTextColor(Color.WHITE); riderBadge.setTextSize(11); riderBadge.setTypeface(Typeface.DEFAULT_BOLD); riderBadge.setGravity(Gravity.CENTER);
         GradientDrawable bb = new GradientDrawable(); bb.setColor(0xFFF0712F); bb.setCornerRadius(px(10)); bb.setStroke(px(2), Color.WHITE);
         riderBadge.setBackground(bb); riderBadge.setMinWidth(px(20)); riderBadge.setPadding(px(5), 0, px(5), 0); riderBadge.setVisibility(View.GONE);
+        riderBadge.setElevation(px(10));   /* above the round button (its elevation is 5): the count was drawn behind it (Bodhi, 3 Dec 2026) */
         riders.addView(riderBadge, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(20), Gravity.TOP | Gravity.END));
         column.addView(riders, lpGap(size, gap));
         column.addView(round(R.drawable.rwb_car_call, "RWB team", size, false, v -> showTeam()), lpGap(size, gap));
@@ -636,7 +637,7 @@ public class NavActivity extends AppCompatActivity {
 
     private void riders(CarApi.View v) {
         if (v == null || v.error != null) return;
-        int others = v.sos.size(); for (CarApi.Rider r : v.riders) if (!r.me) others++;
+        int others = CarApi.riderCount(v);
         if (riderBadge != null) { riderBadge.setText(String.valueOf(Math.min(others, 99))); riderBadge.setVisibility(others > 0 ? View.VISIBLE : View.GONE); }
         if (panelRefresh != null) panelRefresh.run();
         if (gmap == null) return;

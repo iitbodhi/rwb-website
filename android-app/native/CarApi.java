@@ -169,6 +169,15 @@ final class CarApi {
     static String roleName(String r) { return "coordinator".equals(r) ? "RWB Coordinator" : "RWB Admin"; }
     static String last10(String phone) { String d = phone == null ? "" : phone.replaceAll("[^0-9]", ""); return d.length() > 10 ? d.substring(d.length() - 10) : d; }
     /** riders sharing on the same RWB event as me who have a number (file 120): shown above the team in the call lists */
+    /** Riders sharing now, not counting you; an SOS rider counts once (the Riders badge / title) */
+    static int riderCount(View v) {
+        if (v == null || v.error != null) return 0;
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (Rider r : v.sos) if (!r.me) ids.add(r.id);
+        for (Rider r : v.riders) if (!r.me) ids.add(r.id);
+        return ids.size();
+    }
+
     static List<Rider> eventMates(View v) {
         List<Rider> out = new ArrayList<>();
         if (v == null) return out;
