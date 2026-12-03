@@ -8623,7 +8623,8 @@ function routeEditor(e, from = null) {
             const st = from && !from.mine ? from : origin ? { name: 'Start point', ...origin } : null;
             const route = { ...routeSave(r), ...(st ? { from: { name: st.name, lat: st.lat, lng: st.lng } } : {}) };
             const plan = await api.eventRidePlan(e.id, { dest: p.dest, ...(p.link ? { link: p.link } : {}), route });
-            e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet(); toast('Saved: riders follow this route');
+            e.ride_plan = plan; await loadEvents(true).catch(() => {}); closeSheet();
+            if (!plan?.route) toast("The route couldn't be saved yet (server update pending)", true); else toast('Saved: riders follow this route');
             if (location.hash === '#events/' + e.id) render();
         });
         body.querySelector('[data-x=clear]')?.addEventListener('click', ev => busy(ev.currentTarget, async () => {
