@@ -258,6 +258,9 @@ final class NavPlaces {
         } catch (Exception e) { return null; }
     }
 
+    /** Countries riders can search in: India + neighbours reachable on an Indian bike (Bodhi, 3 Dec 2026: Mustang, Nepal). Google allows up to 15. */
+    static final JSONArray REGIONS = new JSONArray().put("in").put("np").put("bt");
+
     /** Autocomplete: { list: [{ placeId, name, addr, m }] }. Errors: "key" (no key in this build), "limit" (pass used up), "net", "google:<code>". */
     static void search(Context c, String q, String token, double lat, double lng, Done<JSONArray> done) {
         final Context app = c.getApplicationContext();
@@ -269,7 +272,7 @@ final class NavPlaces {
                 else if (count(token) > MAX) err = "limit";
                 else {
                     JSONObject body = new JSONObject().put("input", q).put("languageCode", "en")
-                        .put("includedRegionCodes", new JSONArray().put("in"));
+                        .put("includedRegionCodes", REGIONS);
                     if (token != null) body.put("sessionToken", token);
                     if (!Double.isNaN(lat) && !Double.isNaN(lng) && (lat != 0 || lng != 0)) {
                         JSONObject ll = new JSONObject().put("latitude", lat).put("longitude", lng);
