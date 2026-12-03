@@ -554,6 +554,7 @@ const globalActions = {
     'reset-demo': async () => { if (await confirmBox('Reset the demo data?')) { api.resetDemo(); Object.assign(state, { services: null, fuel: null, bdays: null, adminMembers: null, listings: null, homeListings: null, news: null, board: null, dir: null }); boot(); } },
     'add-service': () => serviceForm(),
     'add-fuel': () => fuelForm(),
+    'licenses': () => window.Capacitor?.Plugins?.RwbTrack?.licenses?.().catch(() => toast('Couldn\'t open the licences. Update the RWB app from Google Play.', true)),
     'vrn-sheet': () => openSheet('VRN check', vrnCheckCard(), () => bindVrnCheck()),
     'challan': () => challanSheet(),
     'chat-close': () => { if (history.length > 1 && state.cameFrom) history.back(); else location.hash = '#home'; },
@@ -4531,7 +4532,7 @@ function viewMe() {
 
         <h2 class="st-title">App</h2>
         <div class="group st-group">
-            <a href="../privacy.html" target="_blank" rel="noopener"><span class="g-ico">${ICON.shield}</span><span class="grow"><b>Privacy</b></span>${ICON.out}</a>
+            <a href="../privacy.html" target="_blank" rel="noopener"><span class="g-ico">${ICON.shield}</span><span class="grow"><b>Privacy</b></span>${ICON.out}</a>${navHas('licenses') ? `<button data-act="licenses"><span class="g-ico">${ICON.book}</span><span class="grow"><b>Open-source licences</b></span>${ICON.chev}</button>` : ''}
             <button data-report="other"><span class="g-ico">🚩</span><span class="grow"><b>Report a problem</b><span class="small muted">Something wrong, unsafe or abusive in the app? Tell the RWB team</span></span></button>
 </div>
         <div class="group st-group">
@@ -9187,7 +9188,7 @@ function viewFamMe() {
 
         <h2 class="group-title">App</h2>
         <div class="group">
-            <a href="../privacy.html" target="_blank" rel="noopener"><span class="g-ico">${ICON.shield}</span><span class="grow"><b>Privacy</b></span>${ICON.out}</a>
+            <a href="../privacy.html" target="_blank" rel="noopener"><span class="g-ico">${ICON.shield}</span><span class="grow"><b>Privacy</b></span>${ICON.out}</a>${navHas('licenses') ? `<button data-act="licenses"><span class="g-ico">${ICON.book}</span><span class="grow"><b>Open-source licences</b></span>${ICON.chev}</button>` : ''}
             <button data-report="other"><span class="g-ico">🚩</span><span class="grow"><b>Report a problem</b><span class="small muted">Something wrong, unsafe or abusive in the app? Tell the RWB team</span></span></button>
             <button data-act="out" class="danger-row"><span class="grow"><b>Sign out</b></span></button>
             <button data-del-acct class="danger-row"><span class="grow"><b>Delete my account</b><span class="small muted">Deletes your RWB App account and what you added in the app</span></span></button>

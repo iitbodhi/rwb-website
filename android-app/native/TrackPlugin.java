@@ -401,6 +401,16 @@ public class TrackPlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) { call.resolve(state()); }
 
+    /** Legal notices (Dec 3 2026): Google's open-source licences screen, which the Navigation SDK's terms ask apps to show. */
+    @PluginMethod
+    public void licenses(PluginCall call) {
+        try {
+            com.google.android.gms.oss.licenses.OssLicensesMenuActivity.setActivityTitle("Open-source licences");
+            getActivity().startActivity(new Intent(getContext(), com.google.android.gms.oss.licenses.OssLicensesMenuActivity.class));
+            call.resolve();
+        } catch (Throwable t) { call.reject("licenses"); }
+    }
+
     /** Android Auto: Google's navigation terms (shown once, on the phone). Resolves { terms }. */
     @PluginMethod
     public void navTerms(PluginCall call) {

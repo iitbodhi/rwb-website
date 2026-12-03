@@ -151,6 +151,8 @@ if (fs.existsSync(gw)) { let w = read(gw); w = /networkTimeout=/.test(w) ? w.rep
   let r = read(rb);
   r = r.replace(/com\.android\.tools\.build:gradle:(\d+)\.(\d+)\.(\d+)/, (all, a, b, c) =>
     (+a > 8 || (+a === 8 && (+b > 13 || (+b === 13 && +c >= 2)))) ? all : 'com.android.tools.build:gradle:8.13.2');
+  /* Google's open-source licences list (Navigation SDK attribution, Dec 3 2026): its Gradle plugin collects the notices */
+  if (!r.includes('oss-licenses-plugin')) r = r.replace(/(classpath\s+['"]com\.android\.tools\.build:gradle:[^'"]+['"])/, "$1\n        classpath 'com.google.android.gms:oss-licenses-plugin:0.10.6'");
   write(rb, r);
 }
 
@@ -217,5 +219,8 @@ if (!g.includes('firebase-messaging')) g = g.replace(/dependencies\s*\{/, "depen
 if (!g.includes('com.google.android.play:app-update')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.android.play:app-update:2.1.0'");
 /* Google sign-in with Android's own account sheet (Credential Manager) */
 if (!g.includes('androidx.credentials:credentials:')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'androidx.credentials:credentials:1.3.0'\n    implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'\n    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'");
+/* Legal notices: Google's open-source licences screen (Me → Open-source licences), asked for by the Navigation SDK's terms */
+if (!g.includes('play-services-oss-licenses')) g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.android.gms:play-services-oss-licenses:17.1.0'");
+if (!g.includes('oss-licenses-plugin')) g += "\napply plugin: 'com.google.android.gms.oss-licenses-plugin'\n";
 write(bg, g);
 console.log('patch-android: done (versionCode ' + (100 + run) + (process.env.RWB_KEYSTORE ? ', signed' : ', unsigned check build') + ')');
