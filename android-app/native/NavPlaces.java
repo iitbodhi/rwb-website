@@ -296,6 +296,8 @@ final class NavPlaces {
                             String addr = sf != null && sf.optJSONObject("secondaryText") != null ? sf.optJSONObject("secondaryText").optString("text") : "";
                             JSONObject o = new JSONObject().put("placeId", p.optString("placeId")).put("name", name).put("addr", addr);
                             if (p.has("distanceMeters")) o.put("m", p.optInt("distanceMeters"));
+                            JSONArray ty = p.optJSONArray("types");   /* for the row's picture (fuel, food, hotel…) */
+                            if (ty != null && ty.length() > 0) o.put("type", kind(ty));
                             out.put(o);
                         }
                     }
@@ -304,6 +306,138 @@ final class NavPlaces {
             final JSONArray res = out; final String e2 = err;
             main.post(() -> done.done(res, e2));
         });
+    }
+
+    /* ---------- Google-Maps-style search (Dec 5 2026, Bodhi): categories nearby + a full search on Enter ----------
+       Both return places WITH their location (no Place Details call needed). Google bills them as Nearby Search Pro /
+       Text Search Pro: 35,000 free a month each in India (checked 5 Dec 2026). They use the same server pass as typing
+       (file 115: 4,000 passes a month RWB-wide, 20 per rider a day) and at most PRO of them per pass, so even every
+       pass used to the full stays under Google's free amount. */
+    static final int PRO = 3;
+    private static final Map<String, Integer> proUsed = new HashMap<>();
+    private static boolean proOk(String token) {
+        synchronized (proUsed) {
+            if (token == null) return false;
+            if (proUsed.size() > 50) proUsed.clear();
+            int n = proUsed.containsKey(token) ? proUsed.get(token) + 1 : 1;
+            proUsed.put(token, n);
+            return n <= PRO;
+        }
+    }
+
+    /** The categories riders need on the road: [key, words shown, Google place types]. */
+    static final String[][] CATS = {
+        { "fuel", "Petrol pumps", "gas_station" },
+        { "food", "Food", "restaurant,meal_takeaway,fast_food_restaurant" },
+        { "cafe", "Tea and coffee", "cafe,coffee_shop,tea_house" },
+        { "hotel", "Hotels", "lodging,hotel,motel,guest_house" },
+        { "service", "Bike service", "car_repair" },
+        { "hospital", "Hospitals", "hospital,pharmacy" },
+        { "atm", "ATMs", "atm,bank" },
+        { "parking", "Parking", "parking" },
+    };
+    static String[] cat(String key) { for (String[] c : CATS) if (c[0].equals(key)) return c; return null; }
+
+    /** Google's place types → our picture key. */
+    static String kind(JSONArray types) {
+        String all = "," + types.toString().replace("\"", "").replace("[", "").replace("]", "") + ",";
+        if (all.contains(",gas_station,")) return "fuel";
+        if (all.matches(".*,(cafe|coffee_shop|tea_house|bakery),.*")) return "cafe";
+        if (all.matches(".*,(restaurant|meal_takeaway|meal_delivery|food|fast_food_restaurant|[a-z_]*_restaurant),.*")) return "food";
+        if (all.matches(".*,(lodging|hotel|motel|guest_house|resort_hotel|hostel|campground),.*")) return "hotel";
+        if (all.matches(".*,(hospital|pharmacy|doctor|drugstore),.*")) return "hospital";
+        if (all.matches(".*,(atm|bank),.*")) return "atm";
+        if (all.matches(".*,(car_repair|motorcycle_repair|motorcycle_dealer|car_dealer),.*")) return "service";
+        if (all.contains(",parking,")) return "parking";
+        if (all.matches(".*,(locality|sublocality|administrative_area_level_[0-9]|postal_town|neighborhood|political),.*")) return "city";
+        return "place";
+    }
+
+    /** Nearby places of one category, nearest first (≤ 15 km, else ≤ 50 km). */
+    static void nearby(Context c, String catKey, String token, double lat, double lng, Done<JSONArray> done) {
+        final String[] ct = cat(catKey);
+        final Context app = c.getApplicationContext();
+        io.execute(() -> {
+            JSONArray out = new JSONArray(); String err = null;
+            try {
+                String k = key(app);
+                if (k == null) err = "key";
+                else if (ct == null) err = "none";
+                else if (Double.isNaN(lat) || Double.isNaN(lng)) err = "here";
+                else if (!proOk(token)) err = "limit";
+                else {
+                    JSONArray types = new JSONArray(); for (String t : ct[2].split(",")) types.put(t);
+                    double[] radii = { 15000.0, 50000.0 };
+                    for (int ri = 0; ri < radii.length; ri++) {
+                        double radius = radii[ri];
+                        JSONObject body = new JSONObject().put("includedTypes", types).put("maxResultCount", 12).put("rankPreference", "DISTANCE").put("languageCode", "en")
+                            .put("locationRestriction", new JSONObject().put("circle", new JSONObject()
+                                .put("center", new JSONObject().put("latitude", lat).put("longitude", lng)).put("radius", radius)));
+                        String[] r = http(app, "POST", "https://places.googleapis.com/v1/places:searchNearby", k,
+                            "places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.types", body.toString());
+                        int code = Integer.parseInt(r[0]);
+                        if (code <= 0) { err = "net"; break; }
+                        if (code == 400 && types.length() > 1) {   /* a place type Google doesn't know (yet): the main one only */
+                            String first = types.optString(0); types = new JSONArray().put(first); ri--; continue;
+                        }
+                        if (code >= 300) { err = "google:" + code + why(r[1]); break; }
+                        out = places(new JSONObject(r[1]).optJSONArray("places"), lat, lng, ct[0]);
+                        if (out.length() > 0) break;
+                    }
+                }
+            } catch (Exception e) { err = "net"; }
+            final JSONArray res = out; final String e2 = err;
+            main.post(() -> done.done(res, e2));
+        });
+    }
+
+    /** "Search" pressed: Google's full search (like pressing Enter in Google Maps): up to 10 places with their location. */
+    static void text(Context c, String q, String token, double lat, double lng, Done<JSONArray> done) {
+        final Context app = c.getApplicationContext();
+        io.execute(() -> {
+            JSONArray out = new JSONArray(); String err = null;
+            try {
+                String k = key(app);
+                if (k == null) err = "key";
+                else if (!proOk(token)) err = "limit";
+                else {
+                    JSONObject body = new JSONObject().put("textQuery", q).put("regionCode", "in").put("languageCode", "en").put("pageSize", 10);
+                    boolean ll = !Double.isNaN(lat) && !Double.isNaN(lng) && (lat != 0 || lng != 0);
+                    if (ll) body.put("locationBias", new JSONObject().put("circle", new JSONObject()
+                        .put("center", new JSONObject().put("latitude", lat).put("longitude", lng)).put("radius", 50000.0)));
+                    String[] r = http(app, "POST", "https://places.googleapis.com/v1/places:searchText", k,
+                        "places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.types", body.toString());
+                    int code = Integer.parseInt(r[0]);
+                    if (code <= 0) err = "net";
+                    else if (code >= 300) err = "google:" + code + why(r[1]);
+                    else out = places(new JSONObject(r[1]).optJSONArray("places"), ll ? lat : Double.NaN, ll ? lng : Double.NaN, null);
+                }
+            } catch (Exception e) { err = "net"; }
+            final JSONArray res = out; final String e2 = err;
+            main.post(() -> done.done(res, e2));
+        });
+    }
+
+    private static JSONArray places(JSONArray a, double lat, double lng, String forceKind) throws Exception {
+        JSONArray out = new JSONArray();
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject p = a.optJSONObject(i); if (p == null) continue;
+            JSONObject loc = p.optJSONObject("location"); if (loc == null) continue;
+            String name = p.optJSONObject("displayName") != null ? p.optJSONObject("displayName").optString("text", "") : "";
+            String addr = p.optString("shortFormattedAddress", p.optString("formattedAddress", ""));
+            JSONObject o = new JSONObject().put("placeId", p.optString("id")).put("name", name.isEmpty() ? "Place" : name).put("addr", addr)
+                .put("lat", loc.optDouble("latitude")).put("lng", loc.optDouble("longitude"));
+            JSONArray ty = p.optJSONArray("types");
+            o.put("type", forceKind != null ? forceKind : ty != null ? kind(ty) : "place");
+            if (!Double.isNaN(lat)) {
+                float[] d = new float[1];
+                android.location.Location.distanceBetween(lat, lng, o.optDouble("lat"), o.optDouble("lng"), d);
+                o.put("m", Math.round(d[0]));
+            }
+            out.put(o);
+        }
+        return out;
     }
 
     /** Text search for a name (shared text without coordinates): free (IDs only); then the pick call below. */

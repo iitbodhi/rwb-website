@@ -61,6 +61,18 @@ public class TrackPlugin extends Plugin {
         catch (Exception e) { updLauncher = null; }
         /* Share → RWB / geo: link while the app is open: tell the web app (it then calls navShared) */
         NavPlaces.onShared = () -> notifyListeners("navShared", new JSObject(), true);
+        /* the bike screen and the phone in step (Dec 5 2026, Bodhi): directions started on the bike screen open on the
+           phone too when the app is in front (the web app decides), and the "Back to directions" pill updates at once */
+        RwbNav.web = () -> { try { notifyListeners("navState", navNowJs()); } catch (Exception ignored) { } };
+    }
+
+    private static JSObject navNowJs() {
+        JSObject r = new JSObject(); r.put("on", RwbNav.active());
+        if (RwbNav.active()) {
+            r.put("name", RwbNav.destName); r.put("lat", RwbNav.destLat); r.put("lng", RwbNav.destLng);
+            r.put("trip", RwbNav.tripAt); r.put("car", RwbNav.fromCar); r.put("shown", RwbNav.phone != null);
+        }
+        return r;
     }
 
     /* ---------- Ride to… (Android Auto Part 1): place search, the destination for the bike screen ---------- */
@@ -79,6 +91,27 @@ public class TrackPlugin extends Plugin {
         String q = call.getString("q", ""), token = call.getString("token");
         if (q == null || q.trim().length() < 2) { JSObject r = new JSObject(); r.put("list", new org.json.JSONArray()); call.resolve(r); return; }
         NavPlaces.search(getContext(), q.trim(), token, num(call, "lat"), num(call, "lng"), (list, err) -> {
+            if (err != null) { call.reject(err, err.split(":")[0]); return; }
+            JSObject r = new JSObject(); r.put("list", list); call.resolve(r);
+        });
+    }
+
+    /** Google-Maps-style categories: { cat: fuel|food|cafe|hotel|service|hospital|atm|parking, token, lat, lng }
+        → { list: [{ placeId, name, addr, lat, lng, m, type }] } nearest first. Reject codes: key, limit, net, here, google:N. */
+    @PluginMethod
+    public void placeNearby(PluginCall call) {
+        NavPlaces.nearby(getContext(), call.getString("cat", ""), call.getString("token"), num(call, "lat"), num(call, "lng"), (list, err) -> {
+            if (err != null) { call.reject(err, err.split(":")[0]); return; }
+            JSObject r = new JSObject(); r.put("list", list); call.resolve(r);
+        });
+    }
+
+    /** Search pressed: { q, token, lat?, lng? } → { list: [{ placeId, name, addr, lat, lng, m, type }] } (Google's full search). */
+    @PluginMethod
+    public void placeText(PluginCall call) {
+        String q = call.getString("q", "");
+        if (q == null || q.trim().length() < 2) { JSObject r = new JSObject(); r.put("list", new org.json.JSONArray()); call.resolve(r); return; }
+        NavPlaces.text(getContext(), q.trim(), call.getString("token"), num(call, "lat"), num(call, "lng"), (list, err) -> {
             if (err != null) { call.reject(err, err.split(":")[0]); return; }
             JSObject r = new JSObject(); r.put("list", list); call.resolve(r);
         });
@@ -144,7 +177,7 @@ public class TrackPlugin extends Plugin {
     /** → { on, name } while RWB's directions are running (to show "Back to directions" in the app). */
     @PluginMethod
     public void navNow(PluginCall call) {
-        JSObject r = new JSObject(); r.put("on", RwbNav.active()); if (RwbNav.active()) { r.put("name", RwbNav.destName); r.put("lat", RwbNav.destLat); r.put("lng", RwbNav.destLng); } call.resolve(r);
+        call.resolve(navNowJs());
     }
 
     /** { text } (a pasted map link / location) → { name, addr, lat, lng } or { q, name } or { none }. Short links followed. */

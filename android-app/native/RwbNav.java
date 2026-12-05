@@ -45,6 +45,9 @@ final class RwbNav {
     static Listener listener;
     static Listener phone;              /* NavActivity, while it shows (turn-by-turn on the phone) */
     static Context last;                /* who started the trip (toasts on the car or the phone) */
+    static Listener web;                /* the app's web page (TrackPlugin): navState events */
+    static long tripAt = 0;             /* when this trip began (a new trip = a new number) */
+    static boolean fromCar = false;     /* this trip was started on the bike screen */
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     static boolean termsOk(Context c) {
@@ -205,6 +208,8 @@ final class RwbNav {
                 RwbVoice.warm(c);
                 if (fresh) {
                     reroutes = 0; RwbVoice.reset();
+                    tripAt = System.currentTimeMillis();
+                    fromCar = c instanceof androidx.car.app.CarContext;
                     try {
                         navigator.registerServiceForNavUpdates(c.getPackageName(), NavInfoService.class.getName(),
                             NavigationUpdatesOptions.builder().setNumNextStepsToPreview(1)
@@ -249,7 +254,14 @@ final class RwbNav {
     }
 
     static void onInfo(NavInfo i) { main.post(() -> { info = i; RwbVoice.onInfo(i); changed(); }); }
-    static void changed() { Listener l = listener; if (l != null) l.onNav(); Listener p = phone; if (p != null) p.onNav(); }
+    static void changed() {
+        Listener l = listener; if (l != null) l.onNav();
+        Listener p = phone; if (p != null) p.onNav();
+        /* the web page only hears about a new trip, a new place or the end (not every turn-by-turn step) */
+        String k = active() ? tripAt + "|" + destName + "|" + destLat + "|" + destLng : "off";
+        if (!k.equals(webKey)) { webKey = k; Listener w = web; if (w != null) try { w.onNav(); } catch (Throwable ignored) { } }
+    }
+    private static String webKey = "off";
     private static void toast(Context c0, String s) {
         Context c = last != null ? last : c0;
         try {

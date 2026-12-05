@@ -7815,6 +7815,9 @@ const RT = () => rtDemo() ? {
     navPlan: async p => { rtStore.dest = p; return { ok: true }; }, navPhone: async p => toast(`RWB directions to ${p.name} would open here`), navNow: async () => ({ on: false }), navParse: async ({ text }) => planParse(text) || { none: true },
     placeSearch: async ({ q }) => { await new Promise(r => setTimeout(r, 300)); return { list: RT_DEMO.filter(x => x.name.toLowerCase().includes(q.toLowerCase().slice(0, 3))) }; },
     placePick: async ({ placeId }) => RT_DEMO.find(x => x.placeId === placeId), placeFind: async () => RT_DEMO[0],
+    placeText: async ({ q }) => { await new Promise(r => setTimeout(r, 300)); return { list: RT_DEMO.map(x => ({ ...x, type: 'city' })).filter(x => x.name.toLowerCase().includes(q.toLowerCase().slice(0, 3))) }; },
+    placeNearby: async ({ cat }) => { await new Promise(r => setTimeout(r, 300)); const n = RT_CATS.find(c => c[0] === cat)?.[1] || 'Place';
+        return { list: [['HP', 900], ['Indian Oil', 1800], ['Bharat Petroleum', 3200]].map(([b, m], i) => ({ placeId: 'n' + i, name: cat === 'fuel' ? b + ' petrol pump' : `${n} ${i + 1}`, addr: 'Salt Lake, Kolkata', lat: 22.58 + i / 100, lng: 88.41, m, type: cat })) }; },
     navShared: async () => ({}), mapsNav: async () => toast('Google Maps would open here'), addListener: async () => {},
     navRoutes: async ({ lat, lng }) => { await new Promise(r => setTimeout(r, 400)); const o = { lat: 22.5726, lng: 88.3639 }, m0 = distM(o, { lat, lng });
         const bend = (k, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, w = Math.sin(Math.PI * t) * k; return [o.lat + (lat - o.lat) * t + (lng - o.lng) * w, o.lng + (lng - o.lng) * t - (lat - o.lat) * w]; });
@@ -7827,6 +7830,21 @@ const NAV_WHY = { month: 'RWB search is resting for this month.', off: 'RWB sear
 const RT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>';
 const PIN_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-7.6 7-13a7 7 0 10-14 0c0 5.4 7 13 7 13z"/><circle cx="12" cy="9" r="2.5"/></svg>';
 const CLOCK_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+/* Google-Maps-style search (Dec 5 2026, Bodhi): a picture for each kind of place, and categories nearby */
+const RT_SVG = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+const RT_KIND = {
+    fuel: RT_SVG('M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5zm6 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z'),
+    food: RT_SVG('M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z'),
+    cafe: RT_SVG('M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.9 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM2 21h18v-2H2v2z'),
+    hotel: RT_SVG('M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z'),
+    service: RT_SVG('M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z'),
+    hospital: RT_SVG('M19 3H5c-1.1 0-1.99.9-1.99 2L3 19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-1 11h-4v4h-4v-4H6v-4h4V6h4v4h4v4z'),
+    atm: RT_SVG('M11 17h2v-1h1c.55 0 1-.45 1-1v-3c0-.55-.45-1-1-1h-3v-1h4V8h-2V7h-2v1h-1c-.55 0-1 .45-1 1v3c0 .55.45 1 1 1h3v1H9v2h2v1zm9-13H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4V6h16v12z'),
+    parking: RT_SVG('M13 3H6v18h4v-6h3c3.31 0 6-2.69 6-6s-2.69-6-6-6zm.2 8H10V7h3.2c1.1 0 2 .9 2 2s-.9 2-2 2z'),
+    city: RT_SVG('M15 11V5l-3-3-3 3v2H3v14h18V11h-6zm-8 8H5v-2h2v2zm0-4H5v-2h2v2zm0-4H5V9h2v2zm6 8h-2v-2h2v2zm0-4h-2v-2h2v2zm0-4h-2V9h2v2zm0-4h-2V5h2v2zm6 12h-2v-2h2v2zm0-4h-2v-2h2v2z'),
+};
+const RT_CATS = [['fuel', 'Petrol pumps'], ['food', 'Food'], ['cafe', 'Tea & coffee'], ['hotel', 'Hotels'], ['service', 'Bike service'], ['hospital', 'Hospitals'], ['atm', 'ATMs'], ['parking', 'Parking']];
+const rtKindIcon = k => RT_KIND[k] || PIN_ICON;
 const rtHere = () => { const p = trk.vfix || trk.last; return p ? { lat: p.lat, lng: p.lng } : {}; };
 const rtDist = p => { const h = trk.vfix || trk.last; return h && p?.lat != null ? distTxt(distM(h, p)) : ''; };
 async function rtPass() {
@@ -7840,7 +7858,9 @@ async function rideToSheet(after) {
     const recent = (saved.recent || []).filter(p => p.lat != null).slice(0, 8), dest = saved.dest;
     rto.q = ''; rto.seq++;
     const row = (p, i, kind) => `<button type="button" class="rt-row" data-${kind}="${i}"><span class="rt-ic">${kind === 'r' ? CLOCK_ICON : PIN_ICON}</span><span class="rt-tx"><b>${esc(p.name || 'Place')}</b><small>${esc([rtDist(p), p.addr].filter(Boolean).join(' · '))}</small></span></button>`;
+    const canNear = navHas('placeNearby');
     openSheet('Ride to', `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rt-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div>
+        ${canNear ? `<div class="rt-cats" role="group" aria-label="Nearby">${RT_CATS.map(([k, t]) => `<button type="button" class="rt-cat" data-cat="${k}"><span class="rt-cic">${RT_KIND[k]}</span>${esc(t)}</button>`).join('')}</div>` : ''}
         <div id="rt-res" class="rt-list" aria-live="polite"></div>
         ${dest ? `<p class="st-title">Ready for your bike screen</p><div class="rt-list">${row(dest, 0, 'd')}</div>` : ''}
         ${recent.length ? `<p class="st-title">Recent</p><div class="rt-list">${recent.map((p, i) => row(p, i, 'r')).join('')}</div>` : ''}`, body => {
@@ -7848,31 +7868,41 @@ async function rideToSheet(after) {
         let list = [];
         const draw = (msg, gm) => {
             res.innerHTML = msg ? `<p class="small muted rt-msg">${esc(msg)}${gm ? ` <button type="button" class="linkish" data-gm>Search in Google Maps</button>` : ''}</p>`
-                : list.map((p, i) => `<button type="button" class="rt-row" data-p="${i}"><span class="rt-ic">${PIN_ICON}</span><span class="rt-tx"><b>${esc(p.name)}</b><small>${esc([p.m != null ? distTxt(p.m) : '', p.addr].filter(Boolean).join(' · '))}</small></span></button>`).join('');
+                : list.map((p, i) => `<button type="button" class="rt-row" data-p="${i}"><span class="rt-ic rt-k">${rtKindIcon(p.type)}</span><span class="rt-tx"><b>${esc(p.name)}</b><small>${esc(p.addr || '')}</small></span>${p.m != null ? `<span class="rt-m">${esc(distTxt(p.m))}</span>` : ''}</button>`).join('');
             res.querySelector('[data-gm]')?.addEventListener('click', () => RT().mapsNav({ q: q.value.trim() }).catch(() => {}));
         };
-        const run = async (again) => {
+        const cats = body.querySelector('.rt-cats');
+        const run = async (again, how) => {   /* how: undefined = typing (suggestions), 'full' = Search pressed, {cat} = Nearby */
             const text = q.value.trim(), my = ++rto.seq;
-            if (text.length < 3) { list = []; draw(''); return; }
-            res.innerHTML = SKEL(2);
+            const full = how === 'full' && navHas('placeText'), cat = how?.cat;
+            if (cats) cats.hidden = !!text && !cat;
+            body.querySelectorAll('.rt-cat').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+            if (!cat && text.length < (full ? 2 : 3)) { list = []; draw(''); return; }
+            res.innerHTML = SKEL(3);
             if (!await rtPass()) { if (my === rto.seq) draw(NAV_WHY[rto.why] || "Search isn't working right now.", rto.why !== 'signin'); return; }
             try {
-                const r = await RT().placeSearch({ q: text, token: rto.token, ...rtHere() });
+                const here = rtHere();
+                if (cat && here.lat == null) { draw('Turn on location to see places near you.'); return; }
+                const r = cat ? await RT().placeNearby({ cat, token: rto.token, ...here })
+                    : full ? await RT().placeText({ q: text, token: rto.token, ...here })
+                    : await RT().placeSearch({ q: text, token: rto.token, ...here });
                 if (my !== rto.seq) return;
                 list = r?.list || []; draw(list.length ? '' : 'No places found. Try another name.');
             } catch (e) {
                 if (my !== rto.seq) return;
-                if (e?.code === 'limit' && !again) { rto.token = null; return run(true); }
+                if (e?.code === 'limit' && !again) { rto.token = null; return run(true, how); }
                 draw((NAV_WHY[e?.code] || "Search isn't working right now.") + (isAdmin() && e?.message ? ` (${e.message})` : ''), true);
             }
         };
         q.addEventListener('input', () => { clearTimeout(rto.timer); rto.timer = setTimeout(run, 450); });
-        q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(rto.timer); run(); } });
+        q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(rto.timer); run(false, 'full'); q.blur(); } });
+        cats?.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; q.value = ''; clearTimeout(rto.timer); run(false, { cat: b.dataset.cat }); });
         body.addEventListener('click', async e => {
             const b = e.target.closest('.rt-row'); if (!b) return;
             if (b.dataset.r != null) return rideToCard(recent[+b.dataset.r], after);
             if (b.dataset.d != null) return rideToCard(dest, after);
             const p = list[+b.dataset.p]; if (!p) return;
+            if (p.lat != null) { rto.token = null; return rideToCard({ name: p.name, addr: p.addr, lat: p.lat, lng: p.lng, placeId: p.placeId }, after); }   /* full search / nearby: already has its place */
             b.classList.add('busy');
             try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; rideToCard(place, after); }
             catch (err) { b.classList.remove('busy'); rto.token = null; toast(NAV_WHY[err?.code] || "Couldn't open that place. Try again", true); }
@@ -7907,7 +7937,7 @@ function rideToCard(p, after) {
     const d = rtDist(p), canRoute = navHas('navRoutes');
     openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
         ${canRoute ? `<div class="rt-routes"><p class="st-title">Pick a route</p><div class="rt-rbody">${SKEL(2)}</div></div>` : ''}
-        <div class="rt-acts">${navHas('navPhone') ? '<button type="button" class="btn" data-x="phone">Start ride on phone</button>' : ''}<button type="button" class="btn${navHas('navPhone') ? ' ghost' : ''}" data-x="bike">Ride on the bike screen</button>
+        <div class="rt-acts">${navHas('navPhone') ? `<button type="button" class="btn" data-x="phone">${RT_ICON} Start ride</button>` : ''}<button type="button" class="btn${navHas('navPhone') ? ' ghost' : ''}" data-x="bike">Send to bike screen</button>
         ${navHas('navPhone') ? '' : '<button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button>'}</div>`, body => {
         let routes = [], sel = 0, origin = null, lines = [];
         const box = body.querySelector('.rt-rbody');
@@ -7985,8 +8015,24 @@ async function dirPill() {
     el.innerHTML = `<span class="dp-ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></span><span class="dp-t"><b>Back to directions</b><small>${esc(r.name || 'Your ride')}</small></span>`;
     el.hidden = false;
 }
+/* Bike screen ↔ phone in step (Dec 5 2026, Bodhi): directions started on the bike screen also open on the phone the
+   moment the RWB app is in front (once per trip; Back/Minimize keeps them in the corner, "Back to directions" returns). */
+const navSeen = new Set();
+async function navFollowCar(r) {
+    if (!r) { try { r = await RT().navNow(); } catch { return; } }
+    dirPill();
+    if (!r?.on || !r.car || r.shown || r.lat == null || document.hidden || navSeen.has(r.trip)) return;
+    if (document.querySelector('dialog[open]') || !(state.me || state.fam)) return;   /* never over a sheet the rider is using */
+    navSeen.add(r.trip);
+    RT().navPhone({ name: r.name, lat: r.lat, lng: r.lng }).catch(() => {});
+}
 setTimeout(() => {
     if (!NATIVE) return;
+    if (navHas('navNow')) {
+        try { RwbTrack().addListener('navState', r => navFollowCar(r)); } catch { /* older build */ }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => navFollowCar(), 800); });
+        navFollowCar();
+    }
     dirPill();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { dirPill(); setTimeout(dirPill, 1500); } });
     setInterval(dirPill, 20000);

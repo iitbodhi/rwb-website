@@ -3482,3 +3482,16 @@ a.rw-st:active{background:rgba(255,255,255,.08)}
 .pf-one .vc-facts{margin:14px 0}
 .pf-btns{display:flex;flex-wrap:wrap;gap:8px}
 .pf-btns .btn{flex:1 1 140px}
+
+/* ---------- Ride to search like Google Maps (Dec 5 2026): Nearby chips, kind pictures, distance on the right ---------- */
+.rt-cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 10px;margin:0 -2px}
+.rt-cats::-webkit-scrollbar{display:none}
+.rt-cats[hidden]{display:none}
+.rt-cat{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px 0 10px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.rt-cat .rt-cic{display:flex;color:var(--orange)}
+.rt-cat.on{background:var(--orange);border-color:var(--orange);color:#fff}
+.rt-cat.on .rt-cic{color:#fff}
+.rt-row .rt-k{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--orange) 14%,transparent);color:var(--orange)}
+.rt-row .rt-m{flex:none;margin-left:auto;padding-left:8px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.rt-acts .btn svg{vertical-align:-3px;margin-right:4px}
+.rt-row .rt-tx{flex:1}
