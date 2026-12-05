@@ -7882,7 +7882,7 @@ async function rideToSheet(after) {
             if (!await rtPass()) { if (my === rto.seq) draw(NAV_WHY[rto.why] || "Search isn't working right now.", rto.why !== 'signin'); return; }
             try {
                 const here = rtHere();
-                if (cat && here.lat == null) { draw('Turn on location to see places near you.'); return; }
+                if (cat && here.lat == null && rtDemo()) { draw('Turn on location to see places near you.'); return; }
                 const r = cat ? await RT().placeNearby({ cat, token: rto.token, ...here })
                     : full ? await RT().placeText({ q: text, token: rto.token, ...here })
                     : await RT().placeSearch({ q: text, token: rto.token, ...here });
@@ -7891,6 +7891,7 @@ async function rideToSheet(after) {
             } catch (e) {
                 if (my !== rto.seq) return;
                 if (e?.code === 'limit' && !again) { rto.token = null; return run(true, how); }
+                if (e?.code === 'here') { draw('Turn on location to see places near you.'); return; }
                 draw((NAV_WHY[e?.code] || "Search isn't working right now.") + (isAdmin() && e?.message ? ` (${e.message})` : ''), true);
             }
         };
@@ -8897,7 +8898,7 @@ const pm = { on: false, ready: false, failed: false, heard: false, sent: new Set
 const pmDemo = () => { try { return !NATIVE && localStorage.getItem('rwb-demo-gmap') === '1'; } catch { return false; } };   /* browser check of the page side */
 const pmPick = () => { try { return localStorage.getItem(PM_KEY) || 'map'; } catch { return 'map'; } };
 const pmStyle = () => (PM_STYLES.some(x => x[0] === pmPick()) ? pmPick() : 'map');
-const pmCan = () => pmDemo() || navHas('pmap');
+const pmCan = () => pmDemo() || (NATIVE && navHas('pmap'));
 const pmWant = () => pmCan() && pmPick() !== 'classic' && !pm.failed;
 function PMAP(op, o = {}) {
     if (pmDemo()) { window.__pm = pm; pm.log.push([op, o]); if (pm.log.length > 300) pm.log.shift(); if (op === 'show') setTimeout(() => pmEvent({ ev: 'ready' }), 30); return Promise.resolve({}); }
@@ -9064,7 +9065,7 @@ async function pmPlans(show) {
     PMAP('pins', { group: 'p', list }).catch(() => { pm.sent.delete('flag'); trk.planSig = ''; });
 }
 /* a page reload inside the app (new version) never leaves the map behind */
-setTimeout(() => { if (navHas('pmap')) pmQuiet(PMAP('hide')); }, 0);
+setTimeout(() => { if (NATIVE && navHas('pmap')) pmQuiet(PMAP('hide')); }, 0);
 
 /* =================== RWB FAM: up to 3 family members per RWB member =================== */
 /* A member shares an invite (link + code). Family members sign in with any Google account and get a simple, read-only RWB App:

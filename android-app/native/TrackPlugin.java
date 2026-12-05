@@ -100,10 +100,17 @@ public class TrackPlugin extends Plugin {
         → { list: [{ placeId, name, addr, lat, lng, m, type }] } nearest first. Reject codes: key, limit, net, here, google:N. */
     @PluginMethod
     public void placeNearby(PluginCall call) {
-        NavPlaces.nearby(getContext(), call.getString("cat", ""), call.getString("token"), num(call, "lat"), num(call, "lng"), (list, err) -> {
-            if (err != null) { call.reject(err, err.split(":")[0]); return; }
-            JSObject r = new JSObject(); r.put("list", list); call.resolve(r);
-        });
+        final String cat = call.getString("cat", ""), token = call.getString("token");
+        NavPlaces.Done<android.location.Location> go = (loc, e) -> {
+            if (loc == null) { call.reject("No GPS", "here"); return; }
+            NavPlaces.nearby(getContext(), cat, token, loc.getLatitude(), loc.getLongitude(), (list, err) -> {
+                if (err != null) { call.reject(err, err.split(":")[0]); return; }
+                JSObject r = new JSObject(); r.put("list", list); call.resolve(r);
+            });
+        };
+        double la = num(call, "lat"), ln = num(call, "lng");
+        if (!Double.isNaN(la) && !Double.isNaN(ln)) { android.location.Location l = new android.location.Location("rwb"); l.setLatitude(la); l.setLongitude(ln); go.done(l, null); }
+        else NavRoutes.here(getContext(), go);   /* the app hasn't got a fix yet: the phone finds one */
     }
 
     /** Search pressed: { q, token, lat?, lng? } → { list: [{ placeId, name, addr, lat, lng, m, type }] } (Google's full search). */
