@@ -7878,9 +7878,11 @@ async function rideToSheet(after) {
     openSheet('Ride to', `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rt-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div>
         ${canNear ? `<div class="rt-cats" role="group" aria-label="Nearby">${RT_CATS.map(([k, t]) => `<button type="button" class="rt-cat" data-cat="${k}"><span class="rt-cic">${RT_KIND[k]}</span>${esc(t)}</button>`).join('')}</div>` : ''}
         <div id="rt-res" class="rt-list" aria-live="polite"></div>
+        ${linkBox()}
         ${dest ? `<p class="st-title">${NO_CAR ? 'Saved place' : 'Ready for your bike screen'}</p><div class="rt-list">${row(dest, 0, 'd')}</div>` : ''}
         ${recent.length ? `<p class="st-title">Recent</p><div class="rt-list">${recent.map((p, i) => row(p, i, 'r')).join('')}</div>` : ''}`, body => {
         const q = body.querySelector('#rt-q'), res = body.querySelector('#rt-res');
+        const box = bindLinkBox(body, p => rideToCard({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, ...(p.placeId || p.place_id ? { placeId: p.placeId || p.place_id } : {}) }, after));
         let list = [];
         const draw = (msg, gm) => {
             res.innerHTML = msg ? `<p class="small muted rt-msg">${esc(msg)}${gm ? ` <button type="button" class="linkish" data-gm>Search in Google Maps</button>` : ''}</p>`
@@ -7893,6 +7895,7 @@ async function rideToSheet(after) {
             const full = how === 'full' && navHas('placeText'), cat = how?.cat;
             if (cats) cats.hidden = !!text && !cat;
             body.querySelectorAll('.rt-cat').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+            if (!cat && isLinkish(text)) { list = []; draw(''); box.use(text); return; }   /* a link typed in the search box: no Google search */
             if (!cat && text.length < (full ? 2 : 3)) { list = []; draw(''); return; }
             res.innerHTML = SKEL(3);
             if (!await rtPass()) { if (my === rto.seq) draw(NAV_WHY[rto.why] || "Search isn't working right now.", rto.why !== 'signin'); return; }
@@ -8847,41 +8850,55 @@ function routeEditor(e, from = null) {
         }));
     });
 }
-/* find one place: search (Play build: Google Places, file 115 passes) or paste a map link / WhatsApp location / "lat, lng" */
+/* "Or enter a Google Maps link" (Bodhi, 7 Dec 2026): in Ride to, an event's destination and the route's start point.
+   A Google Maps link (long or maps.app.goo.gl short: the Play build follows those), a WhatsApp location or "22.57, 88.36";
+   the place's name can be fixed before it's used. A link pasted into a search box goes here too (no Google search spent). */
+const isLinkish = t => /^(https?:\/\/|geo:)|goo\.gl\/|share\.google\/|google\.[a-z.]+\/maps/i.test(t) || /^-?\d{1,2}\.\d{3,}\s*,\s*\+?-?\d{1,3}\.\d{3,}$/.test(t);
+const linkBox = (canSearch = true) => `<p class="st-title">${canSearch ? 'Or enter' : 'Enter'} a Google Maps link</p>
+        <div class="rp-paste"><input class="rp-link" type="text" inputmode="url" autocomplete="off" placeholder="Google Maps link, WhatsApp location or 22.57, 88.36" aria-label="Google Maps link or location"><button type="button" class="btn sm" data-x="use">Use</button></div>
+        <div class="rp-gotbox"></div>`;
+function bindLinkBox(body, done) {
+    const got = body.querySelector('.rp-gotbox'), link = body.querySelector('.rp-link'), useB = body.querySelector('[data-x=use]');
+    const confirmPlace = p => {   /* a place from a link: the name can be fixed before it's used */
+        got.innerHTML = `<div class="rp-got"><label class="small muted">Name<input id="rp-name" maxlength="80" value="${esc(p.name && p.name !== 'Shared place' ? p.name : '')}" placeholder="e.g. Netarhat"></label>
+            <p class="small muted">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}${rtDist(p) ? ' · ' + esc(rtDist(p)) + ' away' : ''}</p><button type="button" class="btn block" data-x="ok">Use this place</button></div>`;
+        const nm = got.querySelector('#rp-name');
+        got.querySelector('[data-x=ok]').onclick = () => { const n = nm.value.trim(); if (!n) { nm.focus(); return toast('Give the place a name', true); } done({ ...p, name: n }); };
+        if (!nm.value) nm.focus();
+        got.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    const use = text => busy(useB, async () => {
+        text = (text ?? link.value).trim(); if (!text) { link.focus(); return; }
+        link.value = text;
+        let r = null;
+        if (navHas('navParse')) { try { r = await RT().navParse({ text }); } catch { r = null; } }
+        if (!r || r.lat == null) r = planParse(text) || r;
+        if (r?.lat != null) return confirmPlace(r);
+        if (r?.q && navHas('placeSearch') && await rtPass()) {
+            try { const p = await RT().placeFind({ q: r.q, token: rto.token, ...rtHere() }); rto.token = null; if (p?.lat != null) return confirmPlace({ ...p, name: r.name || p.name }); } catch { rto.token = null; }
+        }
+        got.innerHTML = `<p class="small muted rt-msg">${/goo\.gl|share\.google/i.test(text) && !navHas('navParse') ? 'Short links work in the RWB app from Google Play. Here, open the link and copy the long one, or type the place as 22.57, 88.36.' : "Couldn't find a place in that. Try a Google Maps link or 22.57, 88.36."}</p>`;
+    });
+    useB.onclick = () => use();
+    link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(); } });
+    link.addEventListener('paste', () => setTimeout(() => use(), 60));   /* pasting is enough: no need to tap Use */
+    return { use };
+}
+/* find one place: search (Play build: Google Places, file 115 passes) or enter a Google Maps link / WhatsApp location / "lat, lng" */
 function planFind(title, done, back, remove = null) {
     const canSearch = navHas('placeSearch');
     rto.q = ''; rto.seq++;
     openSheet(title, `${canSearch ? `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rp-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div><div id="rp-res" class="rt-list" aria-live="polite"></div>` : ''}
-        <p class="st-title">${canSearch ? 'Or paste' : 'Paste'} a map link</p>
-        <div class="rp-paste"><input id="rp-link" type="text" autocomplete="off" placeholder="Google Maps link, WhatsApp location or 22.57, 88.36" aria-label="Map link or location"><button type="button" class="btn sm" data-x="use">Use</button></div>
-        <div id="rp-got"></div>
+        ${linkBox(canSearch)}
         ${remove ? '<button type="button" class="btn ghost block" data-x="rm" style="margin-top:14px">Remove</button>' : ''}`, body => {
         body.querySelector('[data-x=rm]')?.addEventListener('click', remove);
-        const got = body.querySelector('#rp-got'), link = body.querySelector('#rp-link');
-        /* a place from a link: the name can be fixed before it's used */
-        const confirmPlace = p => {
-            got.innerHTML = `<div class="rp-got"><label class="small muted">Name<input id="rp-name" maxlength="80" value="${esc(p.name && p.name !== 'Shared place' ? p.name : '')}" placeholder="e.g. Netarhat"></label>
-                <p class="small muted">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}${rtDist(p) ? ' · ' + esc(rtDist(p)) + ' away' : ''}</p><button type="button" class="btn block" data-x="ok">Use this place</button></div>`;
-            const nm = got.querySelector('#rp-name');
-            got.querySelector('[data-x=ok]').onclick = () => { const n = nm.value.trim(); if (!n) { nm.focus(); return toast('Give the place a name', true); } done({ ...p, name: n }); };
-            if (!nm.value) nm.focus();
-        };
-        body.querySelector('[data-x=use]').onclick = ev => busy(ev.currentTarget, async () => {
-            const text = link.value.trim(); if (!text) { link.focus(); return; }
-            let r = null;
-            if (navHas('navParse')) { try { r = await RT().navParse({ text }); } catch { r = null; } }
-            if (!r || r.lat == null) r = planParse(text) || r;
-            if (r?.lat != null) return confirmPlace(r);
-            if (r?.q && canSearch && await rtPass()) {
-                try { const p = await RT().placeFind({ q: r.q, token: rto.token, ...rtHere() }); rto.token = null; if (p?.lat != null) return confirmPlace({ ...p, name: r.name || p.name }); } catch { rto.token = null; }
-            }
-            got.innerHTML = `<p class="small muted rt-msg">${/goo\.gl|share\.google/i.test(text) && !navHas('navParse') ? 'Short links work in the RWB app from Google Play. Here, open the link and copy the long one, or type the place as 22.57, 88.36.' : "Couldn't find a place in that. Try a Google Maps link or 22.57, 88.36."}</p>`;
-        });
+        const box = bindLinkBox(body, done);
         if (!canSearch) return;
         const q = body.querySelector('#rp-q'), res = body.querySelector('#rp-res'); let list = [];
         const draw = msg => { res.innerHTML = msg ? `<p class="small muted rt-msg">${esc(msg)}</p>` : list.map((p, i) => `<button type="button" class="rt-row" data-p="${i}"><span class="rt-ic">${PIN_ICON}</span><span class="rt-tx"><b>${esc(p.name)}</b><small>${esc([p.m != null ? distTxt(p.m) : '', p.addr].filter(Boolean).join(' · '))}</small></span></button>`).join(''); };
         const run = async again => {
             const text = q.value.trim(), my = ++rto.seq;
+            if (isLinkish(text)) { list = []; draw(''); box.use(text); return; }   /* a link typed in the search box: no Google search */
             if (text.length < 3) { list = []; draw(''); return; }
             res.innerHTML = SKEL(2);
             if (!await rtPass()) { if (my === rto.seq) draw(NAV_WHY[rto.why] || "Search isn't working right now. Paste a map link instead."); return; }

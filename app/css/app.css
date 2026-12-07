@@ -3503,3 +3503,7 @@ a.rw-st:active{background:rgba(255,255,255,.08)}
 .trk-stats .ts.tbtn:active{transform:scale(.97)}
 .trk-stats .ts.tbtn.on{border-color:var(--orange);background:color-mix(in srgb,var(--orange) 14%,var(--card))}
 .trk-stats .ts.tbtn.on small{color:var(--orange);font-weight:700}
+/* "Or enter a Google Maps link" box (Ride to, event destination, route start; 7 Dec 2026) */
+.rp-gotbox:empty{display:none}
+.rp-gotbox{margin-top:4px}
+.rt-search + .rt-cats + .rt-list + .st-title,.rt-list + .st-title{margin-top:14px}
