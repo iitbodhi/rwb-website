@@ -7528,10 +7528,15 @@ async function newestBuild() {
 const PLAY_LIVE = true, PLAY_URL = 'https://play.google.com/store/apps/details?id=in.roninwb.twa';
 /* which RWB Android app this is: "play" (from the Play Store) or "web" (the APK from roninwb.in) */
 let nativeInfoP = null;
-const nativeInfo = () => nativeInfoP ??= (async () => { try { return await RwbTrack().info(); } catch { return { channel: 'web' }; } })();
+/* Dec 7 2026: a call that ran before the plugin list existed failed, the 'web' answer was kept, and every Play copy showed
+   "RWB is now on Google Play". A failed check is never kept now, and the Play-or-APK blocker only trusts a real answer. */
+const nativeInfo = () => nativeInfoP ??= (async () => {
+    for (let i = 0; i < 3; i++) { try { const r = await RwbTrack().info(); if (r?.channel) return r; } catch { /* try again */ } await new Promise(ok => setTimeout(ok, 300)); }
+    nativeInfoP = null; return { channel: 'web', failed: true };
+})();
 async function nativeOutdated() {
     if (!NATIVE) return false;
-    if (PLAY_LIVE && (await nativeInfo()).channel !== 'play') return true;   /* the old APK copy: move to the Play Store version */
+    { const ni = await nativeInfo(); if (PLAY_LIVE && !ni.failed && ni.channel !== 'play') return true; }   /* the old APK copy: move to the Play Store version */
     if ((await nativeInfo()).channel === 'play') {
         /* Play Store app: only when the Play Store actually has the newer version (it can take a day to be approved) */
         try { const r = await RwbTrack().playUpdate({ start: false }); return !!r?.available; } catch { return false; }
@@ -7544,7 +7549,7 @@ async function updateCheck() { if (NATIVE && !document.body.classList.contains('
 async function nativeBlocker(web = false) {
     const play = !web && NATIVE && (await nativeInfo()).channel === 'play';
     if (play) return playBlocker();
-    if (!web && NATIVE && PLAY_LIVE) return moveToPlayBlocker();
+    if (!web && NATIVE && PLAY_LIVE) { if ((await nativeInfo()).failed) return; return moveToPlayBlocker(); }
     if (web && PLAY_LIVE) return playGetBlocker();
     tabbar.hidden = true; document.body.dataset.route = 'gate'; document.body.classList.add('blocked');
     const html = `<div class="blocker" role="alertdialog" aria-modal="true" aria-labelledby="blk-h"><div class="blk-card">
@@ -9376,8 +9381,8 @@ function appLink(url) {
    notifications through Firebase (with the SOS siren channel), Google sign-in through the browser,
    the Back button, links to WhatsApp / phone / Maps, and background location for Track. */
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
-if (NATIVE) nativeInfo().then(i => { if (i?.car === false) NO_CAR = true; }).catch(() => {});
 const nativePlugins = {};
+if (NATIVE) nativeInfo().then(i => { if (i?.car === false) NO_CAR = true; }).catch(() => {});
 if (NATIVE) nativeInfo().then(i => { PLAY_APP = i?.channel === 'play'; }).catch(() => {});
 function Native(name) { if (!NATIVE) return null; try { return nativePlugins[name] ??= capRegister(name); } catch (e) { console.error(e); return null; } }
 const FCM_KEY = 'rwb-fcm';
