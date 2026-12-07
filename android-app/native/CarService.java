@@ -461,12 +461,12 @@ public class CarService extends CarAppService {
         public Template onGetTemplate() {
             CarContext c = getCarContext();
             if (!CarApi.signedIn(c)) {
-                return new MessageTemplate.Builder("When it's safe to look at your phone (stopped, not riding), open the RWB App there and sign in. Then come back here.")
+                return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App there and sign in. Then come back here.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             if (!RwbNav.termsOk(c)) {
-                return new MessageTemplate.Builder("When it's safe to look at your phone (stopped, not riding), open the RWB App there and accept Google's navigation terms once. The riders list works now.")
+                return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App there and accept Google's navigation terms once. The riders list works now.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build())
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
