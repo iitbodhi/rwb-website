@@ -500,7 +500,15 @@ public class CarService extends CarAppService {
                     invalidate();
                 })).build())
                 .build();
-            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(strip.build()).setMapActionStrip(mapStrip);
+            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setMapActionStrip(mapStrip);
+            /* the lineup's buttons when a rider is picked; if Android Auto refuses coloured buttons up there, plain ones,
+               and the usual row if even that fails (never an error screen) */
+            boolean set = false;
+            for (int pass = 0; pass < 2 && !set; pass++) {
+                try { ActionStrip ls = lineStrip(c, v, pass == 0); if (ls != null) { t.setActionStrip(ls); set = true; } else break; }
+                catch (Throwable ignored) { }
+            }
+            if (!set) t.setActionStrip(strip.build());
             if (RwbNav.active() && navStarted) {
                 NavInfo i = RwbNav.info;
                 t.setNavigationInfo(routing(c, i));
@@ -669,6 +677,37 @@ public class CarService extends CarAppService {
             for (CarApi.Rider r : ordered(CarApi.cache, here(getCarContext()))) if (!r.me) l.add(r);
             return l;
         }
+        /** Identical to the phone's name card (Bodhi, 7 Dec 2026: "no one has to learn new things"): a rider picked →
+            Call · Ride to (Go help for SOS) · ✕; everyone → All riders · My view. Android Auto allows no buttons drawn on the
+            map, so they take the top row while the card shows. */
+        private ActionStrip lineStrip(CarContext c, CarApi.View v, boolean colour) {
+            if (lineAll) return new ActionStrip.Builder()
+                .addAction(keep(c, new Action.Builder().setTitle("All riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c)))).build())
+                .addAction(keep(c, tint(c, new Action.Builder().setTitle("My view").setOnClickListener(this::follow), colour, false)).build())
+                .build();
+            CarApi.Rider r = lineId == 0 || v == null ? null : v.find(lineId);
+            if (r == null) return null;
+            ActionStrip.Builder b = new ActionStrip.Builder();
+            final String phone = r.phone; final String nm = r.name; final double lat = r.lat, lng = r.lng; final long follow = r.sos ? 0 : r.id;
+            if (phone != null && !phone.isEmpty()) b.addAction(keep(c, new Action.Builder().setTitle("Call").setIcon(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> {
+                try { c.startCarApp(new Intent(Intent.ACTION_DIAL, Uri.parse(CarApi.tel(phone)))); }
+                catch (Exception e) { CarToast.makeText(c, "Couldn't start the call", CarToast.LENGTH_SHORT).show(); }
+            })).build());
+            Runnable go = () -> navigate(c, nm, lat, lng, follow, () -> { follow(); askShareAfterStart(c); });
+            Action.Builder ride = new Action.Builder().setTitle(r.sos ? "Go help" : "Ride to").setOnClickListener(() -> {
+                if (RwbNav.active()) getScreenManager().push(new RideToAsk(c, nm, r.sos, go)); else go.run();   /* like the phone: ask only when it replaces a trip */
+            });
+            b.addAction(keep(c, tint(c, ride, colour, r.sos)).build());
+            b.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_close)).setOnClickListener(this::follow)).build());
+            return b.build();
+        }
+        private static Action.Builder tint(CarContext c, Action.Builder b, boolean colour, boolean red) {
+            if (!colour) return b;
+            if (!red) return primary(c, b);
+            try { b.setBackgroundColor(RED); } catch (Throwable ignored) { }
+            try { if (c.getCarAppApiLevel() >= 4) b.setFlags(Action.FLAG_PRIMARY); } catch (Throwable ignored) { }
+            return b;
+        }
         private void nextRider() {
             List<CarApi.Rider> l = lineup();
             if (l.isEmpty()) { CarToast.makeText(getCarContext(), CarApi.cache != null && CarApi.cache.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing right now", CarToast.LENGTH_SHORT).show(); return; }
@@ -682,6 +721,7 @@ public class CarService extends CarAppService {
             else { lineAll = false; CarApi.Rider r = l.get(next); lineId = r.id; frameRider(r); }
             showLine(l);
             backSoon();
+            invalidate();   /* the top row shows this rider's Call · Ride to · ✕ */
         }
         private void frameRider(CarApi.Rider r) {
             if (gmap == null) return;
@@ -696,10 +736,11 @@ public class CarService extends CarAppService {
         private void showLine(List<CarApi.Rider> l) {
             if (chip == null) return;
             CarApi.Rider r = lineId == 0 ? null : CarApi.cache == null ? null : CarApi.cache.find(lineId);
-            if (lineAll || r == null) { chipText("Everyone · " + l.size() + (l.size() == 1 ? " rider" : " riders"), 0xFFF0712F); return; }
+            if (lineAll || r == null) { chipText("Everyone · " + l.size() + " riders sharing on Track", 0xFFF0712F); return; }
             int idx = 0; for (int k = 0; k < l.size(); k++) if (l.get(k).id == r.id) { idx = k; break; }
             float m = metres(here(getCarContext()), r);
-            String t = r.name + (r.sos ? " · SOS" : "") + (m < 0 ? "" : " · " + kmTxt(m)) + " · " + status(r, CarApi.cache != null && CarApi.cache.fam) + "   " + (idx + 1) + "/" + l.size();
+            String t = r.name + (r.sos ? " · SOS" : "") + (m < 0 ? "" : " · " + kmTxt(m) + " away") + " · " + status(r, CarApi.cache != null && CarApi.cache.fam)
+                + (r.event != null && !r.sos ? " · " + r.event : "") + "   " + (idx + 1) + "/" + l.size();
             chipText(t, r.sos ? 0xFFE53935 : r.moving() ? 0xFF2E9E4F : 0xFFF0A020);
         }
         /** split screen, nothing picked: "4 riders · Gourab 7.1 km" (hidden on the full screen: the Riders button says it) */
@@ -794,7 +835,7 @@ public class CarService extends CarAppService {
         @SuppressLint("MissingPermission")
         private void follow() {
             backH.removeCallbacks(backRun);
-            if (lineId != 0 || lineAll) { lineId = 0; lineAll = false; if (chip != null) chip.setVisibility(android.view.View.GONE); }
+            if (lineId != 0 || lineAll) { lineId = 0; lineAll = false; if (chip != null) chip.setVisibility(android.view.View.GONE); invalidate(); }
             showSummary();
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
@@ -955,6 +996,22 @@ public class CarService extends CarAppService {
                 l.addItem(row.build());
             }
             return t.setSingleList(l.build()).build();
+        }
+    }
+
+    /* "Ride to Gourab instead of <place>?" (same question as the phone; only when a trip is on) */
+    static final class RideToAsk extends Screen {
+        private final String name; private final boolean sos; private final Runnable go;
+        RideToAsk(CarContext c, String name, boolean sos, Runnable go) { super(c); this.name = name; this.sos = sos; this.go = go; }
+        @NonNull @Override public Template onGetTemplate() {
+            CarContext c = getCarContext();
+            String now = RwbNav.destName != null && !RwbNav.destName.isEmpty() ? " instead of " + RwbNav.destName : "";
+            Action.Builder yes = new Action.Builder().setTitle((sos ? "Go help " : "Ride to ") + name).setOnClickListener(() -> { getScreenManager().pop(); go.run(); });
+            return new MessageTemplate.Builder(sos ? "Directions to where they asked for help." : "Directions follow " + name + " as they ride.")
+                .setTitle("Ride to " + name + now + "?").setHeaderAction(Action.BACK)
+                .addAction(sos ? yes.setBackgroundColor(RED).setFlags(Action.FLAG_PRIMARY).build() : primary(c, yes).build())
+                .addAction(new Action.Builder().setTitle("Not now").setOnClickListener(() -> getScreenManager().pop()).build())
+                .build();
         }
     }
 
