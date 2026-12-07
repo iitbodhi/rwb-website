@@ -277,7 +277,7 @@ public class CarService extends CarAppService {
     static void navigate(CarContext c, String name, double lat, double lng, long riderId, String placeId, String routeToken, JSONArray stops, Runnable started) {
         CarApi.View v = CarApi.cache;
         if (v != null && !v.navOn) { googleMaps(c, lat, lng, "Opening Google Maps"); return; }
-        if (!RwbNav.termsOk(c)) { googleMaps(c, lat, lng, "Open the RWB App on your phone once to turn on RWB navigation"); return; }
+        if (!RwbNav.termsOk(c)) { googleMaps(c, lat, lng, "When it's safe, open the RWB App on your phone once to turn on RWB navigation"); return; }
         CarToast.makeText(c, "Finding a route to " + name + "…", CarToast.LENGTH_SHORT).show();
         RwbNav.start(c, name, lat, lng, riderId, placeId, routeToken, stops, (ok, why) -> {
             if (ok) { if (started != null) started.run(); return; }
@@ -461,12 +461,12 @@ public class CarService extends CarAppService {
         public Template onGetTemplate() {
             CarContext c = getCarContext();
             if (!CarApi.signedIn(c)) {
-                return new MessageTemplate.Builder("Open the RWB App on your phone and sign in. Then come back here.")
+                return new MessageTemplate.Builder("When it's safe to look at your phone (stopped, not riding), open the RWB App there and sign in. Then come back here.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             if (!RwbNav.termsOk(c)) {
-                return new MessageTemplate.Builder("Open the RWB App on your phone and accept Google's navigation terms once. The riders list works now.")
+                return new MessageTemplate.Builder("When it's safe to look at your phone (stopped, not riding), open the RWB App there and accept Google's navigation terms once. The riders list works now.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build())
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
@@ -1265,7 +1265,7 @@ public class CarService extends CarAppService {
         String why = o.optString("why", o.optString("error", ""));
         return "month".equals(why) || "off".equals(why) ? "RWB search is resting for this month. Use Google Maps"
             : "rider".equals(why) ? "That's today's RWB search limit. Use Google Maps"
-            : "signin".equals(why) ? "Open the RWB App on your phone and sign in"
+            : "signin".equals(why) ? "When it's safe, open the RWB App on your phone and sign in"
             : "net".equals(why) ? "No internet" : "Search isn't working right now";
     }
     static NavPlaces.Place placeOf(JSONObject o) {
@@ -1515,7 +1515,7 @@ public class CarService extends CarAppService {
         private void yes() {
             final CarContext c = getCarContext();
             h.removeCallbacks(away);
-            if (!hasLocation(c)) { CarToast.makeText(c, "Allow location for RWB on your phone first", CarToast.LENGTH_LONG).show(); return; }
+            if (!hasLocation(c)) { CarToast.makeText(c, "When it's safe, allow location for RWB on your phone", CarToast.LENGTH_LONG).show(); return; }
             busy = true; invalidate();
             try {
                 CurrentLocationRequest req = new CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY)
@@ -1535,13 +1535,13 @@ public class CarService extends CarAppService {
             } catch (Exception ignored) { }
             CarApi.call(c, "start", a, o -> {
                 String key = o.optString("key", null); long until = o.optLong("until", 0);
-                if (o.has("error") || key == null || until == 0) { fail("net".equals(o.optString("error")) ? "No internet. Try again" : "Couldn't start sharing. Try on your phone"); return; }
+                if (o.has("error") || key == null || until == 0) { fail("net".equals(o.optString("error")) ? "No internet. Try again" : "Couldn't start sharing. When it's safe, try on your phone"); return; }
                 try {
                     TrackService.start(c, CarApi.url(c), CarApi.anon(c), key, until);
                     CarToast.makeText(c, "Sharing your live location on the RWB App", CarToast.LENGTH_LONG).show();
                 } catch (Exception e) {
                     CarApi.call(c, "stop", null, x -> { });
-                    fail("Open the RWB App on your phone to share");
+                    fail("When it's safe, open the RWB App on your phone to share");
                     return;
                 }
                 if (CarApi.cache != null) CarApi.cache.myUntil = until;
