@@ -7688,7 +7688,7 @@ function shareSheet(eventId = null, eventTitle = '') {
         if (rtBox) RT().navGet().then(r => {
             if (!rtBox.isConnected) return;
             const d = r?.dest, back = () => shareSheet(eventId, eventTitle);
-            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>${d.routeVia && Date.now() - (d.routeAt || 0) < RT_FRESH ? `via ${esc(d.routeVia)} · ` : ''}Ready for your bike screen · Change</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
+            rtBox.innerHTML = d ? `<div class="rt-row rt-set"><span class="rt-ic">${PIN_ICON}</span><button type="button" class="rt-tx rt-open" data-x="rt"><b>Ride to ${esc(d.name)}</b><small>${d.routeVia && Date.now() - (d.routeAt || 0) < RT_FRESH ? `via ${esc(d.routeVia)} · ` : ''}${NO_CAR ? 'Change' : 'Ready for your bike screen · Change'}</small></button><button type="button" class="rt-x" data-x="rtx" aria-label="Remove">✕</button></div>`
                 : `<button type="button" class="rt-row" data-x="rt"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Ride to…</b><small>Pick where you're riding</small></span></button>`;
             rtBox.querySelector('[data-x=rt]').onclick = () => rideToSheet(back);
             const x = rtBox.querySelector('[data-x=rtx]'); if (x) x.onclick = () => RT().navClear({}).catch(() => {}).then(back);
@@ -7806,6 +7806,10 @@ function layersSheet() {
    or opens in Google Maps on the phone. Every search box asks the server for a pass first (file 115, monthly cap). */
 const rtDemo = () => { try { return !NATIVE && localStorage.getItem('rwb-demo-rideto') === '1'; } catch { return false; } };   /* browser preview of the screens */
 const navHas = m => rtDemo() || (NATIVE && !!(window.Capacitor?.PluginHeaders || []).find(h => h.name === 'RwbTrack')?.methods?.some(x => x.name === m));
+/* phone-only builds (android-app/android-auto.txt = off, Dec 7 2026: out on Play while Google reviews the car screen) have
+   no bike screen: RwbTrack.info() says car:false, so "bike screen" buttons and lines hide. Older builds don't say: car. */
+let NO_CAR = false;
+const bikeHas = m => navHas(m) && !NO_CAR;
 const RT_DEMO = [{ placeId: 'd1', name: 'Gangtok', addr: 'Sikkim', m: 586000, lat: 27.3314, lng: 88.6138 }, { placeId: 'd2', name: 'Gangtok MG Marg', addr: 'Gangtok, Sikkim', m: 587000, lat: 27.3289, lng: 88.6122 },
     { placeId: 'd3', name: 'Ganga Sagar', addr: 'Sagar Island, West Bengal', m: 98000, lat: 21.6355, lng: 88.0753 }];
 const rtStore = { dest: null, recent: [{ name: 'Digha Sea Beach', addr: 'Digha, West Bengal', lat: 21.6266, lng: 87.5074 }, { name: 'Mandarmani', addr: 'Purba Medinipur, West Bengal', lat: 21.6633, lng: 87.6939 }] };
@@ -7862,7 +7866,7 @@ async function rideToSheet(after) {
     openSheet('Ride to', `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rt-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div>
         ${canNear ? `<div class="rt-cats" role="group" aria-label="Nearby">${RT_CATS.map(([k, t]) => `<button type="button" class="rt-cat" data-cat="${k}"><span class="rt-cic">${RT_KIND[k]}</span>${esc(t)}</button>`).join('')}</div>` : ''}
         <div id="rt-res" class="rt-list" aria-live="polite"></div>
-        ${dest ? `<p class="st-title">Ready for your bike screen</p><div class="rt-list">${row(dest, 0, 'd')}</div>` : ''}
+        ${dest ? `<p class="st-title">${NO_CAR ? 'Saved place' : 'Ready for your bike screen'}</p><div class="rt-list">${row(dest, 0, 'd')}</div>` : ''}
         ${recent.length ? `<p class="st-title">Recent</p><div class="rt-list">${recent.map((p, i) => row(p, i, 'r')).join('')}</div>` : ''}`, body => {
         const q = body.querySelector('#rt-q'), res = body.querySelector('#rt-res');
         let list = [];
@@ -7938,7 +7942,7 @@ function rideToCard(p, after) {
     const d = rtDist(p), canRoute = navHas('navRoutes');
     openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
         ${canRoute ? `<div class="rt-routes"><p class="st-title">Pick a route</p><div class="rt-rbody">${SKEL(2)}</div></div>` : ''}
-        <div class="rt-acts">${navHas('navPhone') ? `<button type="button" class="btn" data-x="phone">${RT_ICON} Start ride</button>` : ''}<button type="button" class="btn${navHas('navPhone') ? ' ghost' : ''}" data-x="bike">Send to bike screen</button>
+        <div class="rt-acts">${navHas('navPhone') ? `<button type="button" class="btn" data-x="phone">${RT_ICON} Start ride</button>` : ''}${NO_CAR && navHas('navPhone') ? '' : `<button type="button" class="btn${navHas('navPhone') ? ' ghost' : ''}" data-x="bike">Send to bike screen</button>`}
         ${navHas('navPhone') ? '' : '<button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button>'}</div>`, body => {
         let routes = [], sel = 0, origin = null, lines = [];
         const box = body.querySelector('.rt-rbody');
@@ -7971,7 +7975,7 @@ function rideToCard(p, after) {
             const was = p.routeVia ? routes.findIndex(x => x.via === p.routeVia) : -1; if (was > 0) sel = was;   /* the one picked before */
             draw();
         }).catch(e => { if (box.isConnected) note((RT_WHY[e?.code] || "Couldn't get routes right now.") + (isAdmin() && e?.message && !RT_WHY[e?.code] ? ` (${e.message})` : '')); });
-        body.querySelector('[data-x=bike]').onclick = async () => {
+        const bikeB = body.querySelector('[data-x=bike]'); if (bikeB) bikeB.onclick = async () => {
             const r = routes[sel];
             const route = r?.token ? { routeToken: r.token, routeText: `${durTxt(r.s * 1000)} · ${distTxt(r.m)}${r.via ? ' · via ' + r.via : ''}`, routeVia: r.via || '', routePoly: r.poly || '', routeM: r.m || 0, routeS: r.s || 0,
                 ...(origin ? { routeLat: origin.lat, routeLng: origin.lng } : {}), routeAt: Date.now() } : {};
@@ -8638,7 +8642,7 @@ function ridePlanSec(e) {
     if (!has) return edit ? `<section class="section"><div class="evt-whohead"><h2>Ride to</h2></div><button class="card tap rp-empty" data-act="plan-edit"><span class="rt-ic">${RT_ICON}</span><span class="rt-tx"><b>Set where the ride goes</b><small>Riders get directions in the RWB app</small></span><span class="chev">›</span></button></section>` : '';
     if (!live || past) return '';
     const d = p?.dest || { name: e.location || 'Event location' };
-    const phone = !fam && navHas('navPhone'), bike = !fam && navHas('navPlan');
+    const phone = !fam && navHas('navPhone'), bike = !fam && bikeHas('navPlan');
     return `<section class="section"><div class="evt-whohead rp-head"><h2>Ride to</h2>${edit ? `<button class="btn sm ghost" data-act="plan-edit">${p ? 'Change' : 'Set'}</button>` : ''}</div>
         <div class="card rp-card"><div class="rp-dest"><span class="rp-n end">${FLAG_ICON}</span><span class="rt-tx"><b>${esc(d.name)}</b>${d.addr ? `<small>${esc(d.addr)}</small>` : ''}</span></div>
             ${routeRow(e, p, edit)}
@@ -8674,7 +8678,7 @@ function phoneGo(p, e = null) {
 }
 function planShare(e) {
     const p = planOf(e), d = p?.dest;
-    const text = `🧭 *${e.title}*\n🗓 ${evtWhen(e)}\n🏁 Ride to ${d?.name || e.location || ''}${d ? `\n🗺 ${destUrl(d)}` : e.map_url ? `\n🗺 ${e.map_url}` : ''}\n\n👉 Directions in the RWB App (phone and bike screen): https://roninwb.in/app/#events/${e.id}`;
+    const text = `🧭 *${e.title}*\n🗓 ${evtWhen(e)}\n🏁 Ride to ${d?.name || e.location || ''}${d ? `\n🗺 ${destUrl(d)}` : e.map_url ? `\n🗺 ${e.map_url}` : ''}\n\n👉 Directions in the RWB App: https://roninwb.in/app/#events/${e.id}`;
     openWA(waShare(text));
 }
 /* a pasted link or "lat, lng" read on the phone (browsers and older builds; the Play build also follows short links) */
@@ -9365,6 +9369,7 @@ function appLink(url) {
    notifications through Firebase (with the SOS siren channel), Google sign-in through the browser,
    the Back button, links to WhatsApp / phone / Maps, and background location for Track. */
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+if (NATIVE) nativeInfo().then(i => { if (i?.car === false) NO_CAR = true; }).catch(() => {});
 const nativePlugins = {};
 if (NATIVE) nativeInfo().then(i => { PLAY_APP = i?.channel === 'play'; }).catch(() => {});
 function Native(name) { if (!NATIVE) return null; try { return nativePlugins[name] ??= capRegister(name); } catch (e) { console.error(e); return null; } }

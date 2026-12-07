@@ -68,15 +68,22 @@ m = m.replace(/(<application[^>]*>)/, `$1
         <service android:name=".RwbMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>`);
-// Android Auto: RWB Track in the car, a navigation app (CarService.java + Google's Navigation SDK, RwbNav.java)
-if (!m.includes('androidx.car.app.CarAppService')) {
+// Android Auto: RWB Track in the car, a navigation app (CarService.java + Google's Navigation SDK, RwbNav.java).
+// android-auto.txt = "off" (Dec 7 2026): a phone-only build. Play reviews every Production release that declares an
+// Android Auto app against the car rules (days to weeks), so the phone features (Ride to, Start ride on phone, Google's
+// map on Track…) can go out first without the car screen. Everything else is the same build; NavInfoService stays
+// (phone directions' voice reads its steps). "on" puts the car screen back.
+const CAR = !/^\s*off\b/i.test(fs.existsSync(path.join(root, 'android-auto.txt')) ? read(path.join(root, 'android-auto.txt')) : 'on');
+console.log('patch-android: Android Auto ' + (CAR ? 'ON (car screen included)' : 'OFF (phone-only build)'));
+if (!m.includes('.NavInfoService"')) m = m.replace('</application>', `    <service android:name=".NavInfoService" android:exported="false" />
+    </application>`);
+if (CAR && !m.includes('androidx.car.app.CarAppService')) {
   m = m.replace('</application>', `    <service android:name=".CarService" android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
-        <service android:name=".NavInfoService" android:exported="false" />
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
     </application>`);
@@ -119,6 +126,7 @@ const copyDir = (from, to) => { for (const e of fs.readdirSync(from, { withFileT
   const a = path.join(from, e.name), b = path.join(to, e.name);
   if (e.isDirectory()) copyDir(a, b); else { fs.mkdirSync(to, { recursive: true }); fs.copyFileSync(a, b); } } };
 copyDir(path.join(root, 'res'), res);
+if (!CAR) fs.rmSync(path.join(res, 'xml', 'automotive_app_desc.xml'), { force: true });   /* phone-only: nothing that says "car app" */
 // the start-up picture: the RWB club logo on dark (the intro then plays Daybreak / Nightfall) instead of Capacitor's
 (function splash(dir) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
   const f = path.join(dir, e.name);

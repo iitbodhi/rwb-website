@@ -337,6 +337,11 @@ public class TrackPlugin extends Plugin {
             r.put("build", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : (long) pi.versionCode);
             r.put("version", pi.versionName);
         } catch (Exception ignored) { }
+        /* car: is the Android Auto screen in this build? (phone-only builds leave CarService out of the manifest) */
+        boolean car;
+        try { getContext().getPackageManager().getServiceInfo(new android.content.ComponentName(getContext(), CarService.class), 0); car = true; }
+        catch (Exception e) { car = false; }
+        r.put("car", car);
         try {
             String inst = Build.VERSION.SDK_INT >= 30 ? getContext().getPackageManager().getInstallSourceInfo(getContext().getPackageName()).getInstallingPackageName()
                 : getContext().getPackageManager().getInstallerPackageName(getContext().getPackageName());
