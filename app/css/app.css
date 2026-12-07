@@ -3498,3 +3498,8 @@ a.rw-st:active{background:rgba(255,255,255,.08)}
 /* Auto odometer (file 123, Dec 7 2026): km ridden on Track since the last reading, a green dot like a live tally */
 .od-sub .od-auto,.rw-odo .od-sub b.od-auto{display:inline-flex;align-items:center;gap:5px;color:#3fbf7f;font:700 .72rem/1.3 var(--body);flex:none}
 .od-sub .od-auto::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+/* Track stat tiles are buttons (7 Dec 2026): tap = fit / show only those riders; the chosen one glows orange */
+.trk-stats .ts.tbtn{font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background-color .15s}
+.trk-stats .ts.tbtn:active{transform:scale(.97)}
+.trk-stats .ts.tbtn.on{border-color:var(--orange);background:color-mix(in srgb,var(--orange) 14%,var(--card))}
+.trk-stats .ts.tbtn.on small{color:var(--orange);font-weight:700}

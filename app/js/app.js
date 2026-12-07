@@ -8113,7 +8113,7 @@ async function viewTrack() {
         <div id="trk-list" class="trk-list">${SKEL(3)}</div>
         <div id="trk-rides" class="trk-list trk-rides"></div></section>`;
     actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-sos': () => sosSheet(), 'trk-team': () => teamSheet(),
-        'trk-all': () => setFilter(null), 'trk-ev': el => setFilter(Number(el.dataset.e)), 'trk-rider': el => openRider(el.dataset.k), 'trk-fit': () => { trkFollow(null); fitAll(true); },
+        'trk-all': () => setFilter(null), 'trk-ev': el => setFilter(Number(el.dataset.e)), 'trk-rider': el => openRider(el.dataset.k), 'trk-fit': () => { trkFollow(null); fitAll(true); }, 'trk-tile': el => trkTile(el.dataset.t),
         'trk-me': () => centreMe(), 'trk-layers': () => layersSheet(), 'trk-full': () => trkFull(), 'trk-zin': () => trk.map?.zoomIn(), 'trk-zout': () => trk.map?.zoomOut(),
         'trk-unfollow': () => trkFollow(null), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
     $('#trk-box').addEventListener('click', e => {   /* full screen: the box sits outside the page, so its buttons need their own listener */
@@ -8121,7 +8121,7 @@ async function viewTrack() {
         const el = e.target.closest('[data-act]'), fn = el && actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
     });
     trk.fullAt = 0; trk.posAt = 0; trk.listAt = 0; trk.noPos = false;
-    trk.fitted = false; trk.sosFocused = false; trk.focus = null; trk.follow = null; trk.markers.clear(); trk.sosMarkers.clear(); trk.map = null; trk.meDot = null; trk.plans = null; trk.planSig = ''; trk.tiles = []; document.querySelectorAll('body > .trk-map-box').forEach(b => b.remove()); trk.boxHome = null; document.body.classList.remove('trk-full-on');
+    trk.fitted = false; trk.sosFocused = false; trk.focus = null; trk.follow = null; trk.only = null; trk.markers.clear(); trk.sosMarkers.clear(); trk.map = null; trk.meDot = null; trk.plans = null; trk.planSig = ''; trk.tiles = []; document.querySelectorAll('body > .trk-map-box').forEach(b => b.remove()); trk.boxHome = null; document.body.classList.remove('trk-full-on');
     trk.nmap = false;
     if (pmWant()) { try { await pmStart(); } catch (e) { pm.failed = true; console.warn('Google map', e); } }   /* Google's map (Play build), else Leaflet */
     if (!trk.nmap) pmStop();
@@ -8142,7 +8142,7 @@ async function viewTrack() {
     trk.sigTick = setInterval(() => { if (!location.hash.startsWith('#track')) return clearInterval(trk.sigTick); trackSignal(); hud(); }, 7000);
 }
 function setFilter(id) {
-    trk.filter = id || null; trk.fitted = false;
+    trk.filter = id || null; trk.fitted = false; trk.only = null; trk.listAt = 0;
     history.replaceState(history.state, '', id ? `#track/e${id}` : '#track');
     refreshTrack(true);
 }
@@ -8247,11 +8247,14 @@ async function refreshTrack(redraw, light) {
     let spread = 0; if (f && group.length > 1) group.forEach((a, i) => group.slice(i + 1).forEach(b => { spread = Math.max(spread, distM(a, b)); }));
     const ga = group.map(avgKmh).filter(Boolean), gm = group.filter(r => rState(r).k === 'move');
     const avg = ga.length ? Math.round(ga.reduce((s, v) => s + v, 0) / ga.length) : gm.length ? Math.round(gm.reduce((s, r) => s + kmhOf(r), 0) / gm.length) : 0;
-    const tile = (v, l) => `<span class="ts"><b>${v}</b><small>${l}</small></span>`;
+    /* the tiles are buttons (Bodhi, 7 Dec 2026): riders live = fit everyone; on the move / on RWB events = show only those
+       (map + list, tap again for everyone; one event on = open that ride); a ride's tiles fit the ride */
+    if (trk.only && !d.riders.some(trkOnly())) trk.only = null;
+    const tile = (v, l, t) => `<button type="button" class="ts tbtn${trk.only && trk.only === t ? ' on' : ''}" data-act="trk-tile" data-t="${t}"${trk.only === t ? ' aria-pressed="true"' : ''}><b>${v}</b><small>${l}</small></button>`;
     const stats = $('#trk-stats');
     if (stats) stats.innerHTML = !d.riders.length ? '' : f
-        ? tile(group.length, 'on this ride') + tile(group.length > 1 ? distTxt(spread) : '–', 'group spread') + tile(avg ? avg : '–', 'avg km/h')
-        : tile(d.riders.length, d.riders.length === 1 ? 'rider live' : 'riders live') + tile(moving.length, 'on the move') + tile(d.riders.filter(r => r.event_id).length, 'on RWB events');
+        ? tile(group.length, 'on this ride', 'ride') + tile(group.length > 1 ? distTxt(spread) : '–', 'group spread', 'ride') + tile(avg ? avg : '–', 'avg km/h', 'ride')
+        : tile(d.riders.length, d.riders.length === 1 ? 'rider live' : 'riders live', 'all') + tile(moving.length, 'on the move', 'move') + tile(d.riders.filter(r => r.event_id).length, 'on RWB events', 'event');
     /* the list: SOS, you, this ride's riders, then the closest */
     const here = trk.vfix || trk.last, near = r => (here ? distM(here, r) : 0);
     const sorted = [...d.riders].sort((a, b) => (b.me - a.me) || (!!b.mine - !!a.mine) || ((onEv(b) ? 1 : 0) - (onEv(a) ? 1 : 0)) || (here ? near(a) - near(b) : a.name.localeCompare(b.name)));
@@ -8262,10 +8265,11 @@ async function refreshTrack(redraw, light) {
             <span class="tr-meta">${r.sos ? 'SOS ' + timeAgo(r.at) : [st.k === 'move' ? (isFam() ? 'Moving' : '') : st.txt, here && !r.me ? distTxt(near(r)) + ' away' : '', km ? km + ' ridden' + (avgKmh(r) ? ` · avg ${avgKmh(r)} km/h` : '') : ''].filter(Boolean).join(' · ') || 'Live'}</span></span>
         ${st.k === 'move' && !isFam() ? `<span class="tr-spd"><b>${st.kmh}</b><small>km/h</small></span>` : '<span class="chev">›</span>'}</button>`; };
     const sosRows = d.sos.map(s => row({ ...s, k: 's' + s.id, sos: true })).join('');
-    const mainRows = sorted.filter(r => !f || r.me || onEv(r)).map(r => row({ ...r, k: 'r' + r.id })).join('');
+    const only = trkOnly();
+    const mainRows = sorted.filter(r => (!f || r.me || onEv(r)) && only(r)).map(r => row({ ...r, k: 'r' + r.id })).join('');
     const otherRows = f ? sorted.filter(r => !r.me && !onEv(r)).map(r => row({ ...r, k: 'r' + r.id })).join('') : '';
     if (!light || Date.now() - trk.listAt > 15000 || !$('#trk-list .trk-row')) { trk.listAt = Date.now();   /* quick refreshes (every 5 s) redraw the list only every 15 s */
-    $('#trk-list').innerHTML = sosRows + (mainRows || (f ? '<p class="small muted trk-empty">No one is sharing for this ride yet.</p>' : '')) + (otherRows ? `<h3 class="trk-sub">Also riding now</h3>${otherRows}` : ''); }
+    $('#trk-list').innerHTML = sosRows + (mainRows || (f ? '<p class="small muted trk-empty">No one is sharing for this ride yet.</p>' : trk.only === 'move' ? '<p class="small muted trk-empty">No one is moving right now.</p>' : '')) + (otherRows ? `<h3 class="trk-sub">Also riding now</h3>${otherRows}` : ''); }
     drawMarkers(d.riders, d.sos);
     drawPlans(d);
     drawMe(); hud();
@@ -8536,9 +8540,21 @@ async function ridePlay(rid, eid, skey) {
     setTimeout(() => { map.invalidateSize(); setPlay(true); }, 250);
 }
 
+/* the tile filter: 'move' = riders on the move, 'event' = riders on any RWB event, null = everyone */
+const trkOnly = () => trk.only === 'move' ? r => rState(r).k === 'move' : trk.only === 'event' ? r => !!r.event_id : () => true;
+function trkTile(t) {
+    const d = trk.data; if (!d) return;
+    trkFollow(null);
+    if (t === 'all' || t === 'ride') { trk.only = null; trk.listAt = 0; refreshTrack(true); fitAll(true); return; }
+    const evIds = [...new Set(d.riders.filter(r => r.event_id).map(r => r.event_id))];
+    if (t === 'event' && evIds.length === 1) { trk.only = null; setFilter(evIds[0]); return; }   /* one ride on: open it, like its chip */
+    if (!d.riders.some(t === 'move' ? r => rState(r).k === 'move' : r => !!r.event_id)) return;
+    trk.only = trk.only === t ? null : t; trk.listAt = 0;
+    refreshTrack(true); fitAll(true);
+}
 function fitAll(animate) {
     const map = trk.map, d = trk.data; if (!map || !d) return;
-    const group = trk.filter ? d.riders.filter(r => r.event_id === trk.filter) : d.riders;
+    const group = trk.filter ? d.riders.filter(r => r.event_id === trk.filter) : d.riders.filter(trkOnly());
     const pts = [...(group.length ? group : d.riders), ...d.sos].map(r => [r.lat, r.lng]);
     const here = trk.vfix || trk.last; if (here && (!trk.filter || !group.length)) pts.push([here.lat, here.lng]);
     if (!pts.length) { gpsFix(60000).then(p => { trk.last = p; map.setView([p.lat, p.lng], 13); }).catch(() => {}); return; }
