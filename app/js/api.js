@@ -266,6 +266,8 @@ async function supabaseApi(url, key) {
         myBikes: async () => must(await sb.from('member_bikes').select('slot, vrn, model, verified').eq('member_id', await myMemberId()).order('slot')),
         saveBike: async (slot, vrn, model, memberId = null) => must(await sb.rpc('save_bike', { p_slot: slot, p_vrn: vrn || '', p_model: model || null, p_member_id: memberId })),
         leaderboard: async () => must(await sb.rpc('odometer_leaderboard')),
+        /* setup file 123: the latest main-bike odometer reading + Track km ridden since it ({km, d, auto, since}); null before 123 */
+        odoAuto: async () => { const r = await sb.rpc('my_odo_auto'); if (r.error) { if (/could not find the function|PGRST202/i.test((r.error.message || '') + (r.error.code || ''))) return null; throw new Error(r.error.message); } return r.data; },
         boards: async () => must(await sb.rpc('warrior_boards')),
         warriorPeriod: async days => must(await sb.rpc('warrior_period', { p_days: days })),   /* setup file 87: every board for the last N days */
         centres: async () => must(await sb.from('service_centres').select('id,name,area,pincode').order('name')),
@@ -930,6 +932,11 @@ function demoApi() {
                 .map(([n, k, km, kmpl, sv, b], i) => ({ member_id: 100 + i, full_name: n, nickname: k, km, kmpl, services: sv, last_service: '2026-0' + (i + 3) + '-1' + i, bike: b, is_me: false }));
             if (me().show_on_leaderboard !== false) rows.push({ member_id: 1, full_name: me().full_name, nickname: me().nickname, avatar_url: me().avatar_url, km: myKm || null, kmpl: me().avg_kmpl ?? null, services: db.services.length, last_service: db.services.map(x => x.service_date).sort().at(-1) || null, bike: me().bike, is_me: true });
             return wait(rows);
+        },
+        async odoAuto() {   /* demo: 46 km on Track since the latest reading */
+            const m = me(), all = [...(m.odo_km && m.odo_date ? [[m.odo_km, m.odo_date]] : []), ...db.services.map(x => [x.odometer_km, x.service_date]), ...db.fuel.filter(f => (f.bike_slot ?? 1) === 1).map(f => [f.odometer_km, f.fill_date])]
+                .filter(x => x[0] > 0).sort((a, b) => b[1].localeCompare(a[1]) || b[0] - a[0]);
+            return wait(all.length ? { km: all[0][0], d: all[0][1], auto: 46 } : null);
         },
         async leaderboard() {
             const myKm = Math.max(0, me().odo_km || 0, ...db.fuel.map(f => f.odometer_km), ...db.services.map(x => x.odometer_km));

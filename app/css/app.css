@@ -3495,3 +3495,6 @@ a.rw-st:active{background:rgba(255,255,255,.08)}
 .rt-row .rt-m{flex:none;margin-left:auto;padding-left:8px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
 .rt-acts .btn svg{vertical-align:-3px;margin-right:4px}
 .rt-row .rt-tx{flex:1}
+/* Auto odometer (file 123, Dec 7 2026): km ridden on Track since the last reading, a green dot like a live tally */
+.od-sub .od-auto,.rw-odo .od-sub b.od-auto{display:inline-flex;align-items:center;gap:5px;color:#3fbf7f;font:700 .72rem/1.3 var(--body);flex:none}
+.od-sub .od-auto::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}

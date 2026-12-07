@@ -198,13 +198,14 @@ function wishSheet(people) {
 
 /* ---------- data loaders (cached until changed) ---------- */
 const load = {
-    services: async (force) => (state.services = !force && state.services || await api.services()),
-    fuel: async (force) => (state.fuel = !force && state.fuel || await api.fuel()),
+    services: async (force) => { if (force) state.odoAuto = undefined; return (state.services = !force && state.services || await api.services()); },   /* a new reading restarts the Track km */
+    fuel: async (force) => { if (force) state.odoAuto = undefined; return (state.fuel = !force && state.fuel || await api.fuel()); },
     bdays: async () => (state.bdays ??= isMod() ? await api.birthdays(isAdmin() ? 7 : 0).catch(() => []) : []),   /* birthdays: admins and coordinators only */
     listings: async (force) => { if (force) state.homeListings = null; return (state.listings = !force && state.listings || await api.listings()); },
     homeListings: async (force) => (state.homeListings = !force && state.homeListings || await api.homeListings()),   /* Home: a few posts, not the whole shop */
     news: async (force) => (state.news = !force && state.news || (await api.news().catch(() => [])).filter(n => !isFam() || n.kind === 'announcement')),   /* RWB FAM: admin announcements only */
     docs: async (force) => (state.docs = !force && state.docs || await api.docs().catch(() => [])),
+    odoAuto: async () => state.odoAuto !== undefined ? state.odoAuto : (state.odoAuto = await api.odoAuto().catch(() => null)),   /* setup file 123 */
     reminders: async () => state.reminders !== undefined ? state.reminders : (state.reminders = await api.myReminders().catch(() => [])),   /* null: setup file 62 not run yet */
     bikes: async (force) => {
         if (force || !state.myBikes) {
@@ -1082,12 +1083,17 @@ const ICON = {
 };
 const DOC_ICON = ICON.folder;
 
-/* the newest odometer reading: from whichever entry (service or fill-up) has the latest date */
-function latestOdo(services = [], fuel = []) {
+/* the newest odometer reading: from whichever entry (service or fill-up) has the latest date.
+   Auto odometer (file 123, Dec 7 2026, Bodhi): km ridden on Track since that reading are added (`auto`, `real` = the
+   typed number) when the server's reading is the same one (a reading still waiting offline gets no auto km yet).
+   `real` = true gives only the typed number (form prefills, so an estimate never becomes a fill-up's odometer). */
+function latestOdo(services = [], fuel = [], real = false) {
     const me = state.me || {}, manual = me.odo_km != null && me.odo_date ? [{ km: me.odo_km, d: me.odo_date, src: 'update', manual: true }] : [];
     const all = [...manual, ...services.map(s => ({ km: s.odometer_km, d: s.service_date, src: 'service' })), ...mainLogs(fuel).map(f => ({ km: f.odometer_km, d: f.fill_date, src: 'fill-up' }))]
         .filter(x => x.km > 0).sort((a, b) => b.d.localeCompare(a.d) || b.km - a.km);
-    return all[0] || null;
+    const r = all[0] || null, a = state.odoAuto;
+    if (!r || real || !a || !(a.auto >= 1) || Number(a.km) !== Number(r.km) || String(a.d).slice(0, 10) !== r.d) return r;
+    return { ...r, real: r.km, km: Number(r.km) + a.auto, auto: a.auto };
 }
 
 function odoSheet() {
@@ -1096,14 +1102,15 @@ function odoSheet() {
         ${scanBtn('Scan the dashboard')}
         <p class="small muted">Enter the km shown on your bike's odometer right now. It shows on Home and the leaderboard, and fills in by itself next time you add fuel or a service.</p>
         <label>Odometer (km)<input type="number" name="km" required min="0" max="2000000" inputmode="numeric" value="${cur?.km ?? ''}" autofocus></label>
-        ${cur ? `<p class="small muted">Last reading: ${km(cur.km)} on ${fmtDayMonth(cur.d)}</p>` : ''}
+        ${cur ? `<p class="small muted">Last reading: ${km(cur.real ?? cur.km)} on ${fmtDayMonth(cur.d)}${cur.auto ? ` · +${km(cur.auto)} on Track since` : ''}</p>` : ''}
         <button class="btn block">Save</button></form>`, body => {
         const f = body.querySelector('#of'); setTimeout(() => f.km.select(), 50);
         bindScan(body, 'odo', d => setField(f.km, d.odometer_km));
         f.onsubmit = async e => {
             e.preventDefault(); const v = Math.round(Number(f.km.value));
-            if (cur && v < cur.km && !await confirmBox(`${km(v)} is lower than your last reading (${km(cur.km)}). Save anyway?`)) return;
-            busy(e.submitter, async () => { const m = await api.updateMe({ odo_km: v, odo_date: todayISO() }); Object.assign(state.me, m || { odo_km: v, odo_date: todayISO() }); state.board = null; closeSheet(); render(); toast('Odometer updated'); });
+            const was = cur ? cur.real ?? cur.km : 0;
+            if (cur && v < was && !await confirmBox(`${km(v)} is lower than your last reading (${km(was)}). Save anyway?`)) return;
+            busy(e.submitter, async () => { const m = await api.updateMe({ odo_km: v, odo_date: todayISO() }); Object.assign(state.me, m || { odo_km: v, odo_date: todayISO() }); state.board = null; state.odoAuto = undefined; closeSheet(); render(); toast('Odometer updated'); });
         };
     });
 }
@@ -1115,7 +1122,7 @@ function syncKmpl(fuel) {
     Object.assign(state.me, { avg_kmpl: v, kmpl_tanks: t }); state.board = null; state.dir = null;
     api.updateMe({ avg_kmpl: v, kmpl_tanks: t }).catch(() => { /* boards catch up next time */ });
 }
-const currentOdo = () => latestOdo(state.services || [], state.fuel || [])?.km ?? '';
+const currentOdo = () => latestOdo(state.services || [], state.fuel || [], true)?.km ?? '';   /* the typed reading, never the Track estimate */
 
 /* ---------- next service, from the TVS Ronin service chart (owner's manual) ----------
    1st free: 750–1,000 km or 30–45 days · 2nd free: 5,500–6,000 km or 6 months · 3rd free: 11,500–12,000 km or 12 months
@@ -1163,7 +1170,7 @@ function cluster(services, fuel) {
         <button class="dial" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
             <svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="${R}" stroke-dasharray="${ARC} ${C}"/>
                 <circle class="fill" cx="60" cy="60" r="${R}" stroke-dasharray="${(ARC * p).toFixed(1)} ${C}"/></svg>
-            <div class="dial-read"><b>${odo ? odo.toLocaleString('en-IN') : '–'}</b><span>${last ? `km, ${last.manual ? 'updated' : `from your`} ${fmtDayMonth(last.d)}${last.manual ? '' : ' ' + last.src}` : 'tap to enter km'}</span><i class="dial-edit">Tap to update</i></div>
+            <div class="dial-read"><b>${odo ? odo.toLocaleString('en-IN') : '–'}</b><span>${last?.auto ? `km, +${km(last.auto)} on Track` : last ? `km, ${last.manual ? 'updated' : `from your`} ${fmtDayMonth(last.d)}${last.manual ? '' : ' ' + last.src}` : 'tap to enter km'}</span><i class="dial-edit">Tap to update</i></div>
         </button>
         ${alert || `<p class="cl-cap">${cap}</p>`}
         <div class="cl-row">
@@ -1367,7 +1374,7 @@ function rideWidget(services, fuel, ride) {
         <div class="rw-mid"><div class="rw-left"><div class="rw-top"><div class="grow"><b class="rw-name">${esc(rideTitle(ride))}</b><span class="rw-bike">${esc(state.me.bike || 'My bike')}${state.me.vrn ? ` · ${esc(state.me.vrn)}` : ''}</span></div></div>
             <button class="rw-odo" data-act="odo" aria-label="Odometer ${odo ? odo.toLocaleString('en-IN') + ' km' : 'not recorded yet'}. Tap to update">
             <span class="od-box">${wheels}<span class="od-km">km</span></span>
-            <span class="od-sub">${odoOldN ? `<b class="od-old">${odoOldN} days old</b>` : last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
+            <span class="od-sub">${last?.auto ? `<b class="od-auto">+${km(last.auto)} on Track</b>` : odoOldN ? `<b class="od-old">${odoOldN} days old</b>` : last ? `${last.manual ? 'Updated' : 'From ' + last.src} ${fmtDayMonth(last.d)}` : 'Tap to enter your km'}<i>Update ›</i></span></button>
             ${fl ? fuelGauge(fl) : ''}</div>
             ${ride?.parts === null ? '' : healthTacho(rst, 'rw-tacho')}</div>
         <div class="rw-pills">${pills.slice(0, 3).join('')}${pills.length > 3 ? `<a class="rw-pill more" href="#ride">+${pills.length - 3}</a>` : ''}</div>
@@ -1441,7 +1448,7 @@ function bindRideWidget() {
 
 /* --- My Ride screen --- */
 async function viewRide() {
-    const [services, fuel, ride] = await Promise.all([load.services(), load.fuel(), load.ride(true)]);
+    const [services, fuel, ride] = await Promise.all([load.services(), load.fuel(), load.ride(true), load.odoAuto()]);
     if (ride.parts === null) { app.innerHTML = top('My Ride') + `<div class="card empty"><b>My Ride isn't set up yet</b>An admin needs to run setup file 57 (my-ride.sql) in Supabase.</div>`; return; }
     const odo = latestOdo(services, fuel)?.km || 0, cur = curParts(ride.parts);
     const wear = WEAR.map(w => ({ w, p: cur.find(p => p.kind === 'wear' && p.part === w.key) }));
@@ -1662,7 +1669,7 @@ function profileTodo(m) {
     return `<a class="banner todo" href="#me"><span class="b-ico">${rules ? ICON.terms : ICON.profile}</span><span class="grow"><b>${rules ? 'Please agree to the RWB Terms & Conditions' : 'Complete your profile'}</b><span class="small muted">${rules && rest.length ? 'And add your ' + rest.join(', ') : rules ? 'Me → Terms & Conditions → Read & agree' : 'Add your ' + rest.join(', ')}</span></span>${ICON.chev}</a>`;
 }
 async function viewHome() {
-    const [services, fuel, , listings, docs, evd, ride] = await Promise.all([load.services(), load.fuel(), load.news().catch(() => []) /* for the bell's dot */, load.homeListings().catch(() => []), load.docs(), loadEvents().catch(() => null), load.ride().catch(() => ({ parts: null, name: '' }))]);
+    const [services, fuel, , listings, docs, evd, ride] = await Promise.all([load.services(), load.fuel(), load.news().catch(() => []) /* for the bell's dot */, load.homeListings().catch(() => []), load.docs(), loadEvents().catch(() => null), load.ride().catch(() => ({ parts: null, name: '' })), load.odoAuto()]);
     const nextEvt = evd ? evd.events.filter(e => e.status === 'live' && !evtPast(e) && new Date(e.starts_at) - Date.now() < 14 * 864e5)[0] : null;
     const docWarn = docs.map(d => ({ d, st: docStatus(d) })).filter(x => x.st.level === 'bad' || x.st.level === 'warn').sort((a, b) => a.st.days - b.st.days)[0];
     syncKmpl(fuel); whenIdle(() => syncReminders(services, fuel, ride));
@@ -7078,7 +7085,7 @@ function initOffline() {
 /* Fast start (Nov 28 2026): the first boot shows the data saved on the phone at once (offline.js) and checks the
    internet behind it; if anything changed, the screen is redrawn once with the new answers (no second download). */
 let firstBoot = true, bootRoute = '';
-const FRESH_KEYS = { services: null, fuel: null, bdays: null, listings: null, homeListings: null, news: null, docs: null, reminders: undefined, myBikes: null, ride: null, evd: null, board: null, dir: null, gps: null, pookieBoard: null };
+const FRESH_KEYS = { services: null, fuel: null, bdays: null, listings: null, homeListings: null, news: null, docs: null, reminders: undefined, odoAuto: undefined, myBikes: null, ride: null, evd: null, board: null, dir: null, gps: null, pookieBoard: null };
 window.addEventListener('rwb-fresh', e => {
     const names = e.detail?.names || [];
     const still = !$('dialog#sheet[open]') && location.hash === bootRoute && (window.scrollY || 0) < 80 && !document.body.classList.contains('blocked');

@@ -126,6 +126,8 @@ k: odometer, change km, wrong km, update kilometers, reading
 b: app
 Tap the big kilometre number (the dial) on Home, type what your bike's odometer shows and tap Save. Adding a fill-up or a service with the odometer also updates it.
 
+Auto odometer: the km you ride while sharing your live location on Track are added to your last odometer reading by themselves (Home shows "+N km on Track" in green under the odometer), so the odometer, Fuel left, the next service and My Ride health move without typing. It counts only rides you shared on Track (not rides without sharing, and it can't tell if you were a pillion or in a car), and GPS km can differ a little from the bike's odometer, so update it now and then: tap the odometer, the box already shows the estimate, change it to what your bike shows and Save. That reading becomes the new start. Fill-ups and services still need the real odometer from your dash (the form won't fill in the estimate). The Warriorboards use the odometer numbers you typed.
+
 ## My Ride: tracking parts wear (oil, chain, tyres, brake pads) and accessories
 k: parts tracker, wear parts, ride health, replace part, chain kit, brake pads due, my ride name
 b: app
