@@ -491,7 +491,7 @@ public class CarService extends CarAppService {
             strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_help)).setOnClickListener(() -> getScreenManager().push(new HelpScreen(c)))).build());
             ActionStrip mapStrip = new ActionStrip.Builder()
                 .addAction(Action.PAN)
-                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders)).setOnClickListener(this::fitRiders)).build())   /* show everyone (like the app's Track button) */
+                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders)).setOnClickListener(this::nextRider)).build())   /* the lineup: next rider, nearest first, then everyone, then you (Bodhi, 7 Dec 2026) */
                 .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow)).build())
                 /* voice directions on/off (Bodhi, 3 Dec 2026) */
                 .addAction(keep(c, new Action.Builder().setIcon(icon(c, RwbVoice.on(c) ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off)).setOnClickListener(() -> {
@@ -592,6 +592,12 @@ public class CarService extends CarAppService {
             speed = new SpeedBubble(getCarContext(), density);
             int sz = Math.round(SpeedBubble.SIZE * density);
             box.addView(speed, new FrameLayout.LayoutParams(sz, sz, Gravity.TOP | Gravity.START));
+            chip = new android.widget.TextView(getCarContext());
+            chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * density);
+            chip.setTypeface(Typeface.DEFAULT_BOLD); chip.setSingleLine(true); chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chip.setPadding(Math.round(14 * density), Math.round(7 * density), Math.round(14 * density), Math.round(7 * density));
+            chip.setElevation(4 * density); chip.setVisibility(android.view.View.GONE);
+            box.addView(chip, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
             presentation.setContentView(box);
             presentation.show();
             placeSpeed();
@@ -618,18 +624,118 @@ public class CarService extends CarAppService {
            out; the turn card and trip card float over the left side as in Google Maps. */
         private int surfW, surfH; private Rect stable, visible;
         @Override public void onStableAreaChanged(@NonNull Rect r) { stable = new Rect(r); pad(); }
-        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); placeSpeed(); }
+        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); placeSpeed(); placeChip(); }
+        /* Dec 7 2026 (Bodhi, photo): next to another app (split screen) the map is a card on one side, but the surface is
+           the whole screen, so the arrow sat at the card's edge. When only one side is covered and there's no top bar or
+           button column (Android Auto shows neither on the card), the card is "compact": the camera centres in the card
+           itself. Works with the card on either side (left- or right-hand drive layouts). */
+        private boolean compact = false;
         private void pad() {
             if (gmap == null || surfW == 0) return;
             Rect a = stable != null && !stable.isEmpty() ? stable : visible;
-            int top = 0, right = 0;
-            if (a != null && !a.isEmpty()) {
-                top = Math.max(0, a.top);
-                right = Math.max(0, surfW - a.right);
-                if (right > surfW * 0.22) right = Math.round(surfW * 0.12f);   /* never squeeze the map for a wide panel */
-                if (top > surfH * 0.25) top = 0;
+            int left = 0, top = 0, right = 0, bottom = 0;
+            boolean was = compact;
+            compact = false;
+            Rect vv = visible != null && !visible.isEmpty() ? visible : a;   /* the newest picture of what's on screen */
+            if (vv != null && !vv.isEmpty()) {
+                int L = Math.max(0, vv.left), T = Math.max(0, vv.top), R = Math.max(0, surfW - vv.right), B = Math.max(0, surfH - vv.bottom);
+                /* one side covered by the other app, the other side free (on the full screen the RWB button column always takes a
+                   strip on the right, so a free right edge means the card) */
+                compact = (L > surfW * 0.2f && R < surfW * 0.04f) || (R > surfW * 0.2f && L < surfW * 0.04f);
+                if (compact && T > surfH * 0.4f) T = 0;
+                if (compact) { left = L; top = T; right = R; bottom = B; }
             }
-            try { gmap.setPadding(0, top, right, 0); } catch (Throwable ignored) { }
+            if (!compact && a != null && !a.isEmpty()) {
+                {
+                    top = Math.max(0, a.top); right = Math.max(0, surfW - a.right);
+                    if (right > surfW * 0.22) right = Math.round(surfW * 0.12f);   /* never squeeze the map for a wide panel */
+                    if (top > surfH * 0.25) top = 0;
+                }
+            }
+            try { gmap.setPadding(left, top, right, bottom); } catch (Throwable ignored) { }
+            if (was != compact) { placeChip(); showSummary(); }
+        }
+
+        /* ---------- the lineup on the bike screen (Bodhi, 7 Dec 2026) ----------
+           The riders button on the map: tap = you and the nearest rider on screen with their name on a card ("Gourab ·
+           7.1 km · Stopped  1/4"), tap again = the next nearest, … then everyone, then back to your turn-by-turn view. The
+           view also goes back by itself after 12–20 s (backSoon). In split screen (no buttons there) the card shows how
+           many riders are out and the nearest one. */
+        private android.widget.TextView chip;
+        private long lineId = 0; private boolean lineAll = false;
+        private List<CarApi.Rider> lineup() {
+            List<CarApi.Rider> l = new ArrayList<>();
+            if (CarApi.cache == null) return l;
+            for (CarApi.Rider r : ordered(CarApi.cache, here(getCarContext()))) if (!r.me) l.add(r);
+            return l;
+        }
+        private void nextRider() {
+            List<CarApi.Rider> l = lineup();
+            if (l.isEmpty()) { CarToast.makeText(getCarContext(), CarApi.cache != null && CarApi.cache.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing right now", CarToast.LENGTH_SHORT).show(); return; }
+            int at = -1;
+            if (lineAll) at = l.size();
+            else if (lineId != 0) for (int k = 0; k < l.size(); k++) if (l.get(k).id == lineId) { at = k; break; }
+            int next = at + 1;
+            if (next == l.size() && l.size() < 2) next++;
+            if (next > l.size()) { follow(); return; }
+            if (next == l.size()) { lineAll = true; lineId = 0; fitRiders(); }
+            else { lineAll = false; CarApi.Rider r = l.get(next); lineId = r.id; frameRider(r); }
+            showLine(l);
+            backSoon();
+        }
+        private void frameRider(CarApi.Rider r) {
+            if (gmap == null) return;
+            Location me = here(getCarContext());
+            float m = metres(me, r);
+            try {
+                if (me == null || (m >= 0 && m < 300)) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 16));
+                else gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(new LatLngBounds.Builder().include(new LatLng(r.lat, r.lng))
+                    .include(new LatLng(me.getLatitude(), me.getLongitude())).build(), (int) (70 * density)));
+            } catch (Throwable ignored) { }
+        }
+        private void showLine(List<CarApi.Rider> l) {
+            if (chip == null) return;
+            CarApi.Rider r = lineId == 0 ? null : CarApi.cache == null ? null : CarApi.cache.find(lineId);
+            if (lineAll || r == null) { chipText("Everyone · " + l.size() + (l.size() == 1 ? " rider" : " riders"), 0xFFF0712F); return; }
+            int idx = 0; for (int k = 0; k < l.size(); k++) if (l.get(k).id == r.id) { idx = k; break; }
+            float m = metres(here(getCarContext()), r);
+            String t = r.name + (r.sos ? " · SOS" : "") + (m < 0 ? "" : " · " + kmTxt(m)) + " · " + status(r, CarApi.cache != null && CarApi.cache.fam) + "   " + (idx + 1) + "/" + l.size();
+            chipText(t, r.sos ? 0xFFE53935 : r.moving() ? 0xFF2E9E4F : 0xFFF0A020);
+        }
+        /** split screen, nothing picked: "4 riders · Gourab 7.1 km" (hidden on the full screen: the Riders button says it) */
+        private void showSummary() {
+            if (chip == null || lineId != 0 || lineAll) return;
+            List<CarApi.Rider> l = lineup();
+            if (!compact || l.isEmpty()) { chip.setVisibility(android.view.View.GONE); return; }
+            CarApi.Rider n = l.get(0); float m = metres(here(getCarContext()), n);
+            chipText(l.size() + (l.size() == 1 ? " rider" : " riders") + " · " + n.name + (m < 0 ? "" : " " + kmTxt(m)), n.sos ? 0xFFE53935 : 0xFFF0712F);
+        }
+        private void chipText(String t, int dot) {
+            boolean dark = getCarContext().isDarkMode();
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("● " + t);
+            sb.setSpan(new android.text.style.ForegroundColorSpan(dot), 0, 1, 0);
+            chip.setText(sb);
+            chip.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(dark ? 0xF0202124 : 0xF5FFFFFF); bg.setCornerRadius(18 * density);
+            chip.setBackground(bg);
+            chip.setVisibility(android.view.View.VISIBLE);
+            placeChip();
+        }
+        /** top middle of the free area on a split-screen card; bottom middle (right of the speed circle) on the full screen */
+        private void placeChip() {
+            if (chip == null || surfW == 0) return;
+            Rect a = visible != null && !visible.isEmpty() ? visible : stable != null && !stable.isEmpty() ? stable : new Rect(0, 0, surfW, surfH);
+            int m = Math.round(10 * density), sp = Math.round(SpeedBubble.SIZE * density) + 2 * m;
+            int maxW = Math.max(Math.round(120 * density), a.width() - (compact ? 2 * m : 2 * sp));
+            chip.setMaxWidth(maxW);
+            chip.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST), android.view.View.MeasureSpec.UNSPECIFIED);
+            int w = chip.getMeasuredWidth(), hh = chip.getMeasuredHeight();
+            chip.setX(a.left + (a.width() - w) / 2f);
+            chip.setY(compact ? a.top + m : Math.min(surfH, a.bottom) - hh - m);
+        }
+        private static String kmTxt(float m) {
+            return m < 1000 ? Math.max(10, Math.round(m / 10f) * 10) + " m" : m < 10000 ? String.format(java.util.Locale.US, "%.1f km", m / 1000f) : Math.round(m / 1000f) + " km";
         }
 
         /* ---------- the speed circle (km/h from the phone's GPS, only while the bike screen shows) ---------- */
@@ -666,7 +772,7 @@ public class CarService extends CarAppService {
         }
 
         private void release() {
-            speedOff(); speed = null;
+            speedOff(); speed = null; chip = null;
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }
             try { if (presentation != null) presentation.dismiss(); } catch (Throwable ignored) { }
@@ -688,6 +794,8 @@ public class CarService extends CarAppService {
         @SuppressLint("MissingPermission")
         private void follow() {
             backH.removeCallbacks(backRun);
+            if (lineId != 0 || lineAll) { lineId = 0; lineAll = false; if (chip != null) chip.setVisibility(android.view.View.GONE); }
+            showSummary();
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
@@ -764,6 +872,8 @@ public class CarService extends CarAppService {
                 Map.Entry<Long, Marker> e = it.next();
                 if (!keep.contains(e.getKey())) { try { e.getValue().remove(); } catch (Throwable ignored) { } it.remove(); pinLook.remove(e.getKey()); }
             }
+            if (lineAll || lineId != 0) { if (lineId != 0 && v.find(lineId) == null) follow(); else showLine(lineup()); }
+            else showSummary();
         }
 
         private Bitmap pin(String text, int colour) {

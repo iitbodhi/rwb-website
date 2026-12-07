@@ -81,6 +81,9 @@ import java.util.Set;
  * taskAffinity .nav, singleTask, supportsPictureInPicture) so the RWB app stays usable behind it. Closing the small
  * window keeps the directions going; the app shows "Back to directions".
  * If RWB can't navigate (cap reached, no key, Google refuses) the trip opens in Google Maps instead, like the car screen.
+ * Dec 7 2026 (Bodhi): column = SOS, Riders (the lineup: tap = next rider nearest first with a name card, then everyone,
+ * then you; hold = list), RWB team, My location, End. Minimize sits by the voice button. Google's Report and Re-centre
+ * buttons are off (Report's sheet hid its ✕ behind the column; My location re-centres).
  */
 @SuppressLint("NewApi")   /* picture-in-picture calls are behind canPip() (Android 8+) */
 public class NavActivity extends AppCompatActivity {
@@ -119,6 +122,8 @@ public class NavActivity extends AppCompatActivity {
         setContentView(root);
         nav.onCreate(b);
         slimHeader();
+        navOpt("setReportIncidentButtonEnabled", false);   /* Bodhi, 7 Dec 2026: its sheet's ✕ hid behind the RWB buttons */
+        navOpt("setRecenterButtonEnabled", false);         /* our My location does it (two re-centre buttons looked untidy) */
         RwbVoice.warm(getApplicationContext());
         nav.getMapAsync(m -> {
             gmap = m;
@@ -223,6 +228,7 @@ public class NavActivity extends AppCompatActivity {
     @SuppressLint("MissingPermission")
     private void myView() {
         closePanel();
+        hideChip();
         if (gmap == null) return;
         try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
     }
@@ -235,9 +241,10 @@ public class NavActivity extends AppCompatActivity {
         int hDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
         float size = hDp < 700 ? 44 : 50, gap = hDp < 700 ? 8 : 10;
         column.addView(round(0, "SOS", size, true, v -> showSos()), lpGap(size, gap + 4));   /* order (Bodhi, 3 Dec 2026): SOS on top, My location just above End */
-        column.addView(round(R.drawable.rwb_nav_pip, "Minimize", size, false, v -> minimize()), lpGap(size, gap));
-        column.addView(round(R.drawable.rwb_car_group, "See everyone", size, false, v -> seeAll()), lpGap(size, gap));
-        FrameLayout riders = round(R.drawable.rwb_car_riders, "Riders", size, false, v -> showRiders());
+        /* Riders = the lineup (Bodhi, 7 Dec 2026): each tap jumps to the next rider, nearest first, then everyone, then
+           back to you; hold for the full list (Call / Ride to). "See everyone" and Minimize left the column (fewer buttons). */
+        FrameLayout riders = round(R.drawable.rwb_car_riders, "Next rider. Hold for the list of riders", size, false, v -> nextRider());
+        riders.getChildAt(0).setOnLongClickListener(v -> { showRiders(); return true; });
         riderBadge = new TextView(this);
         riderBadge.setTextColor(Color.WHITE); riderBadge.setTextSize(11); riderBadge.setTypeface(Typeface.DEFAULT_BOLD); riderBadge.setGravity(Gravity.CENTER);
         GradientDrawable bb = new GradientDrawable(); bb.setColor(0xFFF0712F); bb.setCornerRadius(px(10)); bb.setStroke(px(2), Color.WHITE);
@@ -254,13 +261,136 @@ public class NavActivity extends AppCompatActivity {
         end.setContentDescription("End directions"); end.setOnClickListener(v -> askEnd());
         column.addView(end, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(46)));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        lp.setMargins(0, 0, px(12), px(hDp < 700 ? 176 : 206));   /* clear of Google's report button and the time/km card */
+        lp.setMargins(0, 0, px(12), px(hDp < 700 ? 92 : 104));   /* just above the time/km card: Google's Report button is off (its sheet's ✕ hid behind this column) */
         root.addView(column, lp);
         /* Voice on/off (Bodhi, 3 Dec 2026): bottom-left, above Google's speedometer, like Google Maps' sound button */
         voiceBtn = round(RwbVoice.on(this) ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off, "Voice directions", size, false, v -> toggleVoice());
         FrameLayout.LayoutParams vl = new FrameLayout.LayoutParams(px(size + 6), px(size + 6), Gravity.BOTTOM | Gravity.START);
         vl.setMargins(px(10), 0, 0, px(hDp < 700 ? 236 : 272));
         root.addView(voiceBtn, vl);
+        /* Minimize sits beside the voice button (bottom left), out of the way of the ride buttons */
+        pipBtn = round(R.drawable.rwb_nav_pip, "Minimize directions", size, false, v -> minimize());
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(px(size + 6), px(size + 6), Gravity.BOTTOM | Gravity.START);
+        pl.setMargins(px(10 + size + 14), 0, 0, px(hDp < 700 ? 236 : 272));
+        root.addView(pipBtn, pl);
+        buildChip();
+    }
+    private FrameLayout pipBtn;
+
+    /* ---------- the lineup: one rider at a time (Bodhi, 7 Dec 2026) ----------
+       Tap Riders: the camera shows you and the nearest rider, and a card names them (distance, moving/stopped, their
+       event) with Call and Ride to. Tap again: the next nearest, … then everyone on one screen, then back to your
+       turn-by-turn view. The view goes back by itself 15 s after the last tap, like Google Maps after you look around. */
+    private long lineId = 0; private boolean lineAll = false;
+    private LinearLayout chip; private LinearLayout chipBtns; private ImageView chipFace; private TextView chipTitle, chipSub, chipNo;
+    private final Runnable chipBack = () -> { if (chip != null && chip.getVisibility() == View.VISIBLE && !inPip) myView(); };
+    private List<CarApi.Rider> lineup() {
+        List<CarApi.Rider> l = new ArrayList<>();
+        CarApi.View v = CarApi.cache; if (v == null) return l;
+        for (CarApi.Rider r : CarService.ordered(v, CarService.here(this))) if (!r.me) l.add(r);
+        return l;
+    }
+    private void nextRider() {
+        closePanel();
+        List<CarApi.Rider> l = lineup();
+        if (l.isEmpty()) { Toast.makeText(this, CarApi.cache != null && CarApi.cache.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing on Track right now", Toast.LENGTH_SHORT).show(); return; }
+        int at = -1;
+        if (lineAll) at = l.size();
+        else if (lineId != 0) for (int k = 0; k < l.size(); k++) if (l.get(k).id == lineId) { at = k; break; }
+        int next = at + 1;
+        if (next == l.size() && l.size() < 2) next++;   /* one rider: "everyone" would show the same */
+        if (next > l.size()) { myView(); return; }
+        if (next == l.size()) { lineAll = true; lineId = 0; seeAll(); fillChip(null, l); }
+        else { lineAll = false; CarApi.Rider r = l.get(next); lineId = r.id; frameRider(r); fillChip(r, l); }
+        h.removeCallbacks(chipBack); h.postDelayed(chipBack, 15000);
+    }
+    /** you and the rider on one screen (close by: the rider up close) */
+    private void frameRider(CarApi.Rider r) {
+        if (gmap == null) return;
+        Location me = CarService.here(this);
+        float m = CarService.metres(me, r);
+        try {
+            if (me == null || (m >= 0 && m < 300)) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 16), 600, null);
+            else {
+                LatLngBounds b = LatLngBounds.builder().include(new LatLng(r.lat, r.lng)).include(new LatLng(me.getLatitude(), me.getLongitude())).build();
+                gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b, px(90)), 600, null);
+            }
+        } catch (Throwable ignored) { }
+        Marker mk = pins.get(r.id); if (mk != null) { try { mk.showInfoWindow(); } catch (Throwable ignored) { } }
+    }
+    private void buildChip() {
+        chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable cb = new GradientDrawable(); cb.setColor(bg()); cb.setCornerRadius(px(20));
+        chip.setBackground(cb); chip.setElevation(px(10)); chip.setPadding(px(14), px(12), px(10), px(12)); chip.setClickable(true);
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        chipFace = new ImageView(this);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(px(40), px(40)); fl.rightMargin = px(12);
+        top.addView(chipFace, fl);
+        LinearLayout txt = new LinearLayout(this); txt.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout tl = new LinearLayout(this); tl.setGravity(Gravity.CENTER_VERTICAL);
+        chipTitle = text("", 17, true, ink()); chipTitle.setSingleLine(true); chipTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tl.addView(chipTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        chipNo = text("", 13, true, 0xFFF0712F); chipNo.setPadding(px(8), 0, px(2), 0);
+        tl.addView(chipNo);
+        txt.addView(tl);
+        chipSub = text("", 13, false, muted()); chipSub.setMaxLines(2); chipSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        txt.addView(chipSub);
+        top.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView x = text("✕", 18, false, muted()); x.setPadding(px(12), px(6), px(6), px(6)); x.setContentDescription("Back to my view"); x.setOnClickListener(v -> myView());
+        top.addView(x);
+        chip.addView(top);
+        chipBtns = new LinearLayout(this); chipBtns.setGravity(Gravity.END); chipBtns.setPadding(0, px(10), px(4), 0);
+        chip.addView(chipBtns);
+        chip.setOnClickListener(v -> {   /* tap the card: look at that rider again, and keep the card a little longer */
+            CarApi.Rider r = CarApi.cache == null || lineId == 0 ? null : CarApi.cache.find(lineId);
+            if (r != null) frameRider(r); else if (lineAll) seeAll();
+            h.removeCallbacks(chipBack); h.postDelayed(chipBack, 20000);
+        });
+        chip.setVisibility(View.GONE);
+        int hDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        lp.setMargins(px(12), 0, px(hDp < 700 ? 70 : 78), px(hDp < 700 ? 92 : 104));   /* left of the button column, above the time/km card */
+        root.addView(chip, lp);
+    }
+    private void fillChip(CarApi.Rider r, List<CarApi.Rider> l) {
+        if (chip == null) return;
+        chipBtns.removeAllViews();
+        CarApi.View v = CarApi.cache; boolean fam = v != null && v.fam;
+        if (r == null) {
+            chipFace.setImageBitmap(pin(String.valueOf(l.size()), 0xFFF0712F));
+            chipTitle.setText("Everyone"); chipNo.setText("");
+            chipSub.setText(l.size() + " riders sharing on Track" + (RwbNav.active() ? " · and where you're going" : ""));
+            addChipBtn(pill("All riders", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> showRiders()));
+            addChipBtn(pill("My view", 0xFFF0712F, Color.WHITE, x -> myView()));
+        } else {
+            int idx = 0; for (int k = 0; k < l.size(); k++) if (l.get(k).id == r.id) { idx = k; break; }
+            float m = CarService.metres(CarService.here(this), r);
+            chipFace.setImageBitmap(pin(CarService.initials(r.name), colour(r)));
+            chipTitle.setText(r.sos ? r.name + " · SOS" : r.name);
+            chipNo.setText((idx + 1) + "/" + l.size());
+            String sub = (m < 0 ? "" : km(m) + " away · ") + CarService.status(r, fam);
+            if (r.event != null && !r.sos) sub += " · " + r.event;
+            chipSub.setText(sub);
+            final CarApi.Rider rr = r;
+            if (r.phone != null && !r.phone.isEmpty()) addChipBtn(pill("Call", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> call(CarApi.tel(rr.phone))));
+            addChipBtn(pill(r.sos ? "Go help" : "Ride to", r.sos ? 0xFFDC2626 : 0xFFF0712F, Color.WHITE, x -> askRideTo(rr)));
+        }
+        if (chip.getVisibility() != View.VISIBLE) {
+            chip.setVisibility(View.VISIBLE); chip.setAlpha(0f); chip.setTranslationY(px(24));
+            chip.animate().alpha(1f).translationY(0).setDuration(160).start();
+        }
+        navOpt("setSpeedometerEnabled", false);   /* the card sits where Google's speed circle is */
+    }
+    private void addChipBtn(View b) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)); l.leftMargin = px(8);
+        chipBtns.addView(b, l);
+    }
+    private void hideChip() {
+        h.removeCallbacks(chipBack);
+        lineId = 0; lineAll = false;
+        if (chip != null && chip.getVisibility() == View.VISIBLE) { chip.setVisibility(View.GONE); if (!inPip) navOpt("setSpeedometerEnabled", true); }
+        for (Marker mk : pins.values()) { try { mk.hideInfoWindow(); } catch (Throwable ignored) { } }
     }
     private FrameLayout voiceBtn;
     private void toggleVoice() {
@@ -351,12 +481,13 @@ public class NavActivity extends AppCompatActivity {
         inPip = pip;
         column.setVisibility(pip ? View.GONE : View.VISIBLE);
         if (voiceBtn != null) voiceBtn.setVisibility(pip ? View.GONE : View.VISIBLE);
-        if (pip) closePanel();
+        if (pipBtn != null) pipBtn.setVisibility(pip ? View.GONE : View.VISIBLE);
+        if (pip) { closePanel(); hideChip(); }
         /* the small window shows the turn and the map only */
         navOpt("setEtaCardEnabled", !pip);
         navOpt("setSpeedometerEnabled", !pip);
-        navOpt("setRecenterButtonEnabled", !pip);
-        navOpt("setReportIncidentButtonEnabled", !pip);
+        navOpt("setRecenterButtonEnabled", false);
+        navOpt("setReportIncidentButtonEnabled", false);
         navOpt("setTrafficPromptsEnabled", !pip);
         navOpt("setSpeedLimitIconEnabled", !pip);
     }
@@ -378,7 +509,6 @@ public class NavActivity extends AppCompatActivity {
             if (n >= 2) gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(bb.build(), px(70)), 700, null);
             else if (n == 1) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(bb.build().getCenter(), 13), 700, null);
             else { Toast.makeText(this, "Nobody is sharing on Track right now", Toast.LENGTH_SHORT).show(); return; }
-            Toast.makeText(this, "Tap My location to go back to your route", Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) { }
     }
 
@@ -410,6 +540,7 @@ public class NavActivity extends AppCompatActivity {
         card.post(() -> { if (card.getHeight() > maxH) { ViewGroup.LayoutParams l = card.getLayoutParams(); l.height = maxH; card.setLayoutParams(l); } });
         panelHost.setVisibility(View.VISIBLE);
         column.setVisibility(View.GONE);
+        hideChip();   /* a list or a call panel ends the lineup */
         card.setTranslationY(px(300)); card.setAlpha(0f);
         card.animate().translationY(0).alpha(1f).setDuration(180).start();
         return body;
@@ -640,6 +771,10 @@ public class NavActivity extends AppCompatActivity {
         int others = CarApi.riderCount(v);
         if (riderBadge != null) { riderBadge.setText(String.valueOf(Math.min(others, 99))); riderBadge.setVisibility(others > 0 ? View.VISIBLE : View.GONE); }
         if (panelRefresh != null) panelRefresh.run();
+        if (chip != null && chip.getVisibility() == View.VISIBLE) {   /* keep the card's distance/status fresh */
+            List<CarApi.Rider> l = lineup(); CarApi.Rider cur = lineId == 0 ? null : v.find(lineId);
+            if (lineAll) fillChip(null, l); else if (cur != null) fillChip(cur, l); else myView();
+        }
         if (gmap == null) return;
         Set<Long> keep = new HashSet<>();
         Set<Long> sosIds = new HashSet<>(); for (CarApi.Rider s : v.sos) sosIds.add(s.id);

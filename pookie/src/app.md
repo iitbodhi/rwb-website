@@ -60,6 +60,11 @@ When you pick a place in Ride to, the Ride to card shows "Pick a route": 2–3 m
 On the bike screen the Start card shows the routes as rows with lines on the map: tap one, then Start. A route picked on your phone shows there for 30 minutes; after that, or if you've moved 2 km or more, the bike screen works the routes out again.
 Google may still switch to a better road if traffic or a closure changes things on the way: that's normal. If RWB's free route limit for the month or the day is reached, just tap Start and Google picks the route.
 
+## While riding with directions: find riders one by one (the lineup)
+k: riders button, next rider, nearest rider, lineup, see everyone, where is my group, where are other riders while navigating, bike screen riders
+b: app
+On the phone's directions screen and on the bike screen, the riders button is the lineup: tap it once to see you and the nearest rider on one screen with a card naming them (distance, moving or stopped, their event; on the phone also Call and Ride to). Tap again for the next nearest rider, then everyone on one screen, then it comes back to your own turn-by-turn view. It also goes back by itself after a few seconds. On the phone, hold the Riders button for the full list. My location (the target button) always brings you back at once. On the bike screen next to another app (split screen), the RWB map card shows how many riders are out and the nearest one; tap the card to open RWB full screen for the buttons.
+
 ## Ride to an RWB event: directions in the RWB app (phone or bike screen)
 k: ride plan, where are we going, event destination, navigate, navigation, directions, start ride on phone, turn by turn, gps, navigate on bike, route to the event, google maps
 b: app
