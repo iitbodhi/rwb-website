@@ -479,7 +479,7 @@ public class CarService extends CarAppService {
             int nRiders = CarApi.riderCount(v);
             ActionStrip.Builder strip = new ActionStrip.Builder()
                 .addAction(keep(c, new Action.Builder().setTitle(nRiders > 0 ? "Riders " + Math.min(nRiders, 99) : "Riders")
-                    .setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(() -> getScreenManager().push(new RidersScreen(c)))).build());
+                    .setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(this::nextRider)).build());   /* the lineup, like a tap on the phone's Riders (Bodhi, 8 Dec 2026); the list is "All riders" at the Everyone step */
             if (!RwbNav.active())
                 strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_search, ORANGE)).setOnClickListener(() -> getScreenManager().push(new SearchScreen(c)))).build());
             if (v != null && !v.fam) {
@@ -487,18 +487,21 @@ public class CarService extends CarAppService {
                 strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, sharing ? R.drawable.rwb_car_stop : R.drawable.rwb_car_share, sharing ? RED : ORANGE))
                     .setOnClickListener(() -> getScreenManager().push(sharing ? new StopScreen(c) : new ShareAskScreen(c, false)))).build());
             }
-            /* Help: SOS, call the RWB team, 112 (Dec 2026) */
-            strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_help)).setOnClickListener(() -> getScreenManager().push(new HelpScreen(c)))).build());
-            ActionStrip mapStrip = new ActionStrip.Builder()
-                .addAction(Action.PAN)
-                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders)).setOnClickListener(this::nextRider)).build())   /* the lineup: next rider, nearest first, then everyone, then you (Bodhi, 7 Dec 2026) */
-                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow)).build())
-                /* voice directions on/off (Bodhi, 3 Dec 2026) */
-                .addAction(keep(c, new Action.Builder().setIcon(icon(c, RwbVoice.on(c) ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off)).setOnClickListener(() -> {
+            /* voice directions on/off: only while directions run (Bodhi, 3 Dec 2026; moved up here 8 Dec for the + / − buttons) */
+            if (RwbNav.active())
+                strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, RwbVoice.on(c) ? R.drawable.rwb_nav_voice_on : R.drawable.rwb_nav_voice_off)).setOnClickListener(() -> {
                     boolean on = !RwbVoice.on(c); RwbVoice.setOn(c, on);
                     CarToast.makeText(c, on ? "Voice directions on" : "Voice directions off", CarToast.LENGTH_SHORT).show();
                     invalidate();
-                })).build())
+                })).build());
+            /* Help (SOS, call the RWB team, 112) with the phone's call icon (Bodhi, 8 Dec 2026) */
+            strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_call, ORANGE)).setOnClickListener(() -> getScreenManager().push(new HelpScreen(c)))).build());
+            /* map buttons like Google Maps: + and − stacked, then my location. The zoom you pick stays (Bodhi, 8 Dec 2026) */
+            ActionStrip mapStrip = new ActionStrip.Builder()
+                .addAction(Action.PAN)
+                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_in)).setOnClickListener(() -> zoomStep(1))).build())
+                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_out)).setOnClickListener(() -> zoomStep(-1))).build())
+                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow)).build())
                 .build();
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setMapActionStrip(mapStrip);
             /* the lineup's buttons when a rider is picked; if Android Auto refuses coloured buttons up there, plain ones,
@@ -660,9 +663,28 @@ public class CarService extends CarAppService {
                     if (top > surfH * 0.25) top = 0;
                 }
             }
-            try { gmap.setPadding(left, top, right, bottom); } catch (Throwable ignored) { }
+            padL = left; padT = top; padR = right; padB = bottom;
+            applyPad();
             if (was != compact) { placeChip(); showSummary(); }
         }
+        /* Bodhi, 8 Dec 2026 (DHU screenshots): your arrow sat at the very bottom, so riders behind you were off screen. While
+           the camera follows you, extra bottom padding lifts the arrow to ~44% down the map (full screen) / ~50% (split card).
+           Google's tilted follow puts the arrow ~90% down the padded area (PUCK_F, measured on the DHU), so the extra
+           padding is worked out from that. Framing riders/routes uses the plain padding. */
+        static final float PUCK_F = 0.9f, AIM_FULL = 0.44f, AIM_CARD = 0.50f;
+        private int padL, padT, padR, padB; private boolean following = true;
+        private void applyPad() {
+            if (gmap == null || surfH == 0) return;
+            int b = padB;
+            if (following) {
+                int vTop = compact ? padT : 0, vH = surfH - (compact ? padT + padB : 0);
+                float aim = vTop + vH * (compact ? AIM_CARD : AIM_FULL);
+                int want = Math.round(surfH - padT - (aim - padT) / PUCK_F);
+                if (want > b && want < surfH * 0.75f) b = want;
+            }
+            try { gmap.setPadding(padL, padT, padR, b); } catch (Throwable ignored) { }
+        }
+        private void freeCam() { if (following) { following = false; applyPad(); } }
 
         /* ---------- the lineup on the bike screen (Bodhi, 7 Dec 2026) ----------
            The riders button on the map: tap = you and the nearest rider on screen with their name on a card ("Gourab ·
@@ -698,6 +720,7 @@ public class CarService extends CarAppService {
                 if (RwbNav.active()) getScreenManager().push(new RideToAsk(c, nm, r.sos, go)); else go.run();   /* like the phone: ask only when it replaces a trip */
             });
             b.addAction(keep(c, tint(c, ride, colour, r.sos)).build());
+            b.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(this::nextRider)).build());   /* next rider (the Riders button's place) */
             b.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_close)).setOnClickListener(this::follow)).build());
             return b.build();
         }
@@ -725,6 +748,7 @@ public class CarService extends CarAppService {
         }
         private void frameRider(CarApi.Rider r) {
             if (gmap == null) return;
+            freeCam();
             Location me = here(getCarContext());
             float m = metres(me, r);
             try {
@@ -785,9 +809,13 @@ public class CarService extends CarAppService {
         private void placeSpeed() {
             if (speed == null || surfW == 0) return;
             int sz = Math.round(SpeedBubble.SIZE * density), m = Math.round(10 * density);
-            Rect a = visible != null && !visible.isEmpty() ? visible : stable != null && !stable.isEmpty() ? stable : new Rect(0, 0, surfW, surfH);
-            speed.setX(Math.max(0, a.left) + m);
-            speed.setY(Math.min(surfH, a.bottom) - sz - m);
+            /* Bodhi, 8 Dec 2026: at the far left, just above Android Auto's trip card ("2 min · 1.1 km", ~100 dp tall, 8 dp
+               from the bottom); on the full screen the cards sit left of the visible area, in split view inside the card */
+            int x0 = compact && visible != null ? Math.max(0, visible.left) : 0;
+            int y1 = compact && visible != null ? Math.min(surfH, visible.bottom) : surfH;
+            int lift = RwbNav.active() && navStarted ? Math.round(118 * density) : m;
+            speed.setX(x0 + Math.round(16 * density));
+            speed.setY(y1 - lift - sz);
         }
         @SuppressLint("MissingPermission")
         private void speedOn() {
@@ -821,7 +849,7 @@ public class CarService extends CarAppService {
             view = null; presentation = null; display = null;
         }
 
-        @Override public void onScroll(float dx, float dy) { if (gmap != null) gmap.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); backSoon(); }
+        @Override public void onScroll(float dx, float dy) { if (gmap != null) { freeCam(); gmap.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); } backSoon(); }
         @Override public void onScale(float fx, float fy, float f) {
             if (gmap != null) gmap.animateCamera(CameraUpdateFactory.zoomBy(f - 1, new Point((int) fx, (int) fy)));
             backSoon();
@@ -840,11 +868,50 @@ public class CarService extends CarAppService {
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
+            following = true; applyPad(); placeSpeed();
+            float z = savedZoom();
+            if (z > 0 && followAt(z)) return;
             try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
+        }
+        /* + / − (Bodhi, 8 Dec 2026): set your own zoom for the follow view; it stays (saved on the phone) and the view never
+           jumps back to Google's auto zoom. Zoom 0 = Google's auto zoom (before the first tap). */
+        private float savedZoom() { return getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).getFloat("car_zoom", 0f); }
+        private void zoomStep(int d) {
+            if (gmap == null) return;
+            float now = 16f;
+            try { now = gmap.getCameraPosition().zoom; } catch (Throwable ignored) { }
+            float z = Math.max(10f, Math.min(20f, Math.round(now) + d));
+            getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).edit().putFloat("car_zoom", z).apply();
+            if (!following || lineId != 0 || lineAll) {   /* looking around or at a rider: just zoom there */
+                try { gmap.animateCamera(CameraUpdateFactory.zoomTo(z)); } catch (Throwable ignored) { }
+                backSoon();
+                return;
+            }
+            if (!followAt(z)) try { gmap.animateCamera(CameraUpdateFactory.zoomTo(z)); } catch (Throwable ignored) { }
+        }
+        /** Follow you at a fixed zoom: Navigation SDK's followMyLocation(perspective, FollowMyLocationOptions{zoomLevel})
+            (by reflection, so an SDK without it simply keeps the auto zoom). */
+        private boolean followAt(float z) {
+            try {
+                for (java.lang.reflect.Method m : gmap.getClass().getMethods()) {
+                    if (!"followMyLocation".equals(m.getName()) || m.getParameterTypes().length != 2) continue;
+                    Class<?> oc = m.getParameterTypes()[1];
+                    Object b = oc.getMethod("builder").invoke(null);
+                    java.lang.reflect.Method sz = null;
+                    for (java.lang.reflect.Method x : b.getClass().getMethods()) if ("setZoomLevel".equals(x.getName()) && x.getParameterTypes().length == 1) { sz = x; break; }
+                    if (sz == null) return false;
+                    sz.invoke(b, z);
+                    Object opts = b.getClass().getMethod("build").invoke(b);
+                    m.invoke(gmap, GoogleMap.CameraPerspective.TILTED, opts);
+                    return true;
+                }
+            } catch (Throwable ignored) { }
+            return false;
         }
 
         private void fitRiders() {
             if (gmap == null || CarApi.cache == null) return;
+            freeCam();
             LatLngBounds.Builder b = new LatLngBounds.Builder(); int n = 0;
             for (CarApi.Rider r : CarApi.cache.riders) { b.include(new LatLng(r.lat, r.lng)); n++; }
             for (CarApi.Rider r : CarApi.cache.sos) { b.include(new LatLng(r.lat, r.lng)); n++; }
@@ -875,7 +942,7 @@ public class CarService extends CarAppService {
                 } catch (Throwable ignored) { }
                 for (LatLng p : pts) { b.include(p); n++; }
             }
-            if (n > 1) try { gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), (int) (70 * density))); } catch (Throwable ignored) { }
+            if (n > 1) { freeCam(); try { gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), (int) (70 * density))); } catch (Throwable ignored) { } }
         }
         void clearRoutes() { shownRoutes = null; dropLines(); }
 
