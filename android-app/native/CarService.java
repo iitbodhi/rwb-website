@@ -1513,7 +1513,7 @@ public class CarService extends CarAppService {
             NavPlaces.Done<JSONArray> got = (res, err) -> {
                 if (!asked.equals(q) || whole != full) return;
                 if ("limit".equals(err)) { token = null; run(); return; }   /* this pass is used up: ask for a new one */
-                msg = err == null ? null : "key".equals(err) ? "Search isn't ready in this app version. Use Google Maps" : "net".equals(err) ? "No internet" : "Search isn't working right now";
+                msg = err == null ? null : "key".equals(err) ? "Search isn't available right now" : "net".equals(err) ? "No internet" : "Search isn't working right now";
                 list = res == null ? new JSONArray() : res;
                 invalidate();
             };
@@ -1603,7 +1603,7 @@ public class CarService extends CarAppService {
                 Location here = here(c);
                 if (here == null) { msg = "Waiting for GPS. Try again in a moment"; list = new JSONArray(); invalidate(); return; }
                 NavPlaces.nearby(c, key, UUID.randomUUID().toString(), here.getLatitude(), here.getLongitude(), (res, err) -> {
-                    msg = err == null ? null : "net".equals(err) ? "No internet" : "key".equals(err) ? "Update RWB from Google Play to search nearby" : "Nothing found nearby right now";
+                    msg = err == null ? null : "net".equals(err) ? "No internet" : "key".equals(err) ? "Nearby search isn't available right now" : "Nothing found nearby right now";
                     list = res == null ? new JSONArray() : res;
                     invalidate();
                 });
@@ -1673,7 +1673,7 @@ public class CarService extends CarAppService {
                 NavRoutes.here(c, (loc, e) -> {
                     if (loc == null) { done(null, "No GPS yet: Google picks the route"); return; }
                     NavRoutes.compute(c, loc.getLatitude(), loc.getLongitude(), p, (list, err) -> {
-                        if (list == null || list.isEmpty()) { done(null, "key".equals(err) ? "Update RWB to pick routes: Google picks the route" : "Google picks the route"); return; }
+                        if (list == null || list.isEmpty()) { done(null, "Google picks the route"); return; }
                         p.rtLat = loc.getLatitude(); p.rtLng = loc.getLongitude();
                         done(list, null);
                     });

@@ -109,6 +109,7 @@ public class NavActivity extends AppCompatActivity {
     }
 
     @Override protected void onCreate(Bundle b) {
+        androidx.activity.EdgeToEdge.enable(this);   /* same full-screen look on every Android version (Play Console, Dec 2026) */
         super.onCreate(b);
         density = getResources().getDisplayMetrics().density;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

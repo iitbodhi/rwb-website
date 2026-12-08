@@ -5808,7 +5808,7 @@ const lprice = l => soon(l) ? 'Coming soon' : price(l.price);
 const photo = (l, i = 0) => l.photos?.[i] ? api.photoUrl(l.photos[i]) : i === 0 && l.image_url ? l.image_url : '';
 /* grids, strips and search show the small preview copy; if a post has none yet, the full photo (Nov 2026) */
 const thumb = l => l.photos?.[0] ? (api.thumbUrl ? api.thumbUrl(l.photos[0]) : api.photoUrl(l.photos[0])) : l.image_url || '';
-const thumbImg = (l, cls = '') => { const t = thumb(l), f = photo(l); return t ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(t)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.dataset.f||'${esc(f)}'===this.getAttribute('src'))this.remove();else{this.dataset.f=1;this.src='${esc(f)}'}">` : ''; };
+const thumbImg = (l, cls = '') => { const t = thumb(l), f = photo(l); return t ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(t)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-full="${esc(f)}" onerror="if(this.dataset.f||this.dataset.full===this.getAttribute('src'))this.remove();else{this.dataset.f=1;this.src=this.dataset.full}">` : ''; };
 const allPhotos = l => l.photos?.length ? l.photos.map(p => api.photoUrl(p)) : l.image_url ? [l.image_url] : [];
 const mine = l => l.user_id === state.myId;
 const kindOf = l => l.kind || 'used';

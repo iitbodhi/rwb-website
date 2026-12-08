@@ -182,8 +182,11 @@ if (process.env.RWB_KEYSTORE) {
     }`);
   g = must(g.replace(/buildTypes\s*\{\s*release\s*\{/, 'buildTypes {\n        release {\n            signingConfig signingConfigs.release\n            ndk { debugSymbolLevel \'SYMBOL_TABLE\' }   /* native debug symbols go into the bundle (Play\'s crash reports) */'), 'release build type');
 }
-/* Release builds are shrunk and obfuscated with R8 (Google Play asks for it: "DEX code optimisation"). Our own code
-   and Capacitor's plugins are kept by name (Capacitor finds plugin methods by name), libraries are optimised. */
+/* Release builds are shrunk, optimised and obfuscated with R8 (Google Play: "DEX code optimisation" / "Improve your
+   app's memory and performance with R8 optimisation", Dec 2026). Play scores how much code R8 could optimise and
+   rename, so there are NO package-wide keep rules: Android keeps the activities/services named in the manifest by
+   itself, Capacitor's own rules (capacitor-android consumer rules) keep plugin classes and @PluginMethod methods, and
+   only the few Google SDK methods we call by name (reflection) are kept below. */
 g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true').replace(/getDefaultProguardFile\('proguard-android\.txt'\)/, "getDefaultProguardFile('proguard-android-optimize.txt')");
 {
   const pr = path.join(app, 'proguard-rules.pro');
@@ -191,12 +194,21 @@ g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true').replace(/getDefault
   if (!rules.includes('RWB rules')) {
     rules += `
 # ---- RWB rules ----
-# our plugin, services and receivers (Capacitor calls plugin methods by name; Android starts services by name)
--keep class in.roninwb.twa.** { *; }
-# Capacitor bridge, plugins and the JavaScript interface of the WebView
--keep class com.getcapacitor.** { *; }
+# our Capacitor plugin (Capacitor finds its methods by name; capacitor-android's rules cover this too)
+-keep class in.roninwb.twa.TrackPlugin { *; }
+# the WebView's JavaScript bridge (Capacitor)
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+# Google Navigation SDK methods RWB calls by name (reflection: newer SDK switches, skipped when missing)
+-keepclassmembers class com.google.android.libraries.navigation.NavigationView { public *; }
+-keepclassmembers class com.google.android.libraries.navigation.StylingOptions { public *; }
+-keepclassmembers class com.google.android.libraries.navigation.Waypoint$Builder { public *; }
+-keepclassmembers class com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo { public *; }
+-keepclassmembers class com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver { public static final int *; }
+-keepclassmembers class com.google.android.gms.maps.GoogleMap { public *** followMyLocation(...); }
+-keepclassmembers class com.google.android.gms.maps.model.FollowMyLocationOptions { public *; }
+-keepclassmembers class com.google.android.gms.maps.model.FollowMyLocationOptions$* { public *; }
 # Google sign-in sheet (Credential Manager), as Google's documentation asks
 -if class androidx.credentials.CredentialManager
 -keep class androidx.credentials.playservices.** { *; }

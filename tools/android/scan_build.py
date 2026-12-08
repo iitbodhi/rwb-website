@@ -14,6 +14,14 @@ import collections, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 apk, mapping = sys.argv[1], sys.argv[2]
 aab = sys.argv[3] if len(sys.argv) > 3 else None
 
+def tool(name):
+    home = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '/usr/local/lib/android/sdk'
+    bt = os.path.join(home, 'build-tools')
+    for v in sorted(os.listdir(bt), reverse=True):
+        p = os.path.join(bt, v, name)
+        if os.path.exists(p): return p
+    return shutil.which(name)
+
 def dexdump():
     home = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '/usr/local/lib/android/sdk'
     bt = os.path.join(home, 'build-tools')
@@ -59,15 +67,29 @@ if dd:
             m = re.search(r"^\s+name\s*:\s*'([^']+)'", line)
             if m: meth = m.group(1); continue
             for b in BAD:
+                if 'Landroid/view/Window;->' in line: win += 1
                 if b in line and ('invoke' in line or 'iput' in line):
                     hits[b.split('->')[1]].add(f'{real(cls)}.{meth}')
 else:
     print('edge-to-edge scan: dexdump not found')
+win = 0
 print('EDGE-TO-EDGE deprecated calls:' + ('' if hits else ' none'))
 for api, where in sorted(hits.items()):
     print(f'  {api}: {len(where)} place(s)')
     for w in sorted(where)[:25]: print('     ', w)
 
+print(f'  (sanity: {win} calls to android.view.Window found in the DEX)')
+a2 = tool('aapt2')
+if a2:
+    out = subprocess.run([a2, 'dump', 'resources', apk], capture_output=True, text=True, errors='replace').stdout
+    style = None; seen = collections.defaultdict(set)
+    for line in out.splitlines():
+        m = re.search(r'resource 0x[0-9a-f]+ (style/\S+)', line)
+        if m: style = m.group(1); continue
+        m = re.search(r'android:attr/(statusBarColor|navigationBarColor|navigationBarDividerColor|windowLayoutInDisplayCutoutMode|windowTranslucentStatus|windowTranslucentNavigation|enforceStatusBarContrast)', line)
+        if m and style: seen[m.group(1)].add(style)
+    print('EDGE-TO-EDGE theme attributes in resources:' + ('' if seen else ' none'))
+    for k, v in sorted(seen.items()): print(f'  {k}: ' + ', '.join(sorted(v)[:12]))
 print('R8: classes that kept their real name, by package (kept / all):')
 for pk, n in sorted(total.items(), key=lambda kv: -kept[kv[0]])[:30]:
     if kept[pk]: print(f'  {kept[pk]:5d} / {n:5d}  {pk}')
