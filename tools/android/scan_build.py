@@ -51,6 +51,7 @@ def real(desc):
 BAD = ['Landroid/view/Window;.setStatusBarColor:', 'Landroid/view/Window;.setNavigationBarColor:',
        'Landroid/view/Window;.setNavigationBarDividerColor:', 'Landroid/view/WindowManager$LayoutParams;.layoutInDisplayCutoutMode:']
 hits = collections.defaultdict(set)
+win = 0
 dd = dexdump()
 tmp = tempfile.mkdtemp()
 with zipfile.ZipFile(apk) as z:
@@ -73,7 +74,6 @@ if dd:
                     hits[b.split(';.')[1].rstrip(':')].add(f'{real(cls)}.{meth}')
 else:
     print('edge-to-edge scan: dexdump not found')
-win = 0
 print('EDGE-TO-EDGE deprecated calls:' + ('' if hits else ' none'))
 for api, where in sorted(hits.items()):
     print(f'  {api}: {len(where)} place(s)')
