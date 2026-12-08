@@ -202,6 +202,7 @@ g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true').replace(/getDefault
 -renamesourcefileattribute SourceFile
 # Google Navigation SDK methods RWB calls by name (reflection: newer SDK switches, skipped when missing)
 -keepclassmembers class com.google.android.libraries.navigation.NavigationView { public *; }
+-keepclassmembers class com.google.android.libraries.navigation.NavigationViewForAuto { public *; }
 -keepclassmembers class com.google.android.libraries.navigation.StylingOptions { public *; }
 -keepclassmembers class com.google.android.libraries.navigation.Waypoint$Builder { public *; }
 -keepclassmembers class com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo { public *; }

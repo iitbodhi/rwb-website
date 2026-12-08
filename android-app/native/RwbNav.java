@@ -284,6 +284,12 @@ final class RwbNav {
                    the whole app, shared by every NavigationView and NavigationViewForAuto, so a hidden helper view sets it. */
                 if (nightHelper == null) nightHelper = new com.google.android.libraries.navigation.NavigationView(((android.view.View) navView).getContext());
                 nightHelper.setForceNightMode(v);
+                /* and on the car view itself when this SDK has the switch (newer SDKs; kept by name in patch-android.mjs) */
+                for (java.lang.reflect.Method m : navView.getClass().getMethods())
+                    if ("setForceNightMode".equals(m.getName()) && m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == int.class) {
+                        try { m.invoke(navView, v); } catch (Throwable ignored) { }
+                        break;
+                    }
             } else if (navView instanceof com.google.android.libraries.navigation.NavigationView)
                 ((com.google.android.libraries.navigation.NavigationView) navView).setForceNightMode(v);
         } catch (Throwable e) { android.util.Log.w("RwbCar", "night mode: " + e); }
