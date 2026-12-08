@@ -645,44 +645,90 @@ public class CarService extends CarAppService {
             if (gmap == null || surfW == 0) return;
             Rect a = stable != null && !stable.isEmpty() ? stable : visible;
             int left = 0, top = 0, right = 0, bottom = 0;
-            boolean was = compact;
-            compact = false;
+            boolean was = compact; int wasMode = mode;
+            compact = false; mode = 0;
             Rect vv = visible != null && !visible.isEmpty() ? visible : a;   /* the newest picture of what's on screen */
+            int L = 0, T = 0, R = 0, B = 0;
             if (vv != null && !vv.isEmpty()) {
-                int L = Math.max(0, vv.left), T = Math.max(0, vv.top), R = Math.max(0, surfW - vv.right), B = Math.max(0, surfH - vv.bottom);
+                L = Math.max(0, vv.left); T = Math.max(0, vv.top); R = Math.max(0, surfW - vv.right); B = Math.max(0, surfH - vv.bottom);
                 /* one side covered by the other app, the other side free (on the full screen the RWB button column always takes a
                    strip on the right, so a free right edge means the card) */
                 compact = (L > surfW * 0.2f && R < surfW * 0.04f) || (R > surfW * 0.2f && L < surfW * 0.04f);
                 if (compact && T > surfH * 0.4f) T = 0;
-                if (compact) { left = L; top = T; right = R; bottom = B; }
+                if (compact) { left = L; top = T; right = R; bottom = B; mode = 1; }
             }
+            /* Dec 8 2026 (Bodhi, DHU): a wide split card keeps RWB's buttons, so it looked like the full screen and the arrow
+               sat behind the other app. More than half the width hidden on one side = the map is a card on the other side. */
+            if (!compact && L > surfW * 0.5f) mode = 2;          /* card on the right, other app on the left */
+            else if (!compact && R > surfW * 0.5f) mode = 3;     /* card on the left, other app on the right */
+            /* the map's own box: whole surface (full screen), the card, or the card worked out from what's hidden */
+            if (mode == 1 && vv != null) { mapX0 = Math.max(0, vv.left); mapX1 = Math.min(surfW, vv.right); }
+            else if (mode == 2) { mapX0 = Math.max(0, Math.round(surfW - (surfW - L) / 0.57f)); mapX1 = surfW; }
+            else if (mode == 3) { mapX0 = 0; mapX1 = Math.min(surfW, Math.round(surfW - R + surfW * 0.09f)); }
+            else { mapX0 = 0; mapX1 = surfW; }
             if (!compact && a != null && !a.isEmpty()) {
-                {
-                    top = Math.max(0, a.top); right = Math.max(0, surfW - a.right);
-                    if (right > surfW * 0.22) right = Math.round(surfW * 0.12f);   /* never squeeze the map for a wide panel */
-                    if (top > surfH * 0.25) top = 0;
-                }
+                top = Math.max(0, a.top); right = Math.max(0, surfW - a.right);
+                if (right > surfW * 0.22) right = Math.round(surfW * 0.12f);   /* never squeeze the map for a wide panel */
+                if (top > surfH * 0.25) top = 0;
+                if (mode == 2) { left = mapX0; }
+                if (mode == 3) { right = Math.max(0, surfW - mapX1); }
             }
+            cardsLeft = L >= R;
             padL = left; padT = top; padR = right; padB = bottom;
+            if (wasMode != mode) { extraX = 0; extraB = -1; }
             applyPad();
+            calibrateSoon();
+            placeSpeed();
             if (was != compact) { placeChip(); showSummary(); }
         }
-        /* Bodhi, 8 Dec 2026 (DHU screenshots): your arrow sat at the very bottom, so riders behind you were off screen. While
-           the camera follows you, extra bottom padding lifts the arrow to ~44% down the map (full screen) / ~50% (split card).
-           Google's tilted follow puts the arrow ~90% down the padded area (PUCK_F, measured on the DHU), so the extra
-           padding is worked out from that. Framing riders/routes uses the plain padding. */
-        static final float PUCK_F = 0.9f, AIM_FULL = 0.44f, AIM_CARD = 0.50f;
-        private int padL, padT, padR, padB; private boolean following = true;
+        /* Bodhi, 8 Dec 2026 (DHU screenshots, "how it is / how it should be"): while the camera follows you, your arrow sits
+           a little right of the middle and just below the middle of the map (full screen ~56% across / 54% down, the map
+           card ~54% / 51%), so the road ahead and riders behind both show. Google decides where its tilted camera puts the
+           arrow, so the app MEASURES it (projection of your position) and moves the padding until the arrow is there
+           (calibrate: up to 5 rounds, ~1.3 s apart, again whenever the layout changes). Framing riders/routes and panning
+           use the plain padding (freeCam). */
+        private int padL, padT, padR, padB, mode = 0, mapX0 = 0, mapX1 = 0; private boolean following = true, cardsLeft = true;
+        private int extraX = 0, extraB = -1, calTries = 0;
+        private float aimX() {
+            float f = mode == 1 ? 0.5f : mode == 0 ? (cardsLeft ? 0.556f : 0.444f) : 0.54f;
+            return mapX0 + (mapX1 - mapX0) * f;
+        }
+        private float aimY() {
+            if (mode == 1 && visible != null && !visible.isEmpty()) return visible.top + visible.height() * 0.5f;
+            return surfH * (mode == 0 ? 0.54f : 0.51f);
+        }
         private void applyPad() {
             if (gmap == null || surfH == 0) return;
-            int b = padB;
+            int l = padL, r = padR, b = padB;
             if (following) {
-                int vTop = compact ? padT : 0, vH = surfH - (compact ? padT + padB : 0);
-                float aim = vTop + vH * (compact ? AIM_CARD : AIM_FULL);
-                int want = Math.round(surfH - padT - (aim - padT) / PUCK_F);
-                if (want > b && want < surfH * 0.75f) b = want;
+                if (extraB < 0) extraB = Math.max(0, Math.round(surfH - padT - (aimY() - padT) / 0.9f) - padB);   /* first guess */
+                b = padB + extraB;
+                if (extraX > 0) l += extraX; else r -= extraX;
             }
-            try { gmap.setPadding(padL, padT, padR, b); } catch (Throwable ignored) { }
+            l = Math.max(0, Math.min(l, surfW - r - Math.round(surfW * 0.15f)));
+            b = Math.max(0, Math.min(b, Math.round(surfH * 0.85f) - padT));
+            try { gmap.setPadding(l, padT, r, b); } catch (Throwable ignored) { }
+        }
+        private final Runnable calRun = this::calibrate;
+        private void calibrateSoon() { calTries = 0; backH.removeCallbacks(calRun); backH.postDelayed(calRun, 1300L); }
+        @SuppressLint("MissingPermission")
+        private void calibrate() {
+            if (gmap == null || !following || surfH == 0 || calTries >= 5) return;
+            calTries++;
+            Location me = null;
+            try { me = gmap.getMyLocation(); } catch (Throwable ignored) { }
+            if (me == null) me = here(getCarContext());
+            if (me == null) { backH.postDelayed(calRun, 2000L); return; }
+            Point p;
+            try { p = gmap.getProjection().toScreenLocation(new LatLng(me.getLatitude(), me.getLongitude())); } catch (Throwable t) { return; }
+            if (p == null || p.x < -surfW || p.x > 2 * surfW || p.y < -surfH || p.y > 2 * surfH) { backH.postDelayed(calRun, 1300L); return; }
+            float dx = aimX() - p.x, dy = p.y - aimY();
+            boolean okX = Math.abs(dx) < surfW * 0.015f, okY = Math.abs(dy) < surfH * 0.02f;
+            if (okX && okY) return;
+            if (!okY) extraB = Math.max(0, Math.round(extraB + dy / 0.85f));   /* arrow too low → more bottom padding lifts it */
+            if (!okX) extraX = Math.max(-Math.round(surfW * 0.6f), Math.min(Math.round(surfW * 0.6f), Math.round(extraX + 2 * dx)));
+            applyPad();
+            backH.postDelayed(calRun, 1300L);
         }
         private void freeCam() { if (following) { following = false; applyPad(); } }
 
@@ -811,7 +857,7 @@ public class CarService extends CarAppService {
             int sz = Math.round(SpeedBubble.SIZE * density), m = Math.round(10 * density);
             /* Bodhi, 8 Dec 2026: at the far left, just above Android Auto's trip card ("2 min · 1.1 km", ~100 dp tall, 8 dp
                from the bottom); on the full screen the cards sit left of the visible area, in split view inside the card */
-            int x0 = compact && visible != null ? Math.max(0, visible.left) : 0;
+            int x0 = mapX0;   /* the map's own box: the card in split view (it was hidden under the other app) */
             int y1 = compact && visible != null ? Math.min(surfH, visible.bottom) : surfH;
             int lift = RwbNav.active() && navStarted ? Math.round(118 * density) : m;
             speed.setX(x0 + Math.round(16 * density));
@@ -868,7 +914,7 @@ public class CarService extends CarAppService {
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
-            following = true; applyPad(); placeSpeed();
+            following = true; applyPad(); placeSpeed(); calibrateSoon();
             float z = savedZoom();
             if (z > 0 && followAt(z)) return;
             try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
