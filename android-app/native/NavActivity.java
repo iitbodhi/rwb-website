@@ -243,8 +243,10 @@ public class NavActivity extends AppCompatActivity {
         column.addView(round(0, "SOS", size, true, v -> showSos()), lpGap(size, gap + 4));   /* order (Bodhi, 3 Dec 2026): SOS on top, My location just above End */
         /* Riders = the lineup (Bodhi, 7 Dec 2026): each tap jumps to the next rider, nearest first, then everyone, then
            back to you; hold for the full list (Call / Ride to). "See everyone" and Minimize left the column (fewer buttons). */
-        FrameLayout riders = round(R.drawable.rwb_car_riders, "Next rider. Hold for the list of riders", size, false, v -> nextRider());
-        riders.getChildAt(0).setOnLongClickListener(v -> { showRiders(); return true; });
+        /* Bodhi, 8 Dec 2026: tap = the riders list over the bottom of the map (map stays live above it, tap a name = jump
+           to them); hold = the lineup (next rider, then everyone, then you) */
+        FrameLayout riders = round(R.drawable.rwb_car_riders, "Riders list. Hold to jump to the next rider", size, false, v -> showRiders());
+        riders.getChildAt(0).setOnLongClickListener(v -> { nextRider(); return true; });
         riderBadge = new TextView(this);
         riderBadge.setTextColor(Color.WHITE); riderBadge.setTextSize(11); riderBadge.setTypeface(Typeface.DEFAULT_BOLD); riderBadge.setGravity(Gravity.CENTER);
         GradientDrawable bb = new GradientDrawable(); bb.setColor(0xFFF0712F); bb.setCornerRadius(px(10)); bb.setStroke(px(2), Color.WHITE);
@@ -513,10 +515,15 @@ public class NavActivity extends AppCompatActivity {
     }
 
     /* ---------- panels (Riders, RWB team, SOS): a card that slides up from the bottom ---------- */
-    private LinearLayout openPanel(String title) {
+    private LinearLayout openPanel(String title) { return openPanel(title, false); }
+    private boolean livePanel = false;
+    private LinearLayout openPanel(String title, boolean live) {
         panelHost.removeAllViews();
-        View scrim = new View(this); scrim.setBackgroundColor(0x66000000); scrim.setOnClickListener(v -> closePanel());
-        panelHost.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        livePanel = live;
+        if (!live) {
+            View scrim = new View(this); scrim.setBackgroundColor(0x66000000); scrim.setOnClickListener(v -> closePanel());
+            panelHost.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cb = new GradientDrawable(); cb.setColor(bg());
@@ -534,10 +541,13 @@ public class NavActivity extends AppCompatActivity {
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(0, px(8), 0, 0);
         sv.addView(body);
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * .62f);
+        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * (live ? .45f : .62f));
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         panelHost.addView(card, clp);
-        card.post(() -> { if (card.getHeight() > maxH) { ViewGroup.LayoutParams l = card.getLayoutParams(); l.height = maxH; card.setLayoutParams(l); } });
+        card.post(() -> {
+            if (card.getHeight() > maxH) { ViewGroup.LayoutParams l = card.getLayoutParams(); l.height = maxH; card.setLayoutParams(l); }
+            if (live) card.post(() -> { try { if (gmap != null) gmap.setPadding(0, 0, 0, card.getHeight()); } catch (Throwable ignored) { } });   /* riders show above the list */
+        });
         panelHost.setVisibility(View.VISIBLE);
         column.setVisibility(View.GONE);
         hideChip();   /* a list or a call panel ends the lineup */
@@ -550,6 +560,7 @@ public class NavActivity extends AppCompatActivity {
         panelRefresh = null; sosCancel();
         panelHost.setVisibility(View.GONE); panelHost.removeAllViews();
         if (!inPip) column.setVisibility(View.VISIBLE);
+        if (livePanel) { livePanel = false; try { if (gmap != null) gmap.setPadding(0, 0, 0, 0); } catch (Throwable ignored) { } myView(); }
     }
     private int bg() { return night() ? 0xFF1F1E1C : 0xFFFFFFFF; }
     private int ink() { return night() ? 0xFFF1EFEC : 0xFF16130F; }
@@ -575,13 +586,20 @@ public class NavActivity extends AppCompatActivity {
         for (View b : buttons) { if (b == null) continue; LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)); l.leftMargin = px(8); r.addView(b, l); }
         return r;
     }
+    private void whatsapp(String phone) {
+        String d = CarApi.last10(phone);
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/91" + d))); }
+        catch (Exception e) { Toast.makeText(this, "Couldn't open WhatsApp", Toast.LENGTH_SHORT).show(); }
+    }
     private void call(String tel) {
         try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(tel))); } catch (Exception e) { Toast.makeText(this, "Couldn't start the call", Toast.LENGTH_SHORT).show(); }
     }
 
     /* Riders: SOS first, then nearest; tap = show on the map, Ride to = directions to them (follows them as they move) */
+    private long riderSel = 0;
     private void showRiders() {
-        LinearLayout body = openPanel("Riders on Track");
+        riderSel = 0;
+        LinearLayout body = openPanel("Riders sharing", true);
         panelRefresh = () -> fillRiders(body);
         fillRiders(body);
     }
@@ -591,19 +609,30 @@ public class NavActivity extends AppCompatActivity {
         if (v == null) { body.addView(text("Loading riders…", 15, false, muted())); return; }
         Location me = CarService.here(this);
         List<CarApi.Rider> list = new ArrayList<>();
-        for (CarApi.Rider r : CarService.ordered(v, me)) if (!r.me) list.add(r);
+        list.addAll(CarService.byDistance(v, me));   /* SOS first, then nearest; by name without your position */
         if (list.isEmpty()) { body.addView(text(v.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing on Track right now", 15, false, muted())); return; }
         for (CarApi.Rider r : list) {
             float m = CarService.metres(me, r);
             String sub = (m < 0 ? "" : km(m) + " away · ") + CarService.status(r, v.fam);
             if (r.event != null && !r.sos) sub += " · " + r.event;
             final CarApi.Rider rr = r;
-            TextView goB = r.sos ? null : pill("Ride to", 0xFFF0712F, Color.WHITE, x -> askRideTo(rr));
-            TextView callB = r.phone == null || r.phone.isEmpty() ? null : pill("Call", night() ? 0xFF33312E : 0xFFF1EEEA, ink(), x -> call(CarApi.tel(rr.phone)));
-            if (r.sos && goB == null) goB = pill("Go help", 0xFFDC2626, Color.WHITE, x -> askRideTo(rr));
-            LinearLayout row = row(pin(CarService.initials(r.name), colour(r)), r.sos ? r.name + " · SOS" : r.name, sub, callB, goB);
-            row.setOnClickListener(x -> { closePanel(); showOnMap(rr); });
-            body.addView(row);
+            /* Call / Message / Ride to only where the server gave a number: riders on your RWB event, or anyone for the team */
+            boolean may = r.phone != null && !r.phone.isEmpty();
+            int soft = night() ? 0xFF33312E : 0xFFF1EEEA;
+            TextView callB = may ? pill("Call", soft, ink(), x -> call(CarApi.tel(rr.phone))) : null;
+            TextView msgB = may ? pill("Message", soft, ink(), x -> whatsapp(rr.phone)) : null;
+            TextView goB = r.sos ? pill("Go help", 0xFFDC2626, Color.WHITE, x -> askRideTo(rr)) : may ? pill("Ride to", 0xFFF0712F, Color.WHITE, x -> askRideTo(rr)) : null;
+            LinearLayout one = new LinearLayout(this); one.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout top = row(pin(CarService.initials(r.name), colour(r)), (r.id == riderSel ? "▸ " : "") + (r.sos ? r.name + " · SOS" : r.name), sub);
+            one.addView(top);
+            if (callB != null || msgB != null || goB != null) {
+                LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.START); btns.setPadding(px(42), 0, 0, px(8));
+                for (View b : new View[] { callB, msgB, goB }) { if (b == null) continue; LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(38)); l.rightMargin = px(8); btns.addView(b, l); }
+                one.addView(btns);
+            }
+            if (r.id == riderSel) { GradientDrawable hl = new GradientDrawable(); hl.setColor(0x22F0712F); hl.setCornerRadius(px(14)); one.setBackground(hl); }
+            one.setOnClickListener(x -> { riderSel = rr.id; showOnMap(rr); fillRiders(body); });
+            body.addView(one);
         }
     }
     private static String km(float m) {
@@ -613,7 +642,7 @@ public class NavActivity extends AppCompatActivity {
         if (gmap == null) return;
         try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 15), 600, null); } catch (Throwable ignored) { }
         Marker mk = pins.get(r.id); if (mk != null) mk.showInfoWindow();
-        Toast.makeText(this, "Tap My location to go back to your route", Toast.LENGTH_SHORT).show();
+        if (!livePanel) Toast.makeText(this, "Tap My location to go back to your route", Toast.LENGTH_SHORT).show();
     }
     private void askRideTo(CarApi.Rider r) {
         String now = RwbNav.active() ? " instead of " + RwbNav.destName : "";

@@ -393,6 +393,22 @@ public class CarService extends CarAppService {
     }
 
     /* order: SOS, your FAM rider, your event, then nearest */
+    /** The riders list (Bodhi, 8 Dec 2026): SOS first, then nearest to you; by name when your position isn't known. */
+    static List<CarApi.Rider> byDistance(CarApi.View v, Location here) {
+        List<CarApi.Rider> sos = new ArrayList<>(), rest = new ArrayList<>();
+        Set<Long> sosIds = new HashSet<>();
+        for (CarApi.Rider s : v.sos) if (!s.me) { sos.add(s); sosIds.add(s.id); }
+        for (CarApi.Rider r : v.riders) if (!r.me && !sosIds.contains(r.id)) rest.add(r);
+        Collections.sort(rest, (a, b) -> {
+            if (here != null) {
+                float da = metres(here, a), db = metres(here, b);
+                if (da != db) return Float.compare(da < 0 ? Float.MAX_VALUE : da, db < 0 ? Float.MAX_VALUE : db);
+            }
+            return a.name.compareToIgnoreCase(b.name);
+        });
+        sos.addAll(rest);
+        return sos;
+    }
     static List<CarApi.Rider> ordered(CarApi.View v, Location here) {
         String myEvent = null;
         for (CarApi.Rider r : v.riders) if (r.me) myEvent = r.event;
@@ -479,7 +495,7 @@ public class CarService extends CarAppService {
             int nRiders = CarApi.riderCount(v);
             ActionStrip.Builder strip = new ActionStrip.Builder()
                 .addAction(keep(c, new Action.Builder().setTitle(nRiders > 0 ? "Riders " + Math.min(nRiders, 99) : "Riders")
-                    .setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(this::nextRider)).build());   /* the lineup, like a tap on the phone's Riders (Bodhi, 8 Dec 2026); the list is "All riders" at the Everyone step */
+                    .setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(() -> openRiders(c))).build());   /* riders list beside the map (Bodhi, 8 Dec 2026) */
             if (!RwbNav.active())
                 strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_search, ORANGE)).setOnClickListener(() -> getScreenManager().push(new SearchScreen(c)))).build());
             if (v != null && !v.fam) {
@@ -643,6 +659,12 @@ public class CarService extends CarAppService {
         private boolean compact = false;
         private void pad() {
             if (gmap == null || surfW == 0) return;
+            if (listUp && visible != null && !visible.isEmpty()) {   /* the riders list covers one side: frame riders in the rest */
+                padL = Math.max(0, visible.left); padT = Math.max(0, visible.top);
+                padR = Math.max(0, surfW - visible.right); padB = Math.max(0, surfH - visible.bottom);
+                applyPad();
+                return;
+            }
             Rect a = stable != null && !stable.isEmpty() ? stable : visible;
             int left = 0, top = 0, right = 0, bottom = 0;
             boolean was = compact; int wasMode = mode;
@@ -777,6 +799,24 @@ public class CarService extends CarAppService {
             try { if (c.getCarAppApiLevel() >= 4) b.setFlags(Action.FLAG_PRIMARY); } catch (Throwable ignored) { }
             return b;
         }
+        /** Bodhi, 8 Dec 2026: Riders opens a list of everyone sharing BESIDE the map (MapWithContentTemplate, car API 7+):
+            nearest first (by name without your position), tap a name = the map jumps to them, Call / Ride to on the rows
+            you may call (riders on your event, or everyone for the team). Older car screens get the plain list. */
+        boolean listUp = false;
+        private void openRiders(CarContext c) {
+            boolean map = false;
+            try { map = c.getCarAppApiLevel() >= 7; } catch (Throwable ignored) { }
+            if (lineId != 0 || lineAll) { lineId = 0; lineAll = false; if (chip != null) chip.setVisibility(android.view.View.GONE); }
+            getScreenManager().push(map ? new RidersMapScreen(c) : new RidersScreen(c));
+        }
+        void showRider(long id) {
+            CarApi.Rider r = CarApi.cache == null ? null : CarApi.cache.find(id);
+            if (r == null || gmap == null) return;
+            backH.removeCallbacks(backRun);
+            freeCam();
+            try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 15)); } catch (Throwable ignored) { }
+        }
+        void listClosed() { listUp = false; pad(); follow(); }
         private void nextRider() {
             List<CarApi.Rider> l = lineup();
             if (l.isEmpty()) { CarToast.makeText(getCarContext(), CarApi.cache != null && CarApi.cache.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing right now", CarToast.LENGTH_SHORT).show(); return; }
@@ -1000,6 +1040,7 @@ public class CarService extends CarAppService {
 
         /** Rider pins on the map (not a template change: costs Android Auto nothing). */
         void riders(CarApi.View v) {
+            if (RidersMapScreen.live != null) RidersMapScreen.live.refresh();
             if (gmap == null || v == null || v.error != null) return;
             Set<Long> keep = new HashSet<>();
             List<CarApi.Rider> all = new ArrayList<>(v.sos);
@@ -1109,6 +1150,97 @@ public class CarService extends CarAppService {
                 l.addItem(row.build());
             }
             return t.setSingleList(l.build()).build();
+        }
+    }
+
+    /* ---------- the riders list beside the map (Bodhi, 8 Dec 2026) ---------- */
+    static final class RidersMapScreen extends Screen {
+        static RidersMapScreen live;
+        private long sel = 0, lastRefresh = 0;
+        RidersMapScreen(CarContext c) {
+            super(c);
+            live = this;
+            if (MapScreen.live != null) { MapScreen.live.listUp = true; MapScreen.live.pad(); }
+            getLifecycle().addObserver(new androidx.lifecycle.DefaultLifecycleObserver() {
+                @Override public void onDestroy(@NonNull androidx.lifecycle.LifecycleOwner o) {
+                    if (live == RidersMapScreen.this) live = null;
+                    if (MapScreen.live != null) MapScreen.live.listClosed();
+                }
+            });
+        }
+        void refresh() { long now = System.currentTimeMillis(); if (now - lastRefresh > 9000) { lastRefresh = now; invalidate(); } }
+        private int limit() {
+            try { return Math.max(1, getCarContext().getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)); }
+            catch (Exception ignored) { }
+            return 6;
+        }
+        @NonNull @Override
+        public Template onGetTemplate() {
+            CarContext c = getCarContext();
+            lastRefresh = System.currentTimeMillis();
+            CarApi.View v = CarApi.cache;
+            Location here = here(c);
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage(v != null && v.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing right now");
+            int n = 0;
+            if (v != null) {
+                List<CarApi.Rider> all = byDistance(v, here);
+                n = all.size();
+                int max = limit();
+                for (CarApi.Rider r : all) {
+                    if (max-- <= 0) break;
+                    l.addItem(row(c, r, here, v.fam, 2));
+                }
+            }
+            ListTemplate.Builder lt = new ListTemplate.Builder().setTitle(n > 0 ? "Riders sharing · " + n : "Riders sharing").setHeaderAction(Action.BACK);
+            if (v == null) lt.setLoading(true); else lt.setSingleList(l.build());
+            ActionStrip mapStrip = new ActionStrip.Builder()
+                .addAction(Action.PAN)
+                .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_in)).setOnClickListener(() -> zoom(1)).build())
+                .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_out)).setOnClickListener(() -> zoom(-1)).build())
+                .addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(() -> getScreenManager().pop()).build())
+                .build();
+            try {
+                return new androidx.car.app.navigation.model.MapWithContentTemplate.Builder()
+                    .setContentTemplate(lt.build())
+                    .setMapController(new androidx.car.app.navigation.model.MapController.Builder().setMapActionStrip(mapStrip).build())
+                    .build();
+            } catch (Throwable t) {
+                return lt.build();   /* never an error screen */
+            }
+        }
+        private void zoom(int d) {
+            MapScreen m = MapScreen.live;
+            if (m == null || m.gmap == null) return;
+            try { m.gmap.animateCamera(CameraUpdateFactory.zoomBy(d)); } catch (Throwable ignored) { }
+        }
+        /** One rider: tap = the map jumps to them; Call and Ride to (Go help for SOS) only where the server gave a phone
+            number (riders on your RWB event, or anyone for admins/coordinators). Falls back to fewer buttons on older screens. */
+        private Row row(CarContext c, CarApi.Rider r, Location here, boolean fam, int actions) {
+            float m = metres(here, r);
+            String sub = (m < 0 ? "" : MapScreen.kmTxt(m) + " away · ") + status(r, fam) + (r.event != null && !r.sos ? " · " + r.event : "");
+            Row.Builder b = new Row.Builder().setTitle((r.id == sel ? "▸ " : "") + r.name + (r.sos ? " · SOS" : "")).addText(sub);
+            final long id = r.id;
+            b.setOnClickListener(() -> { sel = id; if (MapScreen.live != null) MapScreen.live.showRider(id); invalidate(); });
+            final boolean may = r.phone != null && !r.phone.isEmpty();
+            try {
+                if (actions >= 2 && may) {
+                    final String tel = CarApi.tel(r.phone);
+                    b.addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_call)).setOnClickListener(() -> {
+                        try { c.startCarApp(new Intent(Intent.ACTION_DIAL, Uri.parse(tel))); }
+                        catch (Exception e) { CarToast.makeText(c, "Couldn't start the call", CarToast.LENGTH_SHORT).show(); }
+                    }).build());
+                }
+                if (actions >= 1 && (may || r.sos)) {
+                    final String nm = r.name; final double lat = r.lat, lng = r.lng; final long follow = r.sos ? 0 : r.id; final boolean sos = r.sos;
+                    Runnable go = () -> navigate(c, nm, lat, lng, follow, () -> { getScreenManager().popToRoot(); askShareAfterStart(c); });
+                    b.addAction(new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_place, sos ? RED : ORANGE)).setOnClickListener(() -> {
+                        if (RwbNav.active()) getScreenManager().push(new RideToAsk(c, nm, sos, go)); else go.run();
+                    }).build());
+                }
+                return b.build();
+            } catch (Throwable t) {
+                return actions > 0 ? row(c, r, here, fam, actions - 1) : new Row.Builder().setTitle(r.name).addText(sub).build();
+            }
         }
     }
 
