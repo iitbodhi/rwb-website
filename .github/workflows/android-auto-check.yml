@@ -3,8 +3,8 @@
 name: Android Auto check
 on:
   push:
-    branches: [android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync]
-    paths: ['android-app/**', '.github/workflows/android-auto-check.yml']
+    branches: [android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean]
+    paths: ['android-app/**', '.github/workflows/android-auto-check.yml', 'tools/android/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,6 +29,7 @@ jobs:
           rm -rf android
           npx cap add android 2>&1 | tail -n 20 | tee -a ../build.log
           node scripts/patch-android.mjs 2>&1 | tee -a ../build.log
+          echo "-printconfiguration $PWD/android/app/build/r8-config.txt" >> android/app/proguard-rules.pro
           npx cap sync android 2>&1 | tail -n 20 | tee -a ../build.log
           grep -n "car\.app\|CarService\|NavInfoService\|navigation\|Desugar" android/app/src/main/AndroidManifest.xml android/app/build.gradle | tee -a ../build.log
           cat android/variables.gradle | tee -a ../build.log
@@ -36,6 +37,16 @@ jobs:
           cd android && chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | grep -v "^\s*at " | tail -n 300 | tee -a ../../build.log
           ls -la app/build/outputs/apk/release/ | tee -a ../../build.log
+          ./gradlew --no-daemon bundleRelease 2>&1 | grep -i -E "warn|error|BUILD" | tail -n 40 | tee -a ../../build.log || true
+      - name: Play Console checks (edge-to-edge APIs, R8, 16 KB)
+        if: always()
+        run: |
+          A=android/app/build/outputs
+          python3 ../tools/android/scan_build.py "$(ls $A/apk/release/*.apk | head -1)" $A/mapping/release/mapping.txt "$(ls $A/bundle/release/*.aab 2>/dev/null | head -1)" 2>&1 | tee -a ../build.log
+          echo "--- package-wide keep rules in the final R8 setup:" | tee -a ../build.log
+          grep -n -E "^-keep[a-z]* (public )?(class|interface|@)[^{]*\*\*" android/app/build/r8-config.txt 2>/dev/null | head -n 80 | tee -a ../build.log
+          grep -n -E "^-dontoptimize|^-dontobfuscate|^-dontshrink" android/app/build/r8-config.txt 2>/dev/null | tee -a ../build.log || true
+          bash scripts/check-16kb.sh "$(ls $A/apk/release/*.apk | head -1)" 2>&1 | tail -n 3 | tee -a ../build.log
       - name: Keep the debug APK
         if: success()
         uses: actions/upload-artifact@v4
