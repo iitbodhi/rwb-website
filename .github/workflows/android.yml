@@ -43,12 +43,13 @@ jobs:
       - name: Create the Android project
         env:
           GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE_B64: ${{ secrets.RWB_KEYSTORE_B64 }}
         run: |
           set -o pipefail
           rm -rf android
           npx cap add android 2>&1 | tee -a ../build.log
           if [ "$HAS_KEY" = "true" ]; then
-            echo "${{ secrets.RWB_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/rwb.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/rwb.keystore"
             echo "RWB_KEYSTORE=$RUNNER_TEMP/rwb.keystore" >> $GITHUB_ENV
           fi
           if [ "$HAS_FIREBASE" = "true" ]; then
@@ -81,6 +82,9 @@ jobs:
           if [ -n "$f" ]; then grep -n -i "car\.app\|gms\.car\|automotive" "$f" | tee -a ../build.log || echo "ANDROID AUTO: none (phone-only build)" | tee -a ../build.log; fi
       - name: Check 16 KB page-size support (Play Console warning)
         run: bash scripts/check-16kb.sh "$(ls android/app/build/outputs/apk/release/*.apk | head -1)" 2>&1 | tee -a ../build.log
+      - name: Play Console checks (edge-to-edge APIs, R8)
+        continue-on-error: true
+        run: python3 ../tools/android/scan_build.py "$(ls android/app/build/outputs/apk/release/*.apk | head -1)" android/app/build/outputs/mapping/release/mapping.txt 2>&1 | head -n 40 | tee -a ../build.log
       - name: Publish to roninwb.in/download
         if: env.HAS_KEY == 'true'
         run: |
