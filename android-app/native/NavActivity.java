@@ -114,6 +114,7 @@ public class NavActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
         nav = new NavigationView(this);
+        RwbNav.forceNight(nav, night());   /* follows the phone's dark mode, like the rest of this screen */
         root.addView(nav, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         buildColumn();
         panelHost = new FrameLayout(this);
@@ -863,6 +864,6 @@ public class NavActivity extends AppCompatActivity {
         super.onDestroy();
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle out) { super.onSaveInstanceState(out); nav.onSaveInstanceState(out); }
-    @Override public void onConfigurationChanged(@NonNull Configuration c) { super.onConfigurationChanged(c); nav.onConfigurationChanged(c); }
+    @Override public void onConfigurationChanged(@NonNull Configuration c) { super.onConfigurationChanged(c); nav.onConfigurationChanged(c); RwbNav.forceNight(nav, night()); }
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); nav.onTrimMemory(level); }
 }

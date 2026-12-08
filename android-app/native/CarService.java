@@ -142,6 +142,12 @@ public class CarService extends CarAppService {
             return map;
         }
 
+        /* Day/night (Google's car quality rule NF-1, rejected 9 Dec 2026 "No night mode"): the car tells us when it switches,
+           the map and our own drawings follow. */
+        @Override public void onCarConfigurationChanged(@NonNull android.content.res.Configuration c) {
+            if (map != null) map.applyNight();
+        }
+
         /* "Navigate to …" from Google Assistant or another app */
         @Override public void onNewIntent(@NonNull Intent intent) { pending = intent; h.post(this::openIntent); }
 
@@ -600,6 +606,24 @@ public class CarService extends CarAppService {
             return Maneuver.TYPE_UNKNOWN;
         }
 
+        /* Night mode: the map's own night style when the car is dark (not Google's clock-based guess), light by day.
+           Reflection keeps the build safe if the SDK renames it; every redraw of our overlays reads isDarkMode() too. */
+        static void forceNight(Object navView, boolean dark) { RwbNav.forceNight(navView, dark); }
+        private boolean lastDark;
+        void applyNight() {
+            boolean dark = getCarContext().isDarkMode();
+            lastDark = dark;
+            forceNight(view, dark);
+            if (presentation != null) try { presentation.getWindow().getDecorView().setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
+            if (speed != null) speed.show(speed.kmhNow(), dark);
+            if (chip != null && chip.getVisibility() == android.view.View.VISIBLE) {
+                chip.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(dark ? 0xF0202124 : 0xF5FFFFFF); bg.setCornerRadius(18 * density); chip.setBackground(bg);
+            }
+            invalidate();
+        }
+
         /* ---------- the map surface ---------- */
         @SuppressLint("MissingPermission")
         @Override public void onSurfaceAvailable(@NonNull SurfaceContainer sc) {
@@ -613,6 +637,7 @@ public class CarService extends CarAppService {
             presentation = new Presentation(getCarContext(), display.getDisplay());
             view = new NavigationViewForAuto(getCarContext());
             view.onCreate(null); view.onStart(); view.onResume();
+            forceNight(view, getCarContext().isDarkMode());
             /* the map + a small speed circle over it, like Google Maps (Bodhi, 5 Dec 2026) */
             FrameLayout box = new FrameLayout(getCarContext());
             box.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -631,6 +656,7 @@ public class CarService extends CarAppService {
             speedOn();
             view.getMapAsync(m -> {
                 gmap = m;
+                forceNight(view, getCarContext().isDarkMode());
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                 pins.clear(); pinLook.clear();
                 pad();
@@ -1106,6 +1132,7 @@ public class CarService extends CarAppService {
         private int kmh = -1; private boolean dark = false;
         SpeedBubble(Context c, float density) { super(c); d = density; setLayerType(LAYER_TYPE_SOFTWARE, null); }
         void show(int k, boolean dk) { if (k != kmh || dk != dark) { kmh = k; dark = dk; invalidate(); } }
+        int kmhNow() { return Math.max(0, kmh); }
         @Override protected void onDraw(Canvas cv) {
             if (kmh < 0) return;
             float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f - 3 * d;
