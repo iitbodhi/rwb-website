@@ -273,13 +273,15 @@ final class RwbNav {
     private RwbNav() { }
 
     /* Night mode on the car and phone maps (Google's car quality rule NF-1): the map's night style when the screen is dark,
-       day style otherwise, instead of the SDK's clock-based guess. Reflection keeps the build safe if the SDK renames it. */
+       day style otherwise, instead of the SDK's clock-based guess. Direct calls (not reflection), so R8 can't rename them away. */
     static void forceNight(Object navView, boolean dark) {
-        if (navView == null) return;
+        int v = dark ? com.google.android.libraries.navigation.ForceNightMode.FORCE_NIGHT
+                     : com.google.android.libraries.navigation.ForceNightMode.FORCE_DAY;
         try {
-            Class<?> fm = Class.forName("com.google.android.libraries.navigation.ForceNightMode");
-            int v = fm.getField(dark ? "FORCE_NIGHT" : "FORCE_DAY").getInt(null);
-            navView.getClass().getMethod("setForceNightMode", int.class).invoke(navView, v);
+            if (navView instanceof com.google.android.libraries.navigation.NavigationViewForAuto)
+                ((com.google.android.libraries.navigation.NavigationViewForAuto) navView).setForceNightMode(v);
+            else if (navView instanceof com.google.android.libraries.navigation.NavigationView)
+                ((com.google.android.libraries.navigation.NavigationView) navView).setForceNightMode(v);
         } catch (Throwable e) { android.util.Log.w("RwbCar", "night mode: " + e); }
     }
 }
