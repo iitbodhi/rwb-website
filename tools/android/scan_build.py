@@ -47,8 +47,9 @@ def real(desc):
     c = desc[1:-1].replace('/', '.') if desc.startswith('L') else desc
     return back.get(c, c)
 
-BAD = ['Landroid/view/Window;->setStatusBarColor', 'Landroid/view/Window;->setNavigationBarColor',
-       'Landroid/view/Window;->setNavigationBarDividerColor', 'Landroid/view/WindowManager$LayoutParams;->layoutInDisplayCutoutMode']
+# dexdump writes method/field references as Lpkg/Class;.name:(sig)
+BAD = ['Landroid/view/Window;.setStatusBarColor:', 'Landroid/view/Window;.setNavigationBarColor:',
+       'Landroid/view/Window;.setNavigationBarDividerColor:', 'Landroid/view/WindowManager$LayoutParams;.layoutInDisplayCutoutMode:']
 hits = collections.defaultdict(set)
 dd = dexdump()
 tmp = tempfile.mkdtemp()
@@ -67,9 +68,9 @@ if dd:
             m = re.search(r"^\s+name\s*:\s*'([^']+)'", line)
             if m: meth = m.group(1); continue
             for b in BAD:
-                if 'Landroid/view/Window;->' in line: win += 1
+                if 'Landroid/view/Window;.' in line: win += 1
                 if b in line and ('invoke' in line or 'iput' in line):
-                    hits[b.split('->')[1]].add(f'{real(cls)}.{meth}')
+                    hits[b.split(';.')[1].rstrip(':')].add(f'{real(cls)}.{meth}')
 else:
     print('edge-to-edge scan: dexdump not found')
 win = 0
@@ -82,12 +83,13 @@ print(f'  (sanity: {win} calls to android.view.Window found in the DEX)')
 a2 = tool('aapt2')
 if a2:
     out = subprocess.run([a2, 'dump', 'resources', apk], capture_output=True, text=True, errors='replace').stdout
-    style = None; seen = collections.defaultdict(set)
+    style = None; seen = collections.defaultdict(set); styles = 0
     for line in out.splitlines():
         m = re.search(r'resource 0x[0-9a-f]+ (style/\S+)', line)
-        if m: style = m.group(1); continue
+        if m: style = m.group(1); styles += 1; continue
         m = re.search(r'android:attr/(statusBarColor|navigationBarColor|navigationBarDividerColor|windowLayoutInDisplayCutoutMode|windowTranslucentStatus|windowTranslucentNavigation|enforceStatusBarContrast)', line)
         if m and style: seen[m.group(1)].add(style)
+    print(f'  (sanity: {styles} styles read)')
     print('EDGE-TO-EDGE theme attributes in resources:' + ('' if seen else ' none'))
     for k, v in sorted(seen.items()): print(f'  {k}: ' + ', '.join(sorted(v)[:12]))
 print('R8: classes that kept their real name, by package (kept / all):')
