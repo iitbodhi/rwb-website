@@ -697,7 +697,7 @@ public class CarService extends CarAppService {
             }
             cardsLeft = L >= R;
             padL = left; padT = top; padR = right; padB = bottom;
-            if (wasMode != mode) { extraX = 0; extraB = -1; }
+            if (wasMode != mode || calKey == null || !calKey.equals(calKey())) loadCal();   /* the spot learnt last time for this screen + layout */
             applyPad();
             calibrateSoon();
             placeSpeed();
@@ -710,7 +710,20 @@ public class CarService extends CarAppService {
            (calibrate: up to 5 rounds, ~1.3 s apart, again whenever the layout changes). Framing riders/routes and panning
            use the plain padding (freeCam). */
         private int padL, padT, padR, padB, mode = 0, mapX0 = 0, mapX1 = 0; private boolean following = true, cardsLeft = true;
-        private int extraX = 0, extraB = -1, calTries = 0;
+        private int extraX = 0, extraB = -1, calTries = 0; private String calKey;
+        /* Bodhi, 8 Dec 2026: the nudging showed as a lag, so the right padding is remembered per screen size + layout
+           (rwb_nav "cal_<mode>_<w>x<h>") and the next time starts there; a re-check only moves it if it's clearly off. */
+        private String calKey() { return "cal_" + mode + "_" + surfW + "x" + surfH; }
+        private void loadCal() {
+            calKey = calKey();
+            String v = getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).getString(calKey, null);
+            extraX = 0; extraB = -1;
+            if (v != null) try { String[] p = v.split(","); extraX = Integer.parseInt(p[0]); extraB = Integer.parseInt(p[1]); } catch (Exception ignored) { }
+        }
+        private void saveCal() {
+            if (calKey == null) return;
+            getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).edit().putString(calKey, extraX + "," + extraB).apply();
+        }
         private float aimX() {
             float f = mode == 1 ? 0.5f : mode == 0 ? (cardsLeft ? 0.556f : 0.444f) : 0.54f;
             return mapX0 + (mapX1 - mapX0) * f;
@@ -732,10 +745,10 @@ public class CarService extends CarAppService {
             try { gmap.setPadding(l, padT, r, b); } catch (Throwable ignored) { }
         }
         private final Runnable calRun = this::calibrate;
-        private void calibrateSoon() { calTries = 0; backH.removeCallbacks(calRun); backH.postDelayed(calRun, 1300L); }
+        private void calibrateSoon() { calTries = 0; backH.removeCallbacks(calRun); backH.postDelayed(calRun, 900L); }
         @SuppressLint("MissingPermission")
         private void calibrate() {
-            if (gmap == null || !following || surfH == 0 || calTries >= 5) return;
+            if (gmap == null || !following || surfH == 0 || calTries >= 8) { saveCal(); return; }
             calTries++;
             Location me = null;
             try { me = gmap.getMyLocation(); } catch (Throwable ignored) { }
@@ -743,14 +756,15 @@ public class CarService extends CarAppService {
             if (me == null) { backH.postDelayed(calRun, 2000L); return; }
             Point p;
             try { p = gmap.getProjection().toScreenLocation(new LatLng(me.getLatitude(), me.getLongitude())); } catch (Throwable t) { return; }
-            if (p == null || p.x < -surfW || p.x > 2 * surfW || p.y < -surfH || p.y > 2 * surfH) { backH.postDelayed(calRun, 1300L); return; }
+            if (p == null || p.x < -surfW || p.x > 2 * surfW || p.y < -surfH || p.y > 2 * surfH) { backH.postDelayed(calRun, 900L); return; }
             float dx = aimX() - p.x, dy = p.y - aimY();
-            boolean okX = Math.abs(dx) < surfW * 0.015f, okY = Math.abs(dy) < surfH * 0.02f;
-            if (okX && okY) return;
+            boolean okX = Math.abs(dx) < surfW * 0.02f, okY = Math.abs(dy) < surfH * 0.025f;
+            if (okX && okY) { saveCal(); return; }
             if (!okY) extraB = Math.max(0, Math.round(extraB + dy / 0.85f));   /* arrow too low → more bottom padding lifts it */
-            if (!okX) extraX = Math.max(-Math.round(surfW * 0.6f), Math.min(Math.round(surfW * 0.6f), Math.round(extraX + 2 * dx)));
+            if (!okX) extraX = Math.max(-Math.round(surfW * 0.6f), Math.min(Math.round(surfW * 0.6f), Math.round(extraX + 2.2f * dx)));
             applyPad();
-            backH.postDelayed(calRun, 1300L);
+            saveCal();
+            backH.postDelayed(calRun, 900L);
         }
         private void freeCam() { if (following) { following = false; applyPad(); } }
 
