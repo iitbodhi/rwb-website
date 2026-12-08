@@ -274,13 +274,17 @@ final class RwbNav {
 
     /* Night mode on the car and phone maps (Google's car quality rule NF-1): the map's night style when the screen is dark,
        day style otherwise, instead of the SDK's clock-based guess. Direct calls (not reflection), so R8 can't rename them away. */
+    private static com.google.android.libraries.navigation.NavigationView nightHelper;
     static void forceNight(Object navView, boolean dark) {
         int v = dark ? com.google.android.libraries.navigation.ForceNightMode.FORCE_NIGHT
                      : com.google.android.libraries.navigation.ForceNightMode.FORCE_DAY;
         try {
-            if (navView instanceof com.google.android.libraries.navigation.NavigationViewForAuto)
-                ((com.google.android.libraries.navigation.NavigationViewForAuto) navView).setForceNightMode(v);
-            else if (navView instanceof com.google.android.libraries.navigation.NavigationView)
+            if (navView instanceof com.google.android.libraries.navigation.NavigationViewForAuto) {
+                /* NavigationViewForAuto has no setForceNightMode in SDK 7.9; Google's docs say night mode is one setting for
+                   the whole app, shared by every NavigationView and NavigationViewForAuto, so a hidden helper view sets it. */
+                if (nightHelper == null) nightHelper = new com.google.android.libraries.navigation.NavigationView(((android.view.View) navView).getContext());
+                nightHelper.setForceNightMode(v);
+            } else if (navView instanceof com.google.android.libraries.navigation.NavigationView)
                 ((com.google.android.libraries.navigation.NavigationView) navView).setForceNightMode(v);
         } catch (Throwable e) { android.util.Log.w("RwbCar", "night mode: " + e); }
     }
