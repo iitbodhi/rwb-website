@@ -1,3 +1,4 @@
+# re-run: Maven Central answered 429 (Too Many Requests) on 9 Dec 2026
 # Android Auto work branch: checks the RWB Android app still builds (a debug copy, never signed, never published).
 # The log goes to the android-auto-log branch; the debug APK is kept as an artifact (for Android Auto's Desktop Head Unit).
 name: Android Auto check
