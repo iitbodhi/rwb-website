@@ -8517,7 +8517,7 @@ async function ridePlay(rid, eid, skey) {
         if (!f) onRoad.forEach((a, i) => onRoad.slice(i + 1).forEach(b => { spread = Math.max(spread, distM({ lat: a.p.pos[0], lng: a.p.pos[1] }, { lat: b.p.pos[0], lng: b.p.pos[1] })); }));
         const hm = new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).split(' ');
         panel.querySelector('.tp-stats').innerHTML = tile(hm[0], hm[1] || 'time') + (f
-            ? (isFam() ? '' : tile(fp.on && !fp.done ? fp.kmh : 0, 'km/h')) + tile(fp.km.toFixed(1), `of ${Number(f.km).toFixed(1)} km`) + tile(avgKmh({ ride_km: f.km, move_s: f.move_s, top_spd: f.top_spd }) || '–', 'avg km/h')
+            ? (isFam() ? '' : tile(fp.on && !fp.done ? fp.kmh : 0, 'km/h')) + tile(fp.km.toFixed(1), `of ${Math.max(Number(f.km) || 0, (f.cum?.at(-1) || 0) / 1000).toFixed(1)} km`) + tile(avgKmh({ ride_km: f.km, move_s: f.move_s, top_spd: f.top_spd }) || '–', 'avg km/h')
             : tile(onRoad.length, 'on the road') + tile(onRoad.length > 1 ? distTxt(spread) : '–', 'group spread') + tile(R.length, 'riders'));
     };
     const loop = ts => {
