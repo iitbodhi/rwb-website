@@ -673,6 +673,7 @@ public class CarService extends CarAppService {
             RwbNav.mapNight(gmap, dark);
             if (presentation != null) try { presentation.getWindow().getDecorView().setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             if (speed != null) speed.show(speed.kmhNow(), dark);
+            if (gpsWasOff) buildGpsPane(hasLocation(getCarContext()));
             if (chip != null && chip.getVisibility() == android.view.View.VISIBLE) {
                 chip.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F);
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -704,6 +705,7 @@ public class CarService extends CarAppService {
             backH.postDelayed(revealRun, 3500L);
             box.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             speed = new SpeedBubble(getCarContext(), density);
+            speed.show(0, getCarContext().isDarkMode());   /* the right day/night look from the start (it stayed white on a dark map) */
             int sz = Math.round(SpeedBubble.SIZE * density);
             box.addView(speed, new FrameLayout.LayoutParams(sz, sz, Gravity.TOP | Gravity.START));
             chip = new android.widget.TextView(getCarContext());
@@ -712,12 +714,7 @@ public class CarService extends CarAppService {
             chip.setPadding(Math.round(14 * density), Math.round(7 * density), Math.round(14 * density), Math.round(7 * density));
             chip.setElevation(4 * density); chip.setVisibility(android.view.View.GONE);
             box.addView(chip, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
-            gpsCard = new android.widget.TextView(getCarContext());
-            gpsCard.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18 * density);
-            gpsCard.setTypeface(Typeface.DEFAULT_BOLD); gpsCard.setGravity(Gravity.CENTER);
-            gpsCard.setPadding(Math.round(22 * density), Math.round(16 * density), Math.round(22 * density), Math.round(16 * density));
-            gpsCard.setElevation(6 * density); gpsCard.setVisibility(android.view.View.GONE);
-            box.addView(gpsCard, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            gpsPane = null;
             presentation.setContentView(box);
             presentation.show();
             /* while the map is still hidden, the screen shows the plain day/night colour (never a white flash at night) */
@@ -750,7 +747,7 @@ public class CarService extends CarAppService {
            out; the turn card and trip card float over the left side as in Google Maps. */
         private int surfW, surfH; private Rect stable, visible;
         @Override public void onStableAreaChanged(@NonNull Rect r) { stable = new Rect(r); pad(); }
-        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); placeSpeed(); placeChip(); }
+        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); placeSpeed(); placeChip(); if (gpsWasOff) buildGpsPane(hasLocation(getCarContext())); }
         /* Dec 7 2026 (Bodhi, photo): next to another app (split screen) the map is a card on one side, but the surface is
            the whole screen, so the arrow sat at the card's edge. When only one side is covered and there's no top bar or
            button column (Android Auto shows neither on the card), the card is "compact": the camera centres in the card
@@ -907,7 +904,7 @@ public class CarService extends CarAppService {
         /* Bodhi, 9 Dec 2026: with the phone's Location (GPS) off the bike screen showed a blank, zoomed-out map. Now a card
            in the middle of the map says what's wrong, like Google Maps, and goes away by itself once Location is on (checked
            with the camera check, every ~1.5 s). Car rule: anything that sends the rider to the phone says "when it's safe". */
-        private android.widget.TextView gpsCard; private boolean gpsWasOff = false;
+        private FrameLayout gpsPane; private boolean gpsWasOff = false;
         static boolean locationOn(Context c) {
             try {
                 android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
@@ -916,6 +913,66 @@ public class CarService extends CarAppService {
                 return lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER);
             } catch (Throwable t) { return true; }
         }
+        /* Bodhi, 9 Dec 2026 (DHU video): with Location off, a plain screen in the day/night colour (no map behind it) with a
+           location picture, a title and one line, sized to the map's own box so it fits the small split card too; sharing
+           stops by itself (nothing can be shared without a position). */
+        private void buildGpsPane(boolean perm) {
+            CarContext c = getCarContext();
+            boolean dark = c.isDarkMode();
+            if (gpsPane == null && box != null) {
+                gpsPane = new FrameLayout(c);
+                gpsPane.setClickable(true);
+                android.widget.LinearLayout col = new android.widget.LinearLayout(c);
+                col.setOrientation(android.widget.LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                android.widget.ImageView ic = new android.widget.ImageView(c);
+                ic.setImageResource(R.drawable.rwb_car_share);
+                ic.setColorFilter(0xFFFFFFFF);
+                int icS = Math.round(56 * density), pad = Math.round(14 * density);
+                ic.setPadding(pad, pad, pad, pad);
+                android.graphics.drawable.GradientDrawable disc = new android.graphics.drawable.GradientDrawable();
+                disc.setShape(android.graphics.drawable.GradientDrawable.OVAL); disc.setColor(0xFFF0712F);
+                ic.setBackground(disc);
+                col.addView(ic, new android.widget.LinearLayout.LayoutParams(icS, icS));
+                android.widget.TextView t = new android.widget.TextView(c);
+                t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER); t.setTag("t");
+                android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+                tp.topMargin = Math.round(16 * density);
+                col.addView(t, tp);
+                android.widget.TextView m = new android.widget.TextView(c);
+                m.setGravity(Gravity.CENTER); m.setTag("m"); m.setLineSpacing(0, 1.15f);
+                android.widget.LinearLayout.LayoutParams mp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+                mp.topMargin = Math.round(8 * density);
+                col.addView(m, mp);
+                gpsPane.addView(col, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+                box.addView(gpsPane, new FrameLayout.LayoutParams(surfW, surfH));
+            }
+            if (gpsPane == null) return;
+            int x0 = mapX1 > mapX0 ? mapX0 : 0, x1 = mapX1 > mapX0 ? mapX1 : surfW;
+            int y0 = 0, y1 = surfH;
+            if (compact && visible != null && !visible.isEmpty()) { y0 = Math.max(0, visible.top); y1 = Math.min(surfH, visible.bottom); }
+            int w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) gpsPane.getLayoutParams();
+            lp.width = surfW; lp.height = surfH; gpsPane.setLayoutParams(lp);
+            gpsPane.setX(0); gpsPane.setY(0);
+            gpsPane.setBackgroundColor(dark ? 0xFF121212 : 0xFFF4F2EF);
+            android.view.View col = gpsPane.getChildAt(0);
+            FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) col.getLayoutParams();
+            cp.gravity = Gravity.TOP | Gravity.START; col.setLayoutParams(cp);
+            int maxW = Math.max(Math.round(140 * density), w - Math.round(48 * density));
+            float big = Math.max(15 * density, Math.min(24 * density, h * 0.06f)), small = Math.max(12.5f * density, Math.min(17 * density, h * 0.042f));
+            android.widget.TextView t = col.findViewWithTag("t"), m = col.findViewWithTag("m");
+            t.setText(perm ? "RWB Track needs your GPS location" : "RWB Track needs your location");
+            m.setText(perm ? "When you're parked and it's safe, turn on Location (GPS) on your phone." : "When you're parked and it's safe, open RWB on your phone and allow location.");
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, big); m.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, small);
+            t.setMaxWidth(maxW); m.setMaxWidth(maxW);
+            t.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F); m.setTextColor(dark ? 0xB3F1EFEC : 0xB316130F);
+            col.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.AT_MOST), android.view.View.MeasureSpec.UNSPECIFIED);
+            col.setX(x0 + (w - col.getMeasuredWidth()) / 2f);
+            col.setY(y0 + Math.max(0, (h - col.getMeasuredHeight()) / 2f));
+            gpsPane.setVisibility(android.view.View.VISIBLE);
+            gpsPane.bringToFront();
+        }
         @SuppressLint("MissingPermission")
         private boolean checkGps() {
             CarContext c = getCarContext();
@@ -923,31 +980,28 @@ public class CarService extends CarAppService {
             if (perm && on) {
                 if (gpsWasOff) {
                     gpsWasOff = false;
-                    if (gpsCard != null) gpsCard.setVisibility(android.view.View.GONE);
+                    if (gpsPane != null) gpsPane.setVisibility(android.view.View.GONE);
+                    if (view != null) view.setVisibility(android.view.View.VISIBLE);
                     try { if (gmap != null) gmap.setMyLocationEnabled(true); } catch (Throwable ignored) { }
-                    speedOn();
+                    speedOn(); placeSpeed();
                     follow();
                     if (!askedOnOpen && !RwbNav.active() && RwbNav.termsOk(c)) { askedOnOpen = true; askShare(c); }
                 }
                 return true;
             }
-            if (gpsCard != null) {
-                boolean dark = c.isDarkMode();
-                gpsCard.setText(!perm
-                    ? "RWB Track needs your location\nWhen you're parked and it's safe, open RWB on your phone and allow location"
-                    : "RWB Track needs your GPS location\nWhen you're parked and it's safe, turn on Location (GPS) on your phone");
-                gpsCard.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F);
-                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-                bg.setColor(dark ? 0xF2202124 : 0xF7FFFFFF); bg.setCornerRadius(20 * density); bg.setStroke(Math.round(2 * density), 0xFFF0712F);
-                gpsCard.setBackground(bg);
-                int maxW = Math.round((mapX1 > mapX0 ? mapX1 - mapX0 : surfW) * 0.8f);
-                gpsCard.setMaxWidth(Math.max(Math.round(200 * density), maxW));
-                if (mapX1 > mapX0) gpsCard.setTranslationX((mapX0 + mapX1) / 2f - surfW / 2f);
-                gpsCard.setVisibility(android.view.View.VISIBLE);
-            }
+            buildGpsPane(perm);
             if (!gpsWasOff) {
                 gpsWasOff = true;
-                try { if (gmap != null) gmap.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(22.57, 88.36), 11)); } catch (Throwable ignored) { }   /* Kolkata, not the whole world */
+                if (view != null) view.setVisibility(android.view.View.INVISIBLE);   /* no map behind the message */
+                if (speed != null) speed.setVisibility(android.view.View.INVISIBLE);
+                if (chip != null) chip.setVisibility(android.view.View.GONE);
+                /* nothing can be shared without a position: stop sharing now (Bodhi, 9 Dec 2026) */
+                if (sharingNow()) {
+                    TrackService.stopFrom(c, "Location (GPS) was turned off");
+                    CarApi.call(c, "stop", null, o -> { });
+                    CarToast.makeText(c, "Location is off, so sharing stopped", CarToast.LENGTH_LONG).show();
+                    invalidate();
+                }
             }
             mapLoaded = true; calOk = true;
             if (!shown) reveal();
@@ -1115,7 +1169,7 @@ public class CarService extends CarAppService {
             int lift = RwbNav.active() && navStarted ? Math.round(118 * density) : m;
             speed.setX(x0 + Math.round(16 * density));
             speed.setY(y1 - lift - sz);
-            boolean bare = !listUp && (shownRoutes == null || RwbNav.active());   /* not in the middle of the route preview */
+            boolean bare = !listUp && !gpsWasOff && (shownRoutes == null || RwbNav.active());   /* not in the middle of the route preview */
             speed.setVisibility(bare ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
         }
         @SuppressLint("MissingPermission")
@@ -1162,7 +1216,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(revealRun); backH.removeCallbacks(calRun);
             if (box != null) box.setAlpha(1f);
             box = null;
-            speedOff(); speed = null; chip = null; gpsCard = null; gpsWasOff = false;
+            speedOff(); speed = null; chip = null; gpsPane = null; gpsWasOff = false;
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }
             try { if (presentation != null) presentation.dismiss(); } catch (Throwable ignored) { }

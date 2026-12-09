@@ -272,6 +272,9 @@ public class TrackService extends Service {
         @Override public void run() {
             long now = System.currentTimeMillis();
             if (now > until) { finish("time up"); return; }
+            /* Bodhi, 9 Dec 2026: Location (GPS) turned off on the phone = nothing left to share, so sharing stops (the server
+               is told, like Stop on the notification) instead of showing riders an old position */
+            if (!CarService.MapScreen.locationOn(TrackService.this)) { stopRemote("Location (GPS) was turned off"); return; }
             long quiet = now - lastFixAt;
             if (quiet > (moving ? 40000L : 150000L)) askFix("GPS quiet " + quiet / 1000 + " s");
             if (quiet > (moving ? 120000L : 300000L) && now - registeredAt > 120000L) { log("GPS quiet for 2 min: restarting GPS"); request(moving); }
@@ -331,13 +334,14 @@ public class TrackService extends Service {
     }
 
     /* "Stop sharing" on the notification: tell the server, then stop */
-    private void stopFromNotification() {
+    private void stopFromNotification() { stopRemote("stopped from the notification"); }
+    private void stopRemote(String why) {
         stat("stopped", System.currentTimeMillis());
         final String k = key;
         if (url != null && anon != null && k != null) new Thread(() -> {
             try { JSONObject o = new JSONObject(); o.put("p_key", k); post("track_stop_key", o); } catch (Exception ignored) { }
         }).start();
-        finish("stopped from the notification");
+        finish(why);
     }
 
     private void finish(String why) {
