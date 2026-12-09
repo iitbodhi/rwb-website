@@ -64,6 +64,8 @@ jobs:
           set -o pipefail
           RWB_KEYSTORE="${RWB_KEYSTORE:-}" node scripts/patch-android.mjs 2>&1 | tee -a ../build.log
           npx cap sync android 2>&1 | tee -a ../build.log
+      - name: Use Google's copy of Maven Central (Maven Central was refusing GitHub's machines)
+        run: mkdir -p ~/.gradle/init.d && cp ../tools/android/maven-mirror.gradle ~/.gradle/init.d/
       - name: Build
         env:
           RWB_STORE_PASSWORD: ${{ secrets.RWB_STORE_PASSWORD }}

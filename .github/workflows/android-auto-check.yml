@@ -21,6 +21,8 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      - name: Use Google's copy of Maven Central (Maven Central was refusing GitHub's machines)
+        run: mkdir -p ~/.gradle/init.d && cp ../tools/android/maven-mirror.gradle ~/.gradle/init.d/
       - name: Build a release copy (shrunk like the Play build, unsigned)
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
