@@ -395,26 +395,17 @@ public class CarService extends CarAppService {
         }
     }
     /** Directions just started on the bike screen: one tap to share your live location too (closes by itself in 15 s). */
-    /** Directions just started on the bike screen: one question to share your live location too (it's the rider's consent;
-        never automatic). Dec 9 2026 (Bodhi's video): it used to cover the map while the route was still loading. Now it
-        waits until the route and the first turn are on screen (max 12 s), shows only over the map (not over another
-        screen), only once per trip, and closes by itself after 10 s if nobody taps. */
-    static void askShareAfterStart(CarContext c) {
+    /** The share question (the rider's consent; sharing is never automatic). Bodhi, 9 Dec 2026: ask at once, before the
+        rider sets off: (1) the moment directions start on the bike screen, (2) once per connection when the RWB map first
+        shows (askOnOpen). Never when already sharing or for RWB FAM, only over the map, closes itself after 10 s. */
+    static void askShareAfterStart(CarContext c) { askShare(c); }
+    static void askShare(CarContext c) {
         CarApi.View v = CarApi.cache;
-        if ((v != null && v.fam) || sharingNow()) return;
-        final Handler h = new Handler(Looper.getMainLooper());
-        final long t0 = System.currentTimeMillis(), trip = RwbNav.tripAt;
-        final Runnable[] r = new Runnable[1];
-        r[0] = () -> {
-            if (sharingNow() || !RwbNav.active() || RwbNav.tripAt != trip) return;   /* shared meanwhile, ended, or a new trip */
-            boolean ready = RwbNav.info != null && RwbNav.info.getCurrentStep() != null;
-            if (!ready && System.currentTimeMillis() - t0 < 12000L) { h.postDelayed(r[0], 700L); return; }
-            try {
-                ScreenManager sm = c.getCarService(ScreenManager.class);
-                if (sm.getTop() instanceof MapScreen) sm.push(new ShareAskScreen(c, true));
-            } catch (Exception ignored) { }
-        };
-        h.postDelayed(r[0], 2500L);   /* the rider sees the route first */
+        if ((v != null && v.fam) || sharingNow() || !CarApi.signedIn(c)) return;
+        try {
+            ScreenManager sm = c.getCarService(ScreenManager.class);
+            if (sm.getTop() instanceof MapScreen) sm.push(new ShareAskScreen(c, true));
+        } catch (Exception ignored) { }
     }
 
     /* order: SOS, your FAM rider, your event, then nearest */
@@ -1064,7 +1055,11 @@ public class CarService extends CarAppService {
             if (shown || box == null) return;
             shown = true;
             try { box.animate().alpha(1f).setDuration(220L).start(); } catch (Throwable t) { box.setAlpha(1f); }
+            /* the share question once per connection, as soon as the map is on screen (not while directions already run:
+               Start asks then) */
+            if (!askedOnOpen && !RwbNav.active() && RwbNav.termsOk(getCarContext())) { askedOnOpen = true; askShare(getCarContext()); }
         }
+        private boolean askedOnOpen = false;
         /** shown when the map has loaded and the arrow's place is known (saved, or learnt while hidden) */
         private void revealSoon() {
             if (shown || !mapLoaded) return;
