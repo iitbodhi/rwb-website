@@ -4,7 +4,7 @@
 name: Android Auto check
 on:
   push:
-    branches: [android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean, aa-stable]
+    branches: [android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean, aa-stable, aa-consent]
     paths: ['android-app/**', '.github/workflows/android-auto-check.yml', 'tools/android/**']
   workflow_dispatch:
 permissions:

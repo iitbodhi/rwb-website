@@ -395,10 +395,27 @@ public class CarService extends CarAppService {
         }
     }
     /** Directions just started on the bike screen: one tap to share your live location too (closes by itself in 15 s). */
-    /* Dec 9 2026 (Bodhi's video): the question popped up by itself over the map while the route was still loading, so the
-       rider had to tap again just as they set off. For Google's review (no unexpected screens while driving) it no longer
-       opens by itself; the Share button on the map is one tap away and the phone's "Start ride" sheet asks before leaving. */
-    static void askShareAfterStart(CarContext c) { }
+    /** Directions just started on the bike screen: one question to share your live location too (it's the rider's consent;
+        never automatic). Dec 9 2026 (Bodhi's video): it used to cover the map while the route was still loading. Now it
+        waits until the route and the first turn are on screen (max 12 s), shows only over the map (not over another
+        screen), only once per trip, and closes by itself after 10 s if nobody taps. */
+    static void askShareAfterStart(CarContext c) {
+        CarApi.View v = CarApi.cache;
+        if ((v != null && v.fam) || sharingNow()) return;
+        final Handler h = new Handler(Looper.getMainLooper());
+        final long t0 = System.currentTimeMillis(), trip = RwbNav.tripAt;
+        final Runnable[] r = new Runnable[1];
+        r[0] = () -> {
+            if (sharingNow() || !RwbNav.active() || RwbNav.tripAt != trip) return;   /* shared meanwhile, ended, or a new trip */
+            boolean ready = RwbNav.info != null && RwbNav.info.getCurrentStep() != null;
+            if (!ready && System.currentTimeMillis() - t0 < 12000L) { h.postDelayed(r[0], 700L); return; }
+            try {
+                ScreenManager sm = c.getCarService(ScreenManager.class);
+                if (sm.getTop() instanceof MapScreen) sm.push(new ShareAskScreen(c, true));
+            } catch (Exception ignored) { }
+        };
+        h.postDelayed(r[0], 2500L);   /* the rider sees the route first */
+    }
 
     /* order: SOS, your FAM rider, your event, then nearest */
     /** The riders list (Bodhi, 8 Dec 2026): SOS first, then nearest to you; by name when your position isn't known. */
@@ -1872,7 +1889,7 @@ public class CarService extends CarAppService {
         ShareAskScreen(CarContext c, boolean auto) {
             super(c); this.auto = auto;
             getLifecycle().addObserver(this);
-            if (auto) h.postDelayed(away, 15000);
+            if (auto) h.postDelayed(away, 10000);
         }
         @Override public void onDestroy(@NonNull LifecycleOwner o) { h.removeCallbacks(away); }
 
