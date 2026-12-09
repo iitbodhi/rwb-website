@@ -270,7 +270,10 @@ public class CarService extends CarAppService {
         }
 
         private void redraw() {
-            try { getCarContext().getCarService(ScreenManager.class).getTop().invalidate(); } catch (Exception ignored) { }
+            try {
+                Screen top = getCarContext().getCarService(ScreenManager.class).getTop();
+                if (top instanceof MapScreen) ((MapScreen) top).maybeInvalidate(); else top.invalidate();
+            } catch (Exception ignored) { }
         }
     }
 
@@ -392,11 +395,10 @@ public class CarService extends CarAppService {
         }
     }
     /** Directions just started on the bike screen: one tap to share your live location too (closes by itself in 15 s). */
-    static void askShareAfterStart(CarContext c) {
-        CarApi.View v = CarApi.cache;
-        if ((v != null && v.fam) || sharingNow()) return;
-        try { c.getCarService(ScreenManager.class).push(new ShareAskScreen(c, true)); } catch (Exception ignored) { }
-    }
+    /* Dec 9 2026 (Bodhi's video): the question popped up by itself over the map while the route was still loading, so the
+       rider had to tap again just as they set off. For Google's review (no unexpected screens while driving) it no longer
+       opens by itself; the Share button on the map is one tap away and the phone's "Start ride" sheet asks before leaving. */
+    static void askShareAfterStart(CarContext c) { }
 
     /* order: SOS, your FAM rider, your event, then nearest */
     /** The riders list (Bodhi, 8 Dec 2026): SOS first, then nearest to you; by name when your position isn't known. */
@@ -456,7 +458,7 @@ public class CarService extends CarAppService {
                 @Override public void onStopNavigation() { RwbNav.stop(getCarContext()); }
                 @Override public void onAutoDriveEnabled() { }
             });
-            RwbNav.listener = () -> { syncNavState(); invalidate(); };
+            RwbNav.listener = () -> { syncNavState(); maybeInvalidate(); };
         }
 
         @Override public void onDestroy(@NonNull LifecycleOwner o) {
@@ -480,8 +482,39 @@ public class CarService extends CarAppService {
         }
 
         @NonNull @Override
+        /* Dec 9 2026 (Bodhi: "the map screen keeps flickering"): Google's navigation sends news about once a second and the
+           riders list every 10–20 s; each one rebuilt the whole bike screen (buttons, turn card, a new turn picture). Now the
+           screen is only rebuilt when something the rider can SEE changed: the turn, its distance as shown, the arrival time,
+           the riders count, sharing, voice, signed-in/terms. Taps still redraw at once (they call invalidate directly). */
+        private String shownSig;
+        String sig() {
+            CarContext c = getCarContext();
+            CarApi.View v = CarApi.cache;
+            StringBuilder b = new StringBuilder();
+            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(CarApi.riderCount(v)).append('|')
+             .append(v != null && v.fam).append('|').append(sharingNow()).append('|').append(RwbNav.active()).append('|').append(navStarted).append('|')
+             .append(RwbVoice.on(c)).append('|').append(lineId).append('|').append(lineAll);
+            NavInfo i = RwbNav.info;
+            if (RwbNav.active() && navStarted && i != null) {
+                StepInfo st = i.getCurrentStep();
+                if (st != null) b.append('|').append(st.getManeuver()).append('|').append(st.getFullRoadName()).append('|').append(st.getFullInstructionText());
+                b.append('|').append(shownMetres(i.getDistanceToCurrentStepMeters()));
+                Integer m = i.getDistanceToFinalDestinationMeters(), sec = i.getTimeToFinalDestinationSeconds();
+                b.append('|').append(shownMetres(m)).append('|').append(sec == null ? -1 : sec / 60);
+            }
+            return b.toString();
+        }
+        /** the distance as the bike screen shows it: 10 m steps under 1 km, then 0.1 km */
+        private static long shownMetres(Integer m) { if (m == null) return -1; return m < 1000 ? m / 10 : 1000 + m / 100; }
+        void maybeInvalidate() {
+            String now = sig();
+            if (now.equals(shownSig)) return;
+            invalidate();
+        }
+
         public Template onGetTemplate() {
             CarContext c = getCarContext();
+            shownSig = sig();
             if (!CarApi.signedIn(c)) {
                 return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App there and sign in. Then come back here.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
@@ -547,7 +580,15 @@ public class CarService extends CarAppService {
             StepInfo s = i == null ? null : i.getCurrentStep();
             if (s == null) return new RoutingInfo.Builder().setLoading(true).build();
             CarIcon ic;
-            try { ic = s.getManeuverBitmap() != null ? new CarIcon.Builder(IconCompat.createWithBitmap(s.getManeuverBitmap())).build() : icon(c, R.drawable.rwb_car_maneuver); }
+            try {
+                android.graphics.Bitmap bm = s.getManeuverBitmap();
+                if (bm == null) ic = icon(c, R.drawable.rwb_car_maneuver);
+                else {   /* the same turn picture is sent again with every update: reuse it so the turn card doesn't blink */
+                    String k = s.getManeuver() + ":" + bm.getWidth() + "x" + bm.getHeight() + ":" + pixHash(bm);
+                    if (!k.equals(turnKey) || turnIcon == null) { turnKey = k; turnIcon = new CarIcon.Builder(IconCompat.createWithBitmap(bm)).build(); }
+                    ic = turnIcon;
+                }
+            }
             catch (Throwable t) { ic = icon(c, R.drawable.rwb_car_maneuver); }
             Maneuver m = new Maneuver.Builder(maneuverType(s.getManeuver())).setIcon(ic).build();
             /* a small turn card (Bodhi, 3 Dec 2026: "too big, give the map the room"): only the short road name next to the
@@ -559,6 +600,13 @@ public class CarService extends CarAppService {
             Step.Builder sb = new Step.Builder(cue).setManeuver(m);
             Integer toStep = i.getDistanceToCurrentStepMeters();
             return new RoutingInfo.Builder().setCurrentStep(sb.build(), distance(toStep == null ? 0 : Math.max(0, toStep))).build();
+        }
+
+        private static String turnKey; private static CarIcon turnIcon;
+        private static int pixHash(android.graphics.Bitmap bm) {
+            int h = 17, w = bm.getWidth(), ht = bm.getHeight();
+            for (int y = 1; y < 8; y++) for (int x = 1; x < 8; x++) h = h * 31 + bm.getPixel(Math.min(w - 1, w * x / 8), Math.min(ht - 1, ht * y / 8));
+            return h;
         }
 
         private static TravelEstimate estimate(NavInfo i) {
@@ -640,6 +688,11 @@ public class CarService extends CarAppService {
             forceNight(view, getCarContext().isDarkMode());
             /* the map + a small speed circle over it, like Google Maps (Bodhi, 5 Dec 2026) */
             FrameLayout box = new FrameLayout(getCarContext());
+            /* Dec 9 2026 (Bodhi's video, Google's "stable user interface" rejection): the map used to appear grey, then jump
+               while the arrow was put in place. Now it stays hidden (the plain day/night colour shows) until the map has
+               loaded and the camera is in its final place, then fades in once. A hard 3 s limit always shows it. */
+            shown = false; mapLoaded = false; box.setAlpha(0f); this.box = box;
+            backH.postDelayed(revealRun, 3500L);
             box.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             speed = new SpeedBubble(getCarContext(), density);
             int sz = Math.round(SpeedBubble.SIZE * density);
@@ -652,10 +705,14 @@ public class CarService extends CarAppService {
             box.addView(chip, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
             presentation.setContentView(box);
             presentation.show();
+            /* while the map is still hidden, the screen shows the plain day/night colour (never a white flash at night) */
+            try { presentation.getWindow().getDecorView().setBackgroundColor(getCarContext().isDarkMode() ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             placeSpeed();
             speedOn();
             view.getMapAsync(m -> {
                 gmap = m;
+                try { m.setOnMapLoadedCallback(() -> { mapLoaded = true; revealSoon(); }); } catch (Throwable t) { mapLoaded = true; }
+                try { m.setOnCameraMoveListener(() -> camMovedAt = System.currentTimeMillis()); } catch (Throwable ignored) { }
                 forceNight(view, getCarContext().isDarkMode());
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                 pins.clear(); pinLook.clear();
@@ -722,10 +779,12 @@ public class CarService extends CarAppService {
                 if (mode == 3) { right = Math.max(0, surfW - mapX1); }
             }
             cardsLeft = L >= R;
+            String sig = left + "," + top + "," + right + "," + bottom + "," + mode + "," + cardsLeft + "," + mapX0 + "," + mapX1;
+            boolean same = sig.equals(lastSig);
+            lastSig = sig;
             padL = left; padT = top; padR = right; padB = bottom;
             if (wasMode != mode || calKey == null || !calKey.equals(calKey())) loadCal();   /* the spot learnt last time for this screen + layout */
-            applyPad();
-            calibrateSoon();
+            if (!same) { applyPad(); calibrateSoon(); }   /* Android Auto repeats the same areas often: nothing moves then */
             placeSpeed();
             if (was != compact) { placeChip(); showSummary(); }
         }
@@ -736,15 +795,15 @@ public class CarService extends CarAppService {
            (calibrate: up to 5 rounds, ~1.3 s apart, again whenever the layout changes). Framing riders/routes and panning
            use the plain padding (freeCam). */
         private int padL, padT, padR, padB, mode = 0, mapX0 = 0, mapX1 = 0; private boolean following = true, cardsLeft = true;
-        private int extraX = 0, extraB = -1, calTries = 0; private String calKey;
+        private int extraX = 0, extraB = -1, calTries = 0; private String calKey, lastSig; private boolean calOk = false;
         /* Bodhi, 8 Dec 2026: the nudging showed as a lag, so the right padding is remembered per screen size + layout
            (rwb_nav "cal_<mode>_<w>x<h>") and the next time starts there; a re-check only moves it if it's clearly off. */
-        private String calKey() { return "cal_" + mode + "_" + surfW + "x" + surfH; }
+        private String calKey() { return "cal2_" + mode + "_" + surfW + "x" + surfH; }
         private void loadCal() {
             calKey = calKey();
             String v = getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).getString(calKey, null);
-            extraX = 0; extraB = -1;
-            if (v != null) try { String[] p = v.split(","); extraX = Integer.parseInt(p[0]); extraB = Integer.parseInt(p[1]); } catch (Exception ignored) { }
+            extraX = 0; extraB = -1; calOk = false;
+            if (v != null) try { String[] p = v.split(","); extraX = Integer.parseInt(p[0]); extraB = Integer.parseInt(p[1]); calOk = true; } catch (Exception ignored) { }
         }
         private void saveCal() {
             if (calKey == null) return;
@@ -754,9 +813,12 @@ public class CarService extends CarAppService {
             float f = mode == 1 ? 0.5f : mode == 0 ? (cardsLeft ? 0.556f : 0.444f) : 0.54f;
             return mapX0 + (mapX1 - mapX0) * f;
         }
+        /* Dec 9 2026 (Bodhi, photos of Google Maps on the same bike screen): Google keeps your arrow ~75–80% of the way down,
+           so most of the map shows the road AHEAD. RWB had it at 54% (too high, little road ahead). Now 74% on the full
+           screen and in a wide card, 70% in the narrow split card. */
         private float aimY() {
-            if (mode == 1 && visible != null && !visible.isEmpty()) return visible.top + visible.height() * 0.5f;
-            return surfH * (mode == 0 ? 0.54f : 0.51f);
+            if (mode == 1 && visible != null && !visible.isEmpty()) return visible.top + visible.height() * 0.70f;
+            return surfH * 0.74f;
         }
         private void applyPad() {
             if (gmap == null || surfH == 0) return;
@@ -771,27 +833,37 @@ public class CarService extends CarAppService {
             try { gmap.setPadding(l, padT, r, b); } catch (Throwable ignored) { }
         }
         private final Runnable calRun = this::calibrate;
-        private void calibrateSoon() { calTries = 0; backH.removeCallbacks(calRun); backH.postDelayed(calRun, 900L); }
+        /* Dec 9 2026: the arrow's place is learnt ONCE per screen size + layout (best while the map is still hidden) and then
+           only used, never nudged again in front of the rider. Moves made with a known place are a single camera move. */
+        private void calibrateSoon() {
+            backH.removeCallbacks(calRun);
+            if (calOk) { revealSoon(); return; }
+            calTries = 0; calWaits = 0; backH.postDelayed(calRun, shown ? 1500L : 800L);
+        }
         @SuppressLint("MissingPermission")
         private void calibrate() {
-            if (gmap == null || !following || surfH == 0 || calTries >= 8) { saveCal(); return; }
+            if (gmap == null || !following || surfH == 0 || calTries >= (shown ? 2 : 4)) { calDone(); return; }
             calTries++;
+            if (System.currentTimeMillis() - camMovedAt < 400L && calWaits++ < 4) { calTries--; backH.postDelayed(calRun, 450L); return; }
             Location me = null;
             try { me = gmap.getMyLocation(); } catch (Throwable ignored) { }
             if (me == null) me = here(getCarContext());
-            if (me == null) { backH.postDelayed(calRun, 2000L); return; }
+            if (me == null) { calOk = true; revealSoon(); return; }   /* no position yet: show the first guess (not saved), nothing jumps later */
             Point p;
             try { p = gmap.getProjection().toScreenLocation(new LatLng(me.getLatitude(), me.getLongitude())); } catch (Throwable t) { return; }
             if (p == null || p.x < -surfW || p.x > 2 * surfW || p.y < -surfH || p.y > 2 * surfH) { backH.postDelayed(calRun, 900L); return; }
             float dx = aimX() - p.x, dy = p.y - aimY();
-            boolean okX = Math.abs(dx) < surfW * 0.02f, okY = Math.abs(dy) < surfH * 0.025f;
-            if (okX && okY) { saveCal(); return; }
+            float tol = shown ? 2.5f : 1f;   /* once visible, only a clearly wrong place is corrected */
+            boolean okX = Math.abs(dx) < surfW * 0.02f * tol, okY = Math.abs(dy) < surfH * 0.025f * tol;
+            if (okX && okY) { calDone(); return; }
             if (!okY) extraB = Math.max(0, Math.round(extraB + dy / 0.85f));   /* arrow too low → more bottom padding lifts it */
             if (!okX) extraX = Math.max(-Math.round(surfW * 0.6f), Math.min(Math.round(surfW * 0.6f), Math.round(extraX + 2.2f * dx)));
             applyPad();
-            saveCal();
-            backH.postDelayed(calRun, 900L);
+            backH.postDelayed(calRun, shown ? 1500L : 700L);
         }
+        private void calDone() { saveCal(); calOk = true; revealSoon(); }
+        /* the camera is still gliding (Google's follow animation): measuring now would read a wrong place */
+        private long camMovedAt; private int calWaits;
         private void freeCam() { if (following) { following = false; applyPad(); } }
 
         /* ---------- the lineup on the bike screen (Bodhi, 7 Dec 2026) ----------
@@ -942,6 +1014,8 @@ public class CarService extends CarAppService {
             int lift = RwbNav.active() && navStarted ? Math.round(118 * density) : m;
             speed.setX(x0 + Math.round(16 * density));
             speed.setY(y1 - lift - sz);
+            boolean bare = !listUp && (shownRoutes == null || RwbNav.active());   /* not in the middle of the route preview */
+            speed.setVisibility(bare ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
         }
         @SuppressLint("MissingPermission")
         private void speedOn() {
@@ -966,7 +1040,23 @@ public class CarService extends CarAppService {
             speedCb = null;
         }
 
+        private FrameLayout box; private boolean shown = false, mapLoaded = false;
+        private final Runnable revealRun = this::reveal;
+        private void reveal() {
+            backH.removeCallbacks(revealRun);
+            if (shown || box == null) return;
+            shown = true;
+            try { box.animate().alpha(1f).setDuration(220L).start(); } catch (Throwable t) { box.setAlpha(1f); }
+        }
+        /** shown when the map has loaded and the arrow's place is known (saved, or learnt while hidden) */
+        private void revealSoon() {
+            if (shown || !mapLoaded) return;
+            if (calOk) { backH.removeCallbacks(revealRun); backH.postDelayed(revealRun, 450L); }   /* the camera's first move settles */
+        }
         private void release() {
+            backH.removeCallbacks(revealRun); backH.removeCallbacks(calRun);
+            if (box != null) box.setAlpha(1f);
+            box = null;
             speedOff(); speed = null; chip = null;
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }
@@ -1056,6 +1146,7 @@ public class CarService extends CarAppService {
         void showRoutes(List<NavRoutes.Route> routes, int sel) {
             dropLines();
             shownRoutes = routes; shownSel = sel;   /* drawn again when the map comes (back) */
+            placeSpeed();
             if (gmap == null || routes == null || routes.isEmpty()) return;
             LatLngBounds.Builder b = new LatLngBounds.Builder(); int n = 0;
             for (int i = 0; i < routes.size(); i++) {
@@ -1070,7 +1161,7 @@ public class CarService extends CarAppService {
             }
             if (n > 1) { freeCam(); try { gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), (int) (70 * density))); } catch (Throwable ignored) { } }
         }
-        void clearRoutes() { shownRoutes = null; dropLines(); }
+        void clearRoutes() { shownRoutes = null; dropLines(); placeSpeed(); }
 
         private void dropLines() {
             for (Polyline l : routeLines) { try { l.remove(); } catch (Throwable ignored) { } }
