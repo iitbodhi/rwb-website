@@ -712,6 +712,12 @@ public class CarService extends CarAppService {
             chip.setPadding(Math.round(14 * density), Math.round(7 * density), Math.round(14 * density), Math.round(7 * density));
             chip.setElevation(4 * density); chip.setVisibility(android.view.View.GONE);
             box.addView(chip, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
+            gpsCard = new android.widget.TextView(getCarContext());
+            gpsCard.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18 * density);
+            gpsCard.setTypeface(Typeface.DEFAULT_BOLD); gpsCard.setGravity(Gravity.CENTER);
+            gpsCard.setPadding(Math.round(22 * density), Math.round(16 * density), Math.round(22 * density), Math.round(16 * density));
+            gpsCard.setElevation(6 * density); gpsCard.setVisibility(android.view.View.GONE);
+            box.addView(gpsCard, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
             presentation.setContentView(box);
             presentation.show();
             /* while the map is still hidden, the screen shows the plain day/night colour (never a white flash at night) */
@@ -871,6 +877,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(calRun);
             if (gmap == null || surfH == 0) return;
             backH.postDelayed(calRun, shown ? 1500L : 600L);   /* keeps checking while the map shows */
+            if (!checkGps()) return;
             if (!following) return;
             if (fNav != RwbNav.active()) { loadFrac(); applyPad(); camFixAt = System.currentTimeMillis(); return; }   /* trip started/ended */
             if (System.currentTimeMillis() - camFixAt < 1200L) return;   /* the camera is still gliding to the last fix */
@@ -896,6 +903,55 @@ public class CarService extends CarAppService {
             saveFrac();
             applyPad();
             camFixAt = System.currentTimeMillis();
+        }
+        /* Bodhi, 9 Dec 2026: with the phone's Location (GPS) off the bike screen showed a blank, zoomed-out map. Now a card
+           in the middle of the map says what's wrong, like Google Maps, and goes away by itself once Location is on (checked
+           with the camera check, every ~1.5 s). Car rule: anything that sends the rider to the phone says "when it's safe". */
+        private android.widget.TextView gpsCard; private boolean gpsWasOff = false;
+        static boolean locationOn(Context c) {
+            try {
+                android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+                if (lm == null) return true;
+                if (android.os.Build.VERSION.SDK_INT >= 28) return lm.isLocationEnabled();
+                return lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER);
+            } catch (Throwable t) { return true; }
+        }
+        @SuppressLint("MissingPermission")
+        private boolean checkGps() {
+            CarContext c = getCarContext();
+            boolean perm = hasLocation(c), on = locationOn(c);
+            if (perm && on) {
+                if (gpsWasOff) {
+                    gpsWasOff = false;
+                    if (gpsCard != null) gpsCard.setVisibility(android.view.View.GONE);
+                    try { if (gmap != null) gmap.setMyLocationEnabled(true); } catch (Throwable ignored) { }
+                    speedOn();
+                    follow();
+                    if (!askedOnOpen && !RwbNav.active() && RwbNav.termsOk(c)) { askedOnOpen = true; askShare(c); }
+                }
+                return true;
+            }
+            if (gpsCard != null) {
+                boolean dark = c.isDarkMode();
+                gpsCard.setText(!perm
+                    ? "RWB Track needs your location\nWhen you're parked and it's safe, open RWB on your phone and allow location"
+                    : "RWB Track needs your GPS location\nWhen you're parked and it's safe, turn on Location (GPS) on your phone");
+                gpsCard.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(dark ? 0xF2202124 : 0xF7FFFFFF); bg.setCornerRadius(20 * density); bg.setStroke(Math.round(2 * density), 0xFFF0712F);
+                gpsCard.setBackground(bg);
+                int maxW = Math.round((mapX1 > mapX0 ? mapX1 - mapX0 : surfW) * 0.8f);
+                gpsCard.setMaxWidth(Math.max(Math.round(200 * density), maxW));
+                if (mapX1 > mapX0) gpsCard.setTranslationX((mapX0 + mapX1) / 2f - surfW / 2f);
+                gpsCard.setVisibility(android.view.View.VISIBLE);
+            }
+            if (!gpsWasOff) {
+                gpsWasOff = true;
+                try { if (gmap != null) gmap.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(22.57, 88.36), 11)); } catch (Throwable ignored) { }   /* Kolkata, not the whole world */
+            }
+            mapLoaded = true; calOk = true;
+            if (!shown) reveal();
+            return false;
         }
         private void calDone() { if (!calOk) { calOk = true; saveFrac(); } revealSoon(); }
         /* the camera is still gliding (Google's follow animation): measuring now would read a wrong place */
@@ -1094,7 +1150,7 @@ public class CarService extends CarAppService {
             try { box.animate().alpha(1f).setDuration(220L).start(); } catch (Throwable t) { box.setAlpha(1f); }
             /* the share question once per connection, as soon as the map is on screen (not while directions already run:
                Start asks then) */
-            if (!askedOnOpen && !RwbNav.active() && RwbNav.termsOk(getCarContext())) { askedOnOpen = true; askShare(getCarContext()); }
+            if (!askedOnOpen && !RwbNav.active() && RwbNav.termsOk(getCarContext()) && !gpsWasOff) { askedOnOpen = true; askShare(getCarContext()); }
         }
         private boolean askedOnOpen = false;
         /** shown when the map has loaded and the arrow's place is known (saved, or learnt while hidden) */
@@ -1106,7 +1162,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(revealRun); backH.removeCallbacks(calRun);
             if (box != null) box.setAlpha(1f);
             box = null;
-            speedOff(); speed = null; chip = null;
+            speedOff(); speed = null; chip = null; gpsCard = null; gpsWasOff = false;
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }
             try { if (presentation != null) presentation.dismiss(); } catch (Throwable ignored) { }
