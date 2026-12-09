@@ -793,8 +793,7 @@ public class CarService extends CarAppService {
             boolean same = sig.equals(lastSig);
             lastSig = sig;
             padL = left; padT = top; padR = right; padB = bottom;
-            if (wasMode != mode || calKey == null || !calKey.equals(calKey())) loadCal();   /* the spot learnt last time for this screen + layout */
-            if (!same) { applyPad(); calibrateSoon(); }   /* Android Auto repeats the same areas often: nothing moves then */
+            if (!same) { applyPad(); camFixAt = System.currentTimeMillis(); calibrateSoon(); }   /* Android Auto repeats the same areas often: nothing moves then */
             placeSpeed();
             if (was != compact) { placeChip(); showSummary(); }
         }
@@ -805,75 +804,102 @@ public class CarService extends CarAppService {
            (calibrate: up to 5 rounds, ~1.3 s apart, again whenever the layout changes). Framing riders/routes and panning
            use the plain padding (freeCam). */
         private int padL, padT, padR, padB, mode = 0, mapX0 = 0, mapX1 = 0; private boolean following = true, cardsLeft = true;
-        private int extraX = 0, extraB = -1, calTries = 0; private String calKey, lastSig; private boolean calOk = false;
-        /* Bodhi, 8 Dec 2026: the nudging showed as a lag, so the right padding is remembered per screen size + layout
-           (rwb_nav "cal_<mode>_<w>x<h>") and the next time starts there; a re-check only moves it if it's clearly off. */
-        private String calKey() { return "cal2_" + mode + "_" + surfW + "x" + surfH; }
-        private void loadCal() {
-            calKey = calKey();
-            String v = getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).getString(calKey, null);
-            extraX = 0; extraB = -1; calOk = false;
-            if (v != null) try { String[] p = v.split(","); extraX = Integer.parseInt(p[0]); extraB = Integer.parseInt(p[1]); calOk = true; } catch (Exception ignored) { }
+        private boolean calOk = false; private String lastSig;
+        /* Dec 9 2026 (Bodhi's DHU video, build 72): the per-layout "nudge until it fits" learning didn't hold: the arrow sat at
+           ~43%/57% on the bare map, ~90% down while navigating (Google's guidance camera puts you lower than its free follow
+           camera) and at the card's left edge in split view. New way: a simple model of Google's follow camera. Your arrow
+           sits at a fixed share of the PADDED map (fx across, fy down); RWB measures that share on screen (your position's
+           projection), keeps it separately for "navigating" and "just following" (rwb_nav cam_fx_n / cam_fy_n /
+           cam_fx_f / cam_fy_f) and works the padding out from it for any screen size or layout in one step. A check every
+           ~1.5 s corrects only a clearly wrong place, so nothing nudges in front of the rider. Logcat tag RwbCam. */
+        private float fx = -1f, fy = -1f; private boolean fNav; private long camFixAt;
+        private void loadFrac() {
+            fNav = RwbNav.active();
+            android.content.SharedPreferences sp = getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE);
+            String k = fNav ? "n" : "f";
+            fx = sp.getFloat("cam_fx_" + k, -1f); fy = sp.getFloat("cam_fy_" + k, -1f);
+            calOk = fx > 0 && fy > 0;
+            if (fx <= 0) fx = 0.5f;
+            if (fy <= 0) fy = fNav ? 0.85f : 0.6f;
         }
-        private void saveCal() {
-            if (calKey == null) return;
-            getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).edit().putString(calKey, extraX + "," + extraB).apply();
+        private void saveFrac() {
+            getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).edit()
+                .putFloat("cam_fx_" + (fNav ? "n" : "f"), fx).putFloat("cam_fy_" + (fNav ? "n" : "f"), fy).apply();
         }
         private float aimX() {
             float f = mode == 1 ? 0.5f : mode == 0 ? (cardsLeft ? 0.556f : 0.444f) : 0.54f;
             return mapX0 + (mapX1 - mapX0) * f;
         }
-        /* Dec 9 2026 (Bodhi, photos of Google Maps on the same bike screen): Google keeps your arrow ~75–80% of the way down,
-           so most of the map shows the road AHEAD. RWB had it at 54% (too high, little road ahead). Now 74% on the full
-           screen and in a wide card, 70% in the narrow split card. */
+        /* a little below the middle, like Google Maps (Bodhi: 90% down hid the road behind the trip card; 54% left too
+           little road ahead): 68% of the map's height, 66% on a narrow split card */
         private float aimY() {
-            if (mode == 1 && visible != null && !visible.isEmpty()) return visible.top + visible.height() * 0.70f;
-            return surfH * 0.74f;
+            if (mode == 1 && visible != null && !visible.isEmpty()) return visible.top + visible.height() * 0.66f;
+            return surfH * 0.68f;
         }
+        private int curL, curT, curR, curB;
         private void applyPad() {
             if (gmap == null || surfH == 0) return;
-            int l = padL, r = padR, b = padB;
+            if (fx < 0 || fNav != RwbNav.active()) loadFrac();
+            int l = padL, r = padR, t = padT, b = padB;
             if (following) {
-                if (extraB < 0) extraB = Math.max(0, Math.round(surfH - padT - (aimY() - padT) / 0.9f) - padB);   /* first guess */
-                b = padB + extraB;
-                if (extraX > 0) l += extraX; else r -= extraX;
+                int minW = Math.round(surfW * 0.2f), minH = Math.round(surfH * 0.2f);
+                float ax = aimX(), ay = aimY();
+                /* across: p.x = l + fx·(W − l − r) → keep the right edge, move the left one (or the right one if needed) */
+                float nl = (ax - fx * (surfW - r)) / (1f - fx);
+                if (nl >= 0) l = Math.round(nl);
+                else { l = 0; r = Math.round(surfW - ax / fx); }
+                l = Math.max(0, l); r = Math.max(0, r);
+                if (surfW - l - r < minW) { l = Math.max(0, Math.round(ax - minW * fx)); r = Math.max(0, surfW - l - minW); }
+                /* down: p.y = t + fy·(H − t − b) */
+                float nb = surfH - t - (ay - t) / fy;
+                if (nb >= 0) b = Math.round(nb);
+                else { b = 0; t = Math.max(0, Math.round((ay - fy * surfH) / (1f - fy))); }
+                if (surfH - t - b < minH) b = Math.max(0, surfH - t - minH);
             }
-            l = Math.max(0, Math.min(l, surfW - r - Math.round(surfW * 0.15f)));
-            b = Math.max(0, Math.min(b, Math.round(surfH * 0.85f) - padT));
-            try { gmap.setPadding(l, padT, r, b); } catch (Throwable ignored) { }
+            if (l == curL && t == curT && r == curR && b == curB) return;
+            curL = l; curT = t; curR = r; curB = b;
+            try { gmap.setPadding(l, t, r, b); } catch (Throwable ignored) { }
         }
         private final Runnable calRun = this::calibrate;
-        /* Dec 9 2026: the arrow's place is learnt ONCE per screen size + layout (best while the map is still hidden) and then
-           only used, never nudged again in front of the rider. Moves made with a known place are a single camera move. */
         private void calibrateSoon() {
             backH.removeCallbacks(calRun);
-            if (calOk) { revealSoon(); return; }
-            calTries = 0; calWaits = 0; backH.postDelayed(calRun, shown ? 1500L : 800L);
+            backH.postDelayed(calRun, shown ? 1500L : 700L);
+            if (calOk) revealSoon();
         }
         @SuppressLint("MissingPermission")
         private void calibrate() {
-            if (gmap == null || !following || surfH == 0 || calTries >= (shown ? 2 : 4)) { calDone(); return; }
-            calTries++;
-            if (System.currentTimeMillis() - camMovedAt < 400L && calWaits++ < 4) { calTries--; backH.postDelayed(calRun, 450L); return; }
+            backH.removeCallbacks(calRun);
+            if (gmap == null || surfH == 0) return;
+            backH.postDelayed(calRun, shown ? 1500L : 600L);   /* keeps checking while the map shows */
+            if (!following) return;
+            if (fNav != RwbNav.active()) { loadFrac(); applyPad(); camFixAt = System.currentTimeMillis(); return; }   /* trip started/ended */
+            if (System.currentTimeMillis() - camFixAt < 1200L) return;   /* the camera is still gliding to the last fix */
             Location me = null;
             try { me = gmap.getMyLocation(); } catch (Throwable ignored) { }
             if (me == null) me = here(getCarContext());
-            if (me == null) { calOk = true; revealSoon(); return; }   /* no position yet: show the first guess (not saved), nothing jumps later */
+            if (me == null) { if (!shown) { calOk = true; revealSoon(); } return; }
             Point p;
             try { p = gmap.getProjection().toScreenLocation(new LatLng(me.getLatitude(), me.getLongitude())); } catch (Throwable t) { return; }
-            if (p == null || p.x < -surfW || p.x > 2 * surfW || p.y < -surfH || p.y > 2 * surfH) { backH.postDelayed(calRun, 900L); return; }
-            float dx = aimX() - p.x, dy = p.y - aimY();
-            float tol = shown ? 2.5f : 1f;   /* once visible, only a clearly wrong place is corrected */
-            boolean okX = Math.abs(dx) < surfW * 0.02f * tol, okY = Math.abs(dy) < surfH * 0.025f * tol;
-            if (okX && okY) { calDone(); return; }
-            if (!okY) extraB = Math.max(0, Math.round(extraB + dy / 0.85f));   /* arrow too low → more bottom padding lifts it */
-            if (!okX) extraX = Math.max(-Math.round(surfW * 0.6f), Math.min(Math.round(surfW * 0.6f), Math.round(extraX + 2.2f * dx)));
+            if (p == null) return;
+            int w = surfW - curL - curR, h = surfH - curT - curB;
+            if (w <= 0 || h <= 0) return;
+            float ox = (p.x - curL) / (float) w, oy = (p.y - curT) / (float) h;
+            float ex = Math.abs(p.x - aimX()) / surfW, ey = Math.abs(p.y - aimY()) / surfH;
+            boolean off = Math.abs(p.x - aimX()) / surfW >= (shown ? 0.035f : 0.012f) || Math.abs(p.y - aimY()) / surfH >= (shown ? 0.035f : 0.012f);
+            if (!shown || off) android.util.Log.i("RwbCam", "surf " + surfW + "x" + surfH + " stable " + stable + " visible " + visible + " mode " + mode
+                + " pad " + curL + "," + curT + "," + curR + "," + curB + " arrow " + p.x + "," + p.y + " aim " + Math.round(aimX()) + "," + Math.round(aimY())
+                + " f " + fx + "," + fy + " nav " + fNav);
+            if (ox < 0.05f || ox > 0.95f || oy < 0.05f || oy > 0.99f) { calDone(); return; }   /* off the map: a pan/zoom in progress */
+            float tol = shown ? 0.035f : 0.012f;
+            if (ex < tol && ey < tol) { calDone(); return; }
+            fx = Math.max(0.15f, Math.min(0.85f, ox)); fy = Math.max(0.3f, Math.min(0.97f, oy));
+            saveFrac();
             applyPad();
-            backH.postDelayed(calRun, shown ? 1500L : 700L);
+            camFixAt = System.currentTimeMillis();
         }
-        private void calDone() { saveCal(); calOk = true; revealSoon(); }
+        private void calDone() { if (!calOk) { calOk = true; saveFrac(); } revealSoon(); }
         /* the camera is still gliding (Google's follow animation): measuring now would read a wrong place */
-        private long camMovedAt; private int calWaits;
+        private long camMovedAt;
         private void freeCam() { if (following) { following = false; applyPad(); } }
 
         /* ---------- the lineup on the bike screen (Bodhi, 7 Dec 2026) ----------
@@ -999,7 +1025,7 @@ public class CarService extends CarAppService {
         private void placeChip() {
             if (chip == null || surfW == 0) return;
             Rect a = visible != null && !visible.isEmpty() ? visible : stable != null && !stable.isEmpty() ? stable : new Rect(0, 0, surfW, surfH);
-            int m = Math.round(10 * density), sp = Math.round(SpeedBubble.SIZE * density) + 2 * m;
+            int m = Math.round(10 * density), sp = speedSize() + 2 * m;
             int maxW = Math.max(Math.round(120 * density), a.width() - (compact ? 2 * m : 2 * sp));
             chip.setMaxWidth(maxW);
             chip.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST), android.view.View.MeasureSpec.UNSPECIFIED);
@@ -1014,9 +1040,18 @@ public class CarService extends CarAppService {
         /* ---------- the speed circle (km/h from the phone's GPS, only while the bike screen shows) ---------- */
         private SpeedBubble speed;
         private LocationCallback speedCb;
+        /* Bodhi, 9 Dec 2026: the circle was tiny on the bike screen (50 dp). Now ~12% of the map's height (at least 60 dp),
+           like Google Maps' speedometer, drawn to fit its size. */
+        private int speedSize() {
+            int h = compact && visible != null && !visible.isEmpty() ? visible.height() : surfH;
+            int s = Math.round(Math.max(60 * density, h * 0.12f));
+            return Math.min(s, Math.max(Math.round(40 * density), Math.round(h * 0.2f)));
+        }
         private void placeSpeed() {
             if (speed == null || surfW == 0) return;
-            int sz = Math.round(SpeedBubble.SIZE * density), m = Math.round(10 * density);
+            int sz = speedSize(), m = Math.round(10 * density);
+            android.view.ViewGroup.LayoutParams lp = speed.getLayoutParams();
+            if (lp != null && (lp.width != sz || lp.height != sz)) { lp.width = sz; lp.height = sz; speed.setLayoutParams(lp); }
             /* Bodhi, 8 Dec 2026: at the far left, just above Android Auto's trip card ("2 min · 1.1 km", ~100 dp tall, 8 dp
                from the bottom); on the full screen the cards sit left of the visible area, in split view inside the card */
             int x0 = mapX0;   /* the map's own box: the card in split view (it was hidden under the other app) */
@@ -1098,8 +1133,11 @@ public class CarService extends CarAppService {
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
-            following = true; applyPad(); placeSpeed(); calibrateSoon();
+            following = true; applyPad(); camFixAt = System.currentTimeMillis(); placeSpeed(); calibrateSoon();
             float z = savedZoom();
+            /* Bodhi, 9 Dec 2026 ("cramped map"): before a trip, Google's own follow zoom showed whole neighbourhoods with tiny
+               roads; street level (17) unless the rider picked a zoom with + / − */
+            if (z <= 0 && !RwbNav.active()) z = 17f;
             if (z > 0 && followAt(z)) return;
             try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
         }
@@ -1238,8 +1276,10 @@ public class CarService extends CarAppService {
         SpeedBubble(Context c, float density) { super(c); d = density; setLayerType(LAYER_TYPE_SOFTWARE, null); }
         void show(int k, boolean dk) { if (k != kmh || dk != dark) { kmh = k; dark = dk; invalidate(); } }
         int kmhNow() { return Math.max(0, kmh); }
+        private float w0() { return Math.min(getWidth(), getHeight()); }
         @Override protected void onDraw(Canvas cv) {
-            if (kmh < 0) return;
+            if (kmh < 0) kmh = 0;
+            float d = this.d * Math.max(0.6f, Math.min(w0() / (SIZE * this.d), 3f));   /* everything scales with the circle */
             float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f - 3 * d;
             p.setStyle(Paint.Style.FILL);
             p.setColor(dark ? 0xFF202124 : 0xFFFFFFFF);
