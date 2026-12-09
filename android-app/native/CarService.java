@@ -481,7 +481,6 @@ public class CarService extends CarAppService {
             } catch (Exception ignored) { }
         }
 
-        @NonNull @Override
         /* Dec 9 2026 (Bodhi: "the map screen keeps flickering"): Google's navigation sends news about once a second and the
            riders list every 10–20 s; each one rebuilt the whole bike screen (buttons, turn card, a new turn picture). Now the
            screen is only rebuilt when something the rider can SEE changed: the turn, its distance as shown, the arrival time,
@@ -512,6 +511,7 @@ public class CarService extends CarAppService {
             invalidate();
         }
 
+        @NonNull @Override
         public Template onGetTemplate() {
             CarContext c = getCarContext();
             shownSig = sig();
