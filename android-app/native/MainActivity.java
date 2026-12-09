@@ -11,10 +11,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TrackPlugin.class);   /* RWB Track: live location with the screen off */
-        /* Edge-to-edge on every Android version, not only 15+ (Play Console, Dec 2026): the page already pads itself with
-           the safe-area insets Capacitor's SystemBars passes in, so older phones now look the same as new ones. */
-        EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
+        /* Edge-to-edge on every Android version, not only 15+ (Play Console, Dec 2026): the page already pads itself with
+           the safe-area insets Capacitor's SystemBars passes in, so older phones now look the same as new ones.
+           Must run AFTER super.onCreate: BridgeActivity swaps the splash theme for AppTheme.NoActionBar there. Calling it
+           before (build 67) built the window with the splash theme: a black "RWB" title bar with the squashed splash image. */
+        EdgeToEdge.enable(this);
         NavPlaces.take(getIntent());         /* opened by Share → RWB or a geo: link (Ride to…) */
     }
 
