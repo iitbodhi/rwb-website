@@ -670,6 +670,7 @@ public class CarService extends CarAppService {
             boolean dark = getCarContext().isDarkMode();
             lastDark = dark;
             forceNight(view, dark);
+            RwbNav.mapNight(gmap, dark);
             if (presentation != null) try { presentation.getWindow().getDecorView().setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             if (speed != null) speed.show(speed.kmhNow(), dark);
             if (chip != null && chip.getVisibility() == android.view.View.VISIBLE) {
@@ -722,6 +723,7 @@ public class CarService extends CarAppService {
                 try { m.setOnMapLoadedCallback(() -> { mapLoaded = true; revealSoon(); }); } catch (Throwable t) { mapLoaded = true; }
                 try { m.setOnCameraMoveListener(() -> camMovedAt = System.currentTimeMillis()); } catch (Throwable ignored) { }
                 forceNight(view, getCarContext().isDarkMode());
+                RwbNav.mapNight(m, getCarContext().isDarkMode());
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                 pins.clear(); pinLook.clear();
                 pad();

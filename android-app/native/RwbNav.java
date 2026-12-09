@@ -294,4 +294,32 @@ final class RwbNav {
                 ((com.google.android.libraries.navigation.NavigationView) navView).setForceNightMode(v);
         } catch (Throwable e) { android.util.Log.w("RwbCar", "night mode: " + e); }
     }
+
+    /* The car view (NavigationViewForAuto) has no working night switch in SDK 7.9: on the DHU `night` turned our buttons
+       dark but the map stayed light (Bodhi, 9 Dec 2026). So the car map gets Google's own night colours as a map style
+       at night, and no style (Google's normal day map) by day. */
+    static void mapNight(com.google.android.gms.maps.GoogleMap m, boolean dark) {
+        if (m == null) return;
+        try { m.setMapStyle(dark ? new com.google.android.gms.maps.model.MapStyleOptions(CAR_NIGHT) : null); }
+        catch (Throwable e) { android.util.Log.w("RwbCar", "night style: " + e); }
+    }
+    private static final String CAR_NIGHT = "["
+        + "{\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#242f3e\"}]},"
+        + "{\"elementType\":\"labels.text.stroke\",\"stylers\":[{\"color\":\"#242f3e\"}]},"
+        + "{\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#8a96a8\"}]},"
+        + "{\"featureType\":\"administrative.locality\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#d59563\"}]},"
+        + "{\"featureType\":\"poi\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#d59563\"}]},"
+        + "{\"featureType\":\"poi.park\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#263c3f\"}]},"
+        + "{\"featureType\":\"poi.park\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#6b9a76\"}]},"
+        + "{\"featureType\":\"landscape.man_made\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#2c3848\"}]},"
+        + "{\"featureType\":\"road\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#38414e\"}]},"
+        + "{\"featureType\":\"road\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#212a37\"}]},"
+        + "{\"featureType\":\"road\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9ca5b3\"}]},"
+        + "{\"featureType\":\"road.highway\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#746855\"}]},"
+        + "{\"featureType\":\"road.highway\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#1f2835\"}]},"
+        + "{\"featureType\":\"road.highway\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#f3d19c\"}]},"
+        + "{\"featureType\":\"transit\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#2f3948\"}]},"
+        + "{\"featureType\":\"water\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#17263c\"}]},"
+        + "{\"featureType\":\"water\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#515c6d\"}]}"
+        + "]";
 }
