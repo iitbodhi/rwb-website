@@ -2854,13 +2854,34 @@ function balancesOf(exps) {
 function settleUp(bal) {
     const cr = [...bal].filter(([, v]) => v > 0).map(([u, v]) => ({ u, v })), dr = [...bal].filter(([, v]) => v < 0).map(([u, v]) => ({ u, v: -v })), out = [];
     while (cr.length && dr.length) {
-        cr.sort((a, b) => b.v - a.v); dr.sort((a, b) => b.v - a.v);
+        cr.sort((a, b) => b.v - a.v || String(a.u).localeCompare(String(b.u))); dr.sort((a, b) => b.v - a.v || String(a.u).localeCompare(String(b.u)));
         const c = cr[0], d = dr[0], amt = Math.min(c.v, d.v);
         if (amt > 0) out.push({ from: d.u, to: c.u, amt });
         c.v -= amt; d.v -= amt;
         if (!c.v) cr.shift(); if (!d.v) dr.shift();
     }
     return out;
+}
+/* a STEADY plan (Bodhi, 14 Dec 2026: names kept changing after every "Mark paid"): the plan is worked out from the expenses
+   alone, and each recorded payment is ticked off the matching "A pays B" line, so the other lines never move.
+   Only a payment that doesn't fit the plan (paid someone else / more than asked) adds a fix-up for what's left over. */
+function settlePlan(exps, bal) {
+    const plan = settleUp(balancesOf(exps.filter(x => x.kind !== 'settlement')));
+    for (const s of exps.filter(x => x.kind === 'settlement')) {
+        let left = paise(s.amount); const to = s.split[0]?.u;
+        for (const t of plan) if (left > 0 && t.amt > 0 && t.from === s.paid_by && t.to === to) { const m = Math.min(left, t.amt); t.amt -= m; left -= m; }
+    }
+    const out = plan.filter(t => t.amt > 0);
+    const after = new Map(bal);
+    for (const t of out) { after.set(t.from, (after.get(t.from) || 0) + t.amt); after.set(t.to, (after.get(t.to) || 0) - t.amt); }
+    if ([...after.values()].every(v => !v)) return out;
+    const net = new Map();      /* "from|to" → paise, opposite directions cancel */
+    for (const t of [...out, ...settleUp(after)]) {
+        const back = t.to + '|' + t.from, k = t.from + '|' + t.to;
+        if (net.has(back)) { const v = net.get(back) - t.amt; if (v > 0) net.set(back, v); else { net.delete(back); if (v < 0) net.set(k, -v); } }
+        else net.set(k, (net.get(k) || 0) + t.amt);
+    }
+    return [...net].map(([k, amt]) => { const [from, to] = k.split('|'); return { from, to, amt }; });
 }
 async function drawExpenses(e, people, myUid) {
     const box = $('#exp-body'); if (!box) return;
@@ -2872,7 +2893,7 @@ async function drawExpenses(e, people, myUid) {
     const bal = balancesOf(exps), mine = bal.get(myUid) || 0;
     const spent = exps.filter(x => x.kind === 'expense').reduce((a, x) => a + paise(x.amount), 0);
     const myShare = exps.filter(x => x.kind === 'expense').reduce((a, x) => { const W = x.split.reduce((s, y) => s + y.w, 0), me = x.split.find(y => y.u === myUid); return a + (me ? paise(x.amount) * me.w / W : 0); }, 0);
-    const transfers = settleUp(bal);
+    const transfers = settlePlan(exps, bal);
     box.innerHTML = `<div class="card exp-sum">
             <div class="exp-stats"><div><b>${rsP(spent)}</b><span>group spent</span></div><div><b>${rsP(Math.round(myShare))}</b><span>your share</span></div>
                 <div><b class="${mine > 0 ? 'pos' : mine < 0 ? 'neg' : ''}">${mine ? rsP(mine) : '₹0'}</b><span>${mine > 0 ? 'you get back' : mine < 0 ? 'you owe' : 'all settled'}</span></div></div>
