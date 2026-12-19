@@ -40,6 +40,8 @@ final class RouteWatch {
     private static List<NavRoutes.Route> known = new ArrayList<>();
     private static final List<Fly> flys = new ArrayList<>();
     private static final class Fly { double lat, lng; boolean said; float last = Float.MAX_VALUE; }
+    private static final java.util.Set<String> said = new java.util.HashSet<>();   /* this trip: never the same flyover twice */
+    private static String key(Fly f) { return Math.round(f.lat * 1000) + "," + Math.round(f.lng * 1000); }
     private static Fly ahead;                 /* said, not reached yet */
 
     /** where Google's navigation puts you on the road (also during a test drive) */
@@ -66,7 +68,7 @@ final class RouteWatch {
     }
 
     static void reset() {
-        trip = 0; askedAt = 0; asks = 0; misses = 0; matched = false; matchedAt = 0; known = new ArrayList<>(); flys.clear(); ahead = null;
+        trip = 0; askedAt = 0; asks = 0; misses = 0; matched = false; matchedAt = 0; known = new ArrayList<>(); flys.clear(); said.clear(); ahead = null;
     }
 
     /** the turn card's extra words while a flyover is right ahead */
@@ -158,7 +160,7 @@ final class RouteWatch {
         if (best == null || bestShare < 0.95) return false;
         matched = true;
         List<LatLng> p = NavRoutes.decode(best.poly);
-        for (int at : best.fly) if (at >= 0 && at < p.size()) { Fly f = new Fly(); f.lat = p.get(at).latitude; f.lng = p.get(at).longitude; flys.add(f); }
+        for (int at : best.fly) if (at >= 0 && at < p.size()) { Fly f = new Fly(); f.lat = p.get(at).latitude; f.lng = p.get(at).longitude; f.said = said.contains(key(f)); flys.add(f); }
         return true;
     }
 
@@ -173,7 +175,7 @@ final class RouteWatch {
             boolean nearer = m < f.last - 1f;
             if (f == ahead && (m < 35 || m > f.last + 60)) ahead = null;   /* on it, or past it */
             if (!f.said && nearer && f.last < Float.MAX_VALUE && m <= say && m > 45) {
-                f.said = true; ahead = f;
+                f.said = true; said.add(key(f)); ahead = f;
                 RwbVoice.add("In " + RwbVoice.dist(Math.round(m)) + ", take the flyover.");
                 RwbNav.toast("Take the flyover");
             }

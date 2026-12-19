@@ -54,6 +54,12 @@ const filters = `
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="geo" />
             </intent-filter>
+            <!-- "Navigate to …" from Assistant and other apps (Google's car rule NF-6) -->
+            <intent-filter android:label="RWB">
+                <action android:name="androidx.car.app.action.NAVIGATE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="geo" />
+            </intent-filter>
         </activity>`;
 must(m.match(/<\/activity>/), 'main activity');
 m = m.replace('</activity>', filters);

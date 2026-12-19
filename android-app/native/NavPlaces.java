@@ -561,7 +561,7 @@ final class NavPlaces {
             CharSequence s = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
             String subj = i.getStringExtra(Intent.EXTRA_SUBJECT);
             t = (subj != null && s != null && !s.toString().contains(subj) ? subj + "\n" : "") + (s == null ? "" : s.toString());
-        } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && "geo".equalsIgnoreCase(i.getData().getScheme())) {
+        } else if ((Intent.ACTION_VIEW.equals(i.getAction()) || "androidx.car.app.action.NAVIGATE".equals(i.getAction())) && i.getData() != null && "geo".equalsIgnoreCase(i.getData().getScheme())) {
             t = i.getData().toString();
         }
         if (t == null || t.trim().isEmpty()) return false;
