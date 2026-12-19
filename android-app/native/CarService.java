@@ -1331,7 +1331,7 @@ public class CarService extends CarAppService {
             speedCb = new LocationCallback() {
                 @Override public void onLocationResult(@NonNull LocationResult r) {
                     Location l = r.getLastLocation();
-                    if (l == null || speed == null) return;
+                    if (l == null || speed == null || (RwbNav.autoDrive && RwbNav.active())) return;   /* a test drive shows its own speed */
                     lastKnown = l;
                     float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0f;
                     speed.show(kmh < 3 ? 0 : Math.round(kmh), getCarContext().isDarkMode());
