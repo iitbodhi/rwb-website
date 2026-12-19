@@ -55,12 +55,16 @@ import androidx.car.app.model.SearchTemplate;
 import androidx.car.app.model.Template;
 import androidx.car.app.navigation.NavigationManager;
 import androidx.car.app.navigation.NavigationManagerCallback;
+import androidx.car.app.navigation.model.Destination;
+import androidx.car.app.navigation.model.Lane;
+import androidx.car.app.navigation.model.LaneDirection;
 import androidx.car.app.navigation.model.Maneuver;
 import androidx.car.app.navigation.model.NavigationTemplate;
 import androidx.car.app.navigation.model.RoutePreviewNavigationTemplate;
 import androidx.car.app.navigation.model.RoutingInfo;
 import androidx.car.app.navigation.model.Step;
 import androidx.car.app.navigation.model.TravelEstimate;
+import androidx.car.app.navigation.model.Trip;
 import androidx.car.app.validation.HostValidator;
 import androidx.core.graphics.drawable.IconCompat;
 import androidx.lifecycle.DefaultLifecycleObserver;
@@ -145,7 +149,7 @@ public class CarService extends CarAppService {
         /* Day/night (Google's car quality rule NF-1, rejected 9 Dec 2026 "No night mode"): the car tells us when it switches,
            the map and our own drawings follow. */
         @Override public void onCarConfigurationChanged(@NonNull android.content.res.Configuration c) {
-            if (map != null) map.applyNight();
+            if (map != null) { map.carConfig(c); map.applyNight(); }
         }
 
         /* "Navigate to …" from Google Assistant or another app */
@@ -464,19 +468,24 @@ public class CarService extends CarAppService {
             c.getCarService(AppManager.class).setSurfaceCallback(this);
             c.getCarService(NavigationManager.class).setNavigationManagerCallback(new NavigationManagerCallback() {
                 @Override public void onStopNavigation() { RwbNav.stop(getCarContext()); }
-                @Override public void onAutoDriveEnabled() { }
+                @Override public void onAutoDriveEnabled() { RwbNav.autoDriveOn(); }   /* Google's testers: the trip drives itself */
             });
-            RwbNav.listener = () -> { syncNavState(); maybeInvalidate(); };
+            RwbNav.listener = () -> { syncNavState(); pushTrip(); maybeInvalidate(); };
+            RouteWatch.moved = l -> {   /* a test drive has no real GPS: the speed circle shows the simulated speed */
+                if (RwbNav.autoDrive && speed != null) { int k = l.hasSpeed() ? Math.round(l.getSpeed() * 3.6f) : 0; speed.show(k, getCarContext().isDarkMode()); }
+            };
         }
 
         @Override public void onDestroy(@NonNull LifecycleOwner o) {
             if (live == this) live = null;
-            RwbNav.listener = null;
+            RwbNav.listener = null; RouteWatch.moved = null;
             /* the bike screen closed (unplugged, cable glitch): end only a trip the car started and nobody sees on the phone;
                directions started on the phone keep going there (Dec 3 2026) */
             if (RwbNav.active() && RwbNav.phone == null && RwbNav.last instanceof CarContext) RwbNav.stop(getCarContext());
             if (RwbNav.last instanceof CarContext) RwbNav.last = null;
             syncNavState();
+            RwbNav.autoDriveOff();
+            dropNote();
             release();
         }
 
@@ -484,9 +493,76 @@ public class CarService extends CarAppService {
             NavigationManager nm = getCarContext().getCarService(NavigationManager.class);
             boolean want = RwbNav.active();
             try {
-                if (want && !navStarted) { nm.navigationStarted(); navStarted = true; follow(); }
-                else if (!want && navStarted) { nm.navigationEnded(); navStarted = false; follow(); }
+                if (want && !navStarted) { nm.navigationStarted(); navStarted = true; tripSig = null; paintNight(); follow(); }
+                else if (!want && navStarted) { navStarted = false; dropNote(); nm.navigationEnded(); paintNight(); follow(); }
             } catch (Exception ignored) { }
+        }
+
+        /* ---------- the next turn for the dashboard display (Google's rule NF-4) and as a notification (NF-3), build 76 ----------
+           Android Auto shows the trip on the dashboard / head-up display, and the notification when another app is on the
+           screen. Sent when something the rider can see changed (turn, shown distance, arrival minute). */
+        private String tripSig, noteSig; private long noteAt = 0; private int noteTurn = 0;
+        private void pushTrip() {
+            if (!navStarted || !RwbNav.active()) return;
+            NavInfo i = RwbNav.info;
+            StepInfo s = i == null ? null : i.getCurrentStep();
+            CarContext c = getCarContext();
+            int dist = 0; String sig = "loading";
+            if (s != null) {
+                Integer d = i.getDistanceToCurrentStepMeters(), sec = i.getTimeToFinalDestinationSeconds();
+                dist = d == null ? 0 : Math.max(0, d);
+                sig = s.getManeuver() + "|" + s.getFullRoadName() + "|" + shownMetres(dist) + "|" + (sec == null ? -1 : sec / 60) + "|" + RouteWatch.flyoverAhead();
+            }
+            if (sig.equals(tripSig)) return;
+            tripSig = sig;
+            try {
+                Trip.Builder t = new Trip.Builder();
+                if (s == null) t.setLoading(true);
+                else {
+                    Integer ts = i.getTimeToCurrentStepSeconds(); int secs = ts == null ? 0 : Math.max(0, ts);
+                    t.addStep(step(c, s, false), new TravelEstimate.Builder(distance(dist), DateTimeWithZone.create(System.currentTimeMillis() + secs * 1000L, TimeZone.getDefault())).setRemainingTimeSeconds(secs).build());
+                    TravelEstimate te = estimate(i);
+                    if (te != null) t.addDestination(new Destination.Builder().setName(RwbNav.destName == null || RwbNav.destName.isEmpty() ? "Destination" : RwbNav.destName).build(), te);
+                }
+                c.getCarService(NavigationManager.class).updateTrip(t.build());
+            } catch (Throwable e) { android.util.Log.w("RwbCar", "trip: " + e); }
+            if (s != null) note(c, s, dist);
+        }
+        static final String NAV_CHANNEL = "rwb_nav_turns"; static final int NAV_NOTE = 7641;
+        private void note(CarContext c, StepInfo s, int dist) {
+            String cue = cue(s), full = s.getFullInstructionText();
+            int turn = (s.getManeuver() + "|" + cue).hashCode();
+            String sig = turn + "|" + shownMetres(dist);
+            long now = System.currentTimeMillis();
+            if (sig.equals(noteSig) || (turn == noteTurn && now - noteAt < 3000L)) return;   /* a new turn at once, its distance every 3 s */
+            noteSig = sig; noteAt = now; noteTurn = turn;
+            try {
+                androidx.car.app.notification.CarNotificationManager nm = androidx.car.app.notification.CarNotificationManager.from(c);
+                /* quiet on the phone (Google's own directions notification is there); Android Auto gets it as important */
+                nm.createNotificationChannel(new androidx.core.app.NotificationChannelCompat.Builder(NAV_CHANNEL, androidx.core.app.NotificationManagerCompat.IMPORTANCE_LOW)
+                    .setName("Turn-by-turn directions").build());
+                String title = kmTxt(dist) + " · " + cue, text = full != null && !full.isEmpty() ? full : cue;
+                androidx.car.app.notification.CarAppExtender.Builder car = new androidx.car.app.notification.CarAppExtender.Builder()
+                    .setContentTitle(title).setContentText(text).setSmallIcon(R.drawable.ic_stat_rwb)
+                    .setImportance(androidx.core.app.NotificationManagerCompat.IMPORTANCE_HIGH);
+                try {
+                    car.setContentIntent(androidx.car.app.notification.CarPendingIntent.getCarApp(c, 76,
+                        new Intent(Intent.ACTION_VIEW).setComponent(new android.content.ComponentName(c, CarService.class)), android.app.PendingIntent.FLAG_UPDATE_CURRENT));
+                } catch (Throwable ignored) { }
+                androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(c, NAV_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat_rwb).setContentTitle(title).setContentText(text)
+                    .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+                    .setCategory(androidx.core.app.NotificationCompat.CATEGORY_NAVIGATION);
+                Bitmap bm = null; try { bm = s.getManeuverBitmap(); } catch (Throwable ignored) { }
+                if (bm != null) { b.setLargeIcon(bm); car.setLargeIcon(bm); }
+                Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+                if (open != null) b.setContentIntent(android.app.PendingIntent.getActivity(c, 76, open, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT));
+                nm.notify(NAV_NOTE, b.extend(car.build()));
+            } catch (Throwable e) { android.util.Log.w("RwbCar", "turn note: " + e); }
+        }
+        private void dropNote() {
+            noteSig = null; noteTurn = 0; tripSig = null;
+            try { androidx.car.app.notification.CarNotificationManager.from(getCarContext()).cancel(NAV_NOTE); } catch (Throwable ignored) { }
         }
 
         /* Dec 9 2026 (Bodhi: "the map screen keeps flickering"): Google's navigation sends news about once a second and the
@@ -504,7 +580,7 @@ public class CarService extends CarAppService {
             NavInfo i = RwbNav.info;
             if (RwbNav.active() && navStarted && i != null) {
                 StepInfo st = i.getCurrentStep();
-                if (st != null) b.append('|').append(st.getManeuver()).append('|').append(st.getFullRoadName()).append('|').append(st.getFullInstructionText());
+                if (st != null) b.append('|').append(st.getManeuver()).append('|').append(st.getFullRoadName()).append('|').append(st.getFullInstructionText()).append('|').append(laneSig(st)).append('|').append(RouteWatch.flyoverAhead());
                 b.append('|').append(shownMetres(i.getDistanceToCurrentStepMeters()));
                 Integer m = i.getDistanceToFinalDestinationMeters(), sec = i.getTimeToFinalDestinationSeconds();
                 b.append('|').append(shownMetres(m)).append('|').append(sec == null ? -1 : sec / 60);
@@ -587,6 +663,23 @@ public class CarService extends CarAppService {
         private static RoutingInfo routing(CarContext c, NavInfo i) {
             StepInfo s = i == null ? null : i.getCurrentStep();
             if (s == null) return new RoutingInfo.Builder().setLoading(true).build();
+            Integer toStep = i.getDistanceToCurrentStepMeters();
+            return new RoutingInfo.Builder().setCurrentStep(step(c, s, true), distance(toStep == null ? 0 : Math.max(0, toStep))).build();
+        }
+
+        /* a small turn card (Bodhi, 3 Dec 2026: "too big, give the map the room"): only the short road name next to the
+           turn arrow and distance, like Google Maps on Android Auto; the full sentence only when there's no road name.
+           "Take the flyover" comes first while one is right ahead (build 76). */
+        private static String cue(StepInfo s) {
+            String road = null;
+            try { Object o = s.getClass().getMethod("getSimpleRoadName").invoke(s); if (o != null) road = o.toString(); } catch (Throwable ignored) { }
+            if (road == null || road.trim().isEmpty()) road = s.getFullRoadName();
+            String cue = road != null && !road.trim().isEmpty() ? road : s.getFullInstructionText() != null ? s.getFullInstructionText() : "Continue";
+            return RouteWatch.flyoverAhead() ? "Take the flyover · " + cue : cue;
+        }
+
+        /** one turn: picture, words and (on the turn card) which lane to be in */
+        private static Step step(CarContext c, StepInfo s, boolean lanes) {
             CarIcon ic;
             try {
                 android.graphics.Bitmap bm = s.getManeuverBitmap();
@@ -599,15 +692,41 @@ public class CarService extends CarAppService {
             }
             catch (Throwable t) { ic = icon(c, R.drawable.rwb_car_maneuver); }
             Maneuver m = new Maneuver.Builder(maneuverType(s.getManeuver())).setIcon(ic).build();
-            /* a small turn card (Bodhi, 3 Dec 2026: "too big, give the map the room"): only the short road name next to the
-               turn arrow and distance, like Google Maps on Android Auto; the full sentence only when there's no road name */
-            String road = null;
-            try { Object o = s.getClass().getMethod("getSimpleRoadName").invoke(s); if (o != null) road = o.toString(); } catch (Throwable ignored) { }
-            if (road == null || road.trim().isEmpty()) road = s.getFullRoadName();
-            String cue = road != null && !road.trim().isEmpty() ? road : s.getFullInstructionText() != null ? s.getFullInstructionText() : "Continue";
-            Step.Builder sb = new Step.Builder(cue).setManeuver(m);
-            Integer toStep = i.getDistanceToCurrentStepMeters();
-            return new RoutingInfo.Builder().setCurrentStep(sb.build(), distance(toStep == null ? 0 : Math.max(0, toStep))).build();
+            if (lanes) try {   /* lane arrows under the turn, like Google Maps (build 76) */
+                List<com.google.android.libraries.mapsplatform.turnbyturn.model.Lane> ls = s.getLanes();
+                Bitmap lb = s.getLanesBitmap();
+                if (ls != null && !ls.isEmpty() && lb != null) {
+                    Step.Builder sb = new Step.Builder(cue(s)).setManeuver(m);
+                    for (com.google.android.libraries.mapsplatform.turnbyturn.model.Lane l : ls) {
+                        Lane.Builder b = new Lane.Builder();
+                        for (com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection d : l.laneDirections())
+                            b.addDirection(LaneDirection.create(laneShape(d.laneShape()), Boolean.TRUE.equals(d.isRecommended())));
+                        sb.addLane(b.build());
+                    }
+                    String k = lb.getWidth() + "x" + lb.getHeight() + ":" + pixHash(lb);
+                    if (!k.equals(laneKey) || laneIcon == null) { laneKey = k; laneIcon = new CarIcon.Builder(IconCompat.createWithBitmap(lb)).build(); }
+                    return sb.setLanesImage(laneIcon).build();
+                }
+            } catch (Throwable e) { android.util.Log.w("RwbCar", "lanes: " + e); }
+            return new Step.Builder(cue(s)).setManeuver(m).build();
+        }
+        private static String laneKey; private static CarIcon laneIcon;
+        private static String laneSig(StepInfo s) {
+            try { Bitmap b = s.getLanesBitmap(); return b == null || s.getLanes() == null ? "" : s.getLanes().size() + ":" + pixHash(b); } catch (Throwable t) { return ""; }
+        }
+        private static int laneShape(int s) {
+            switch (s) {
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.STRAIGHT: return LaneDirection.SHAPE_STRAIGHT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.SLIGHT_LEFT: return LaneDirection.SHAPE_SLIGHT_LEFT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.SLIGHT_RIGHT: return LaneDirection.SHAPE_SLIGHT_RIGHT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.NORMAL_LEFT: return LaneDirection.SHAPE_NORMAL_LEFT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.NORMAL_RIGHT: return LaneDirection.SHAPE_NORMAL_RIGHT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.SHARP_LEFT: return LaneDirection.SHAPE_SHARP_LEFT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.SHARP_RIGHT: return LaneDirection.SHAPE_SHARP_RIGHT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.U_TURN_LEFT: return LaneDirection.SHAPE_U_TURN_LEFT;
+                case com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection.LaneShape.U_TURN_RIGHT: return LaneDirection.SHAPE_U_TURN_RIGHT;
+                default: return LaneDirection.SHAPE_UNKNOWN;
+            }
         }
 
         private static String turnKey; private static CarIcon turnIcon;
@@ -665,12 +784,16 @@ public class CarService extends CarAppService {
         /* Night mode: the map's own night style when the car is dark (not Google's clock-based guess), light by day.
            Reflection keeps the build safe if the SDK renames it; every redraw of our overlays reads isDarkMode() too. */
         static void forceNight(Object navView, boolean dark) { RwbNav.forceNight(navView, dark); }
-        private boolean lastDark;
-        void applyNight() {
+        /** Google's view must hear about every car configuration change itself (its reference says so; build 76) */
+        void carConfig(android.content.res.Configuration c) { try { if (view != null) view.onConfigurationChanged(c); } catch (Throwable ignored) { } }
+        private void paintNight() {
             boolean dark = getCarContext().isDarkMode();
-            lastDark = dark;
             forceNight(view, dark);
             RwbNav.mapNight(gmap, dark);
+        }
+        void applyNight() {
+            boolean dark = getCarContext().isDarkMode();
+            paintNight();
             if (presentation != null) try { presentation.getWindow().getDecorView().setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             if (speed != null) speed.show(speed.kmhNow(), dark);
             if (gpsWasOff) buildGpsPane(hasLocation(getCarContext()));
@@ -693,7 +816,8 @@ public class CarService extends CarAppService {
             display = getCarContext().getSystemService(DisplayManager.class).createVirtualDisplay("rwb-track",
                 sc.getWidth(), sc.getHeight(), sc.getDpi(), sc.getSurface(), DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
             presentation = new Presentation(getCarContext(), display.getDisplay());
-            view = new NavigationViewForAuto(getCarContext());
+            view = new NavigationViewForAuto(getCarContext(), new com.google.android.gms.maps.GoogleMapOptions().mapColorScheme(getCarContext().isDarkMode()
+                ? com.google.android.gms.maps.model.MapColorScheme.DARK : com.google.android.gms.maps.model.MapColorScheme.LIGHT));   /* dark from the first picture */
             view.onCreate(null); view.onStart(); view.onResume();
             forceNight(view, getCarContext().isDarkMode());
             /* the map + a small speed circle over it, like Google Maps (Bodhi, 5 Dec 2026) */
@@ -727,6 +851,7 @@ public class CarService extends CarAppService {
                 try { m.setOnCameraMoveListener(() -> camMovedAt = System.currentTimeMillis()); } catch (Throwable ignored) { }
                 forceNight(view, getCarContext().isDarkMode());
                 RwbNav.mapNight(m, getCarContext().isDarkMode());
+                try { m.setTrafficEnabled(true); } catch (Throwable ignored) { }   /* live traffic colours on the roads, like Google Maps */
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                 pins.clear(); pinLook.clear();
                 pad();
@@ -1064,17 +1189,43 @@ public class CarService extends CarAppService {
         private void openRiders(CarContext c) {
             boolean map = false;
             try { map = c.getCarAppApiLevel() >= 7; } catch (Throwable ignored) { }
+            backH.removeCallbacks(backRun);   /* the map stays where the rider looks while the list is open */
             if (lineId != 0 || lineAll) { lineId = 0; lineAll = false; if (chip != null) chip.setVisibility(android.view.View.GONE); }
             getScreenManager().push(map ? new RidersMapScreen(c) : new RidersScreen(c));
         }
-        void showRider(long id) {
+        /* Riders view (Bodhi, 20 Dec 2026): tap a name once = you and that rider on one screen, with the distance; tap it again,
+           or tap the rider on the map = up close on them; the GPS button = back to your own auto-zoomed view. While the list is
+           open the view keeps up with the rider, until you move the map yourself. */
+        private boolean close = false, looking = false;
+        void showRider(long id, boolean near) {
             CarApi.Rider r = CarApi.cache == null ? null : CarApi.cache.find(id);
             if (r == null || gmap == null) return;
-            backH.removeCallbacks(backRun);
-            freeCam();
-            try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 15)); } catch (Throwable ignored) { }
+            lineAll = false; lineId = id; close = near; looking = true;
+            look(r);
+            showLine(lineup());
+            if (!listUp) { backSoon(); invalidate(); }   /* over the bare map: back to your view by itself, like the lineup */
+            else backH.removeCallbacks(backRun);
         }
-        void listClosed() { listUp = false; pad(); follow(); }
+        private void look(CarApi.Rider r) {
+            if (!close) { frameRider(r); return; }
+            freeCam();
+            try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 16)); } catch (Throwable ignored) { }
+        }
+        /** a tap on the map (touch screens, car API 5+): the rider under your finger */
+        @Override public void onClick(float x, float y) {
+            if (gmap == null || gpsWasOff) return;
+            long hit = 0; double best = 36 * density;
+            for (Map.Entry<Long, Marker> e : pins.entrySet()) {
+                try {
+                    Point p = gmap.getProjection().toScreenLocation(e.getValue().getPosition());
+                    double d = Math.hypot(p.x - x, p.y - y);
+                    if (d < best) { best = d; hit = e.getKey(); }
+                } catch (Throwable ignored) { }
+            }
+            if (hit == 0) return;
+            if (RidersMapScreen.live != null) RidersMapScreen.live.picked(hit, true); else showRider(hit, true);
+        }
+        void listClosed() { listUp = false; looking = false; pad(); follow(); }
         private void nextRider() {
             List<CarApi.Rider> l = lineup();
             if (l.isEmpty()) { CarToast.makeText(getCarContext(), CarApi.cache != null && CarApi.cache.fam ? "Your rider isn't sharing right now" : "Nobody else is sharing right now", CarToast.LENGTH_SHORT).show(); return; }
@@ -1095,10 +1246,12 @@ public class CarService extends CarAppService {
             freeCam();
             Location me = here(getCarContext());
             float m = metres(me, r);
+            int room = Math.min(surfW - curL - curR, surfH - curT - curB);   /* the free part beside the list is small */
+            int edge = Math.max(Math.round(24 * density), Math.min(Math.round(70 * density), room / 5));
             try {
                 if (me == null || (m >= 0 && m < 300)) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 16));
                 else gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(new LatLngBounds.Builder().include(new LatLng(r.lat, r.lng))
-                    .include(new LatLng(me.getLatitude(), me.getLongitude())).build(), (int) (70 * density)));
+                    .include(new LatLng(me.getLatitude(), me.getLongitude())).build(), edge));
             } catch (Throwable ignored) { }
         }
         private void showLine(List<CarApi.Rider> l) {
@@ -1224,8 +1377,9 @@ public class CarService extends CarAppService {
             view = null; presentation = null; display = null;
         }
 
-        @Override public void onScroll(float dx, float dy) { if (gmap != null) { freeCam(); gmap.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); } backSoon(); }
+        @Override public void onScroll(float dx, float dy) { looking = false; if (gmap != null) { freeCam(); gmap.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); } backSoon(); }
         @Override public void onScale(float fx, float fy, float f) {
+            looking = false;
             if (gmap != null) gmap.animateCamera(CameraUpdateFactory.zoomBy(f - 1, new Point((int) fx, (int) fy)));
             backSoon();
         }
@@ -1233,36 +1387,38 @@ public class CarService extends CarAppService {
            Maps); the centre button does it at once (Bodhi, 3 Dec 2026) */
         private final Handler backH = new Handler(Looper.getMainLooper());
         private final Runnable backRun = () -> { if (RwbNav.active() || this.shownRoutes == null) follow(); };
-        private void backSoon() { backH.removeCallbacks(backRun); backH.postDelayed(backRun, RwbNav.active() ? 12000L : 20000L); }
+        private void backSoon() { backH.removeCallbacks(backRun); if (listUp) return; backH.postDelayed(backRun, RwbNav.active() ? 12000L : 20000L); }
 
         @SuppressLint("MissingPermission")
         private void follow() {
             backH.removeCallbacks(backRun);
             if (lineId != 0 || lineAll) { lineId = 0; lineAll = false; if (chip != null) chip.setVisibility(android.view.View.GONE); invalidate(); }
+            looking = false; close = false; userZoom = 0f;
             showSummary();
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
             following = true; applyPad(); camFixAt = System.currentTimeMillis(); placeSpeed(); calibrateSoon();
-            float z = savedZoom();
+            float z = 0f;
             /* Bodhi, 9 Dec 2026 ("cramped map"): before a trip, Google's own follow zoom showed whole neighbourhoods with tiny
-               roads; street level (17) unless the rider picked a zoom with + / − */
-            if (z <= 0 && !RwbNav.active()) z = 17f;
+               roads; street level (17). On a trip: Google's auto zoom (wide on open roads, close before a turn) */
+            if (!RwbNav.active()) z = 17f;
             if (z > 0 && followAt(z)) return;
             try { gmap.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable ignored) { }
         }
-        /* + / − (Bodhi, 8 Dec 2026): set your own zoom for the follow view; it stays (saved on the phone) and the view never
-           jumps back to Google's auto zoom. Zoom 0 = Google's auto zoom (before the first tap). */
-        private float savedZoom() { return getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).getFloat("car_zoom", 0f); }
+        /* + / − : your own zoom for a little while, then Google's auto zoom comes back by itself (backSoon), or at once with
+           the GPS button, like Google Maps. Until build 75 one tap switched auto zoom off for good (car_zoom), which made
+           the view feel broken on a ride (Bodhi, 20 Dec 2026). */
+        private float userZoom = 0f;
         private void zoomStep(int d) {
             if (gmap == null) return;
             float now = 16f;
-            try { now = gmap.getCameraPosition().zoom; } catch (Throwable ignored) { }
+            try { now = userZoom > 0 ? userZoom : gmap.getCameraPosition().zoom; } catch (Throwable ignored) { }
             float z = Math.max(10f, Math.min(20f, Math.round(now) + d));
-            getCarContext().getSharedPreferences("rwb_nav", Context.MODE_PRIVATE).edit().putFloat("car_zoom", z).apply();
+            userZoom = z;
+            backSoon();
             if (!following || lineId != 0 || lineAll) {   /* looking around or at a rider: just zoom there */
                 try { gmap.animateCamera(CameraUpdateFactory.zoomTo(z)); } catch (Throwable ignored) { }
-                backSoon();
                 return;
             }
             if (!followAt(z)) try { gmap.animateCamera(CameraUpdateFactory.zoomTo(z)); } catch (Throwable ignored) { }
@@ -1360,7 +1516,7 @@ public class CarService extends CarAppService {
                 Map.Entry<Long, Marker> e = it.next();
                 if (!keep.contains(e.getKey())) { try { e.getValue().remove(); } catch (Throwable ignored) { } it.remove(); pinLook.remove(e.getKey()); }
             }
-            if (lineAll || lineId != 0) { if (lineId != 0 && v.find(lineId) == null) follow(); else showLine(lineup()); }
+            if (lineAll || lineId != 0) { if (lineId != 0 && v.find(lineId) == null) follow(); else { if (listUp && looking) { CarApi.Rider now = v.find(lineId); if (now != null) look(now); } showLine(lineup()); } }
             else showSummary();
         }
 
@@ -1452,7 +1608,14 @@ public class CarService extends CarAppService {
     /* ---------- the riders list beside the map (Bodhi, 8 Dec 2026) ---------- */
     static final class RidersMapScreen extends Screen {
         static RidersMapScreen live;
-        private long sel = 0, lastRefresh = 0;
+        private long sel = 0, lastRefresh = 0; private boolean near = false;
+        /** one tap = you and them, the same rider again = up close (and back); a tap on the map = up close */
+        void picked(long id, boolean onMap) {
+            near = onMap || (id == sel && !near);
+            sel = id;
+            if (MapScreen.live != null) MapScreen.live.showRider(id, near);
+            invalidate();
+        }
         RidersMapScreen(CarContext c) {
             super(c);
             live = this;
@@ -1507,6 +1670,7 @@ public class CarService extends CarAppService {
         private void zoom(int d) {
             MapScreen m = MapScreen.live;
             if (m == null || m.gmap == null) return;
+            m.looking = false;
             try { m.gmap.animateCamera(CameraUpdateFactory.zoomBy(d)); } catch (Throwable ignored) { }
         }
         /** One rider: tap = the map jumps to them; Call and Ride to (Go help for SOS) only where the server gave a phone
@@ -1516,7 +1680,7 @@ public class CarService extends CarAppService {
             String sub = (m < 0 ? "" : MapScreen.kmTxt(m) + " away · ") + status(r, fam) + (r.event != null && !r.sos ? " · " + r.event : "");
             Row.Builder b = new Row.Builder().setTitle((r.id == sel ? "▸ " : "") + r.name + (r.sos ? " · SOS" : "")).addText(sub);
             final long id = r.id;
-            b.setOnClickListener(() -> { sel = id; if (MapScreen.live != null) MapScreen.live.showRider(id); invalidate(); });
+            b.setOnClickListener(() -> picked(id, false));
             final boolean may = r.phone != null && !r.phone.isEmpty();
             try {
                 if (actions >= 2 && may) {
@@ -1905,7 +2069,7 @@ public class CarService extends CarAppService {
                 h.post(this::drawLines);
             } else if (NavRoutes.fresh(p, here)) {   /* the route the rider picked on the phone */
                 NavRoutes.Route r = new NavRoutes.Route();
-                r.token = p.rtToken; r.poly = p.rtPoly; r.via = p.rtVia; r.m = p.rtM; r.s = p.rtS;
+                r.token = p.rtToken; r.best = p.rtBest; r.poly = p.rtPoly; r.via = p.rtVia; r.m = p.rtM; r.s = p.rtS;
                 routes.add(r);
                 h.post(this::drawLines);
             } else { loading = true; h.post(this::load); }
@@ -2003,7 +2167,10 @@ public class CarService extends CarAppService {
 
         private void go() {
             final CarContext c = getCarContext();
-            final String token = routes.isEmpty() ? null : routes.get(Math.min(sel, routes.size() - 1)).token;
+            /* Google's best route isn't locked in: directions start on Google's best road from here and stay free to follow live
+               traffic (since Oct 2026 Google keeps to a route token even when it re-routes). Another route = the rider's choice. */
+            final NavRoutes.Route pick = routes.isEmpty() ? null : routes.get(Math.min(sel, routes.size() - 1));
+            final String token = pick == null || pick.best ? null : pick.token;
             busy = true; invalidate();
             h.postDelayed(() -> { if (busy) { busy = false; invalidate(); } }, 20000);   /* Google Maps opened instead: show the card again */
             navigate(c, p.name, p.lat, p.lng, 0, p.id, p.hasStops() ? null : token, p.hasStops() ? p.stops : null, () -> {

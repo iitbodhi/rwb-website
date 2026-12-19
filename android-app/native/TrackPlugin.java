@@ -155,7 +155,7 @@ public class TrackPlugin extends Plugin {
         if (!p.hasLL()) { call.reject("No location", "none"); return; }
         String rt = call.getString("routeToken");
         if (rt != null && !rt.isEmpty()) {   /* the route picked on the phone (Part 2) */
-            p.rtToken = rt; p.rtAt = System.currentTimeMillis();
+            p.rtToken = rt; p.rtAt = System.currentTimeMillis(); p.rtBest = Boolean.TRUE.equals(call.getBoolean("routeBest", false));
             p.rtText = call.getString("routeText"); p.rtVia = call.getString("routeVia"); p.rtPoly = call.getString("routePoly");
             p.rtLat = num(call, "routeLat"); p.rtLng = num(call, "routeLng");
             Integer rm = call.getInt("routeM"); p.rtM = rm == null ? 0 : rm;

@@ -130,7 +130,10 @@ public class NavActivity extends AppCompatActivity {
         nav.getMapAsync(m -> {
             gmap = m;
             pins.clear(); pinLook.clear();
-            m.setOnMarkerClickListener(mk -> { mk.showInfoWindow(); return true; });
+            m.setOnMarkerClickListener(mk -> {   /* tap a rider on the map = up close on them (Bodhi, 20 Dec 2026) */
+                for (Map.Entry<Long, Marker> e : pins.entrySet()) if (e.getValue().equals(mk)) { pinTapped(e.getKey()); return true; }
+                mk.showInfoWindow(); return true;
+            });
             if (CarApi.cache != null) riders(CarApi.cache);
         });
         RwbNav.phone = () -> { if (started && !RwbNav.active()) { ended = true; finish(); } };   /* arrived, or ended on the car screen */
@@ -317,7 +320,7 @@ public class NavActivity extends AppCompatActivity {
             if (me == null || (m >= 0 && m < 300)) gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 16), 600, null);
             else {
                 LatLngBounds b = LatLngBounds.builder().include(new LatLng(r.lat, r.lng)).include(new LatLng(me.getLatitude(), me.getLongitude())).build();
-                gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b, px(90)), 600, null);
+                gmap.animateCamera(CameraUpdateFactory.newLatLngBounds(b, px(livePanel ? 48 : 90)), 600, null);
             }
         } catch (Throwable ignored) { }
         Marker mk = pins.get(r.id); if (mk != null) { try { mk.showInfoWindow(); } catch (Throwable ignored) { } }
@@ -536,6 +539,11 @@ public class NavActivity extends AppCompatActivity {
         card.addView(grip, glp);
         LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = text(title, 19, true, ink()); head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (live) {   /* the side buttons are hidden behind the list: My location sits in its header */
+            FrameLayout gps = round(R.drawable.rwb_car_center, "My location", 40, false, v -> myView());
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(px(46), px(46)); gl.rightMargin = px(4);
+            head.addView(gps, gl);
+        }
         TextView x = text("✕", 20, false, muted()); x.setPadding(px(12), px(4), px(4), px(4)); x.setContentDescription("Close"); x.setOnClickListener(v -> closePanel());
         head.addView(x);
         card.addView(head);
@@ -598,9 +606,24 @@ public class NavActivity extends AppCompatActivity {
     }
 
     /* Riders: SOS first, then nearest; tap = show on the map, Ride to = directions to them (follows them as they move) */
-    private long riderSel = 0;
+    private long riderSel = 0; private boolean riderNear = false;
+    /** the same three steps as the bike screen: a name once = you and them, again = up close, My location = back to you */
+    private void picked(CarApi.Rider r, boolean onMap) {
+        riderNear = onMap || (r.id == riderSel && !riderNear);
+        riderSel = r.id;
+        if (riderNear) showOnMap(r); else frameRider(r);
+        if (panelRefresh != null) panelRefresh.run();
+    }
+    private void pinTapped(long id) {
+        CarApi.Rider r = CarApi.cache == null ? null : CarApi.cache.find(id);
+        if (r == null || inPip) return;
+        if (livePanel) { picked(r, true); return; }
+        lineAll = false; lineId = id;
+        showOnMap(r); fillChip(r, lineup());
+        h.removeCallbacks(chipBack); h.postDelayed(chipBack, 15000);
+    }
     private void showRiders() {
-        riderSel = 0;
+        riderSel = 0; riderNear = false;
         LinearLayout body = openPanel("Riders sharing", true);
         panelRefresh = () -> fillRiders(body);
         fillRiders(body);
@@ -633,7 +656,7 @@ public class NavActivity extends AppCompatActivity {
                 one.addView(btns);
             }
             if (r.id == riderSel) { GradientDrawable hl = new GradientDrawable(); hl.setColor(0x22F0712F); hl.setCornerRadius(px(14)); one.setBackground(hl); }
-            one.setOnClickListener(x -> { riderSel = rr.id; showOnMap(rr); fillRiders(body); });
+            one.setOnClickListener(x -> picked(rr, false));
             body.addView(one);
         }
     }
@@ -642,9 +665,8 @@ public class NavActivity extends AppCompatActivity {
     }
     private void showOnMap(CarApi.Rider r) {
         if (gmap == null) return;
-        try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 15), 600, null); } catch (Throwable ignored) { }
+        try { gmap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(r.lat, r.lng), 16), 600, null); } catch (Throwable ignored) { }
         Marker mk = pins.get(r.id); if (mk != null) mk.showInfoWindow();
-        if (!livePanel) Toast.makeText(this, "Tap My location to go back to your route", Toast.LENGTH_SHORT).show();
     }
     private void askRideTo(CarApi.Rider r) {
         String now = RwbNav.active() ? " instead of " + RwbNav.destName : "";

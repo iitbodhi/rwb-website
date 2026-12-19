@@ -48,6 +48,32 @@ final class RwbNav {
     static Listener web;                /* the app's web page (TrackPlugin): navState events */
     static long tripAt = 0;             /* when this trip began (a new trip = a new number) */
     static boolean fromCar = false;     /* this trip was started on the bike screen */
+    static String destPlace;            /* Google's id of the place, when there is one */
+    static boolean locked = false;      /* the rider chose another route than the best one, or the team's route: never switch it */
+    private static boolean carRoads = false;   /* no motorcycle routing here (outside Google's two-wheeler countries): car routing */
+
+    /* ---------- test drive (Google's car rule NF-7, rejected 15 Dec 2026): Android Auto asks for it (onAutoDriveEnabled) and
+       from then on every trip drives itself along the route. Only Google's testers and the DHU ask; a real ride never does. */
+    static boolean autoDrive = false;
+    static void autoDriveOn() { autoDrive = true; android.util.Log.i("RwbCar", "test drive on"); if (active()) drive(); }
+    static void autoDriveOff() {
+        if (!autoDrive) return;
+        autoDrive = false;
+        try { if (navigator != null) navigator.getSimulator().unsetUserLocation(); } catch (Throwable ignored) { }
+    }
+    private static void drive() {
+        if (!autoDrive || navigator == null) return;
+        try { navigator.getSimulator().simulateLocationsAlongExistingRoute(new com.google.android.libraries.navigation.SimulationOptions().speedMultiplier(2f)); }
+        catch (Throwable t) { android.util.Log.w("RwbCar", "test drive: " + t); }
+    }
+
+    /** RouteWatch found a clearly faster way: the same place again, Google picks the best route from here. */
+    interface Ok { void done(boolean ok); }
+    static void reroute(Ok done) {
+        Context c = RouteWatch.ctx();
+        if (!active() || destRider != 0 || c == null) { done.done(false); return; }
+        start(c, destName, destLat, destLng, 0, destPlace, null, null, (ok, why) -> done.done(ok));
+    }
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     static boolean termsOk(Context c) {
@@ -76,6 +102,7 @@ final class RwbNav {
                     /* Google's voice off: RwbVoice speaks the steps instead, ducking music like Google Maps (Dec 3 2026) */
                     try { n.setAudioGuidance(Navigator.AudioGuidance.SILENT); } catch (Throwable ignored) { }
                     RwbVoice.warm(c);
+                    RouteWatch.listen(c);
                     try {
                         n.addArrivalListener(event -> main.post(() -> {
                             /* a stop of an RWB ride plan: on to the next place (Google's own way: continueToNextDestination) */
@@ -116,7 +143,7 @@ final class RwbNav {
     /** stops (Part 3, an RWB ride plan): [{name, lat, lng, placeId?}] on the way, in order. Google bills every place a
         trip routes to, so the server counts them all (file 117: args.n). A route token can't go with stops. */
     static void start(Context c, String name, double lat, double lng, long riderId, String placeId, String routeToken, JSONArray stops, Done done) {
-        last = c;
+        last = c; carRoads = false;
         final JSONArray st = riderId == 0 ? viaAhead(c, stops, lat, lng) : null;
         JSONObject args = new JSONObject();
         try { args.put("n", st == null ? 1 : st.length() + 1); } catch (Exception ignored) { }
@@ -192,7 +219,7 @@ final class RwbNav {
                 } catch (Throwable t) { f = null; }
                 if (f == null) { route(c, name, lat, lng, riderId, placeId, null, done); return; }
             } else {
-                RoutingOptions ro = new RoutingOptions().travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
+                RoutingOptions ro = new RoutingOptions().travelMode(carRoads ? RoutingOptions.TravelMode.DRIVING : RoutingOptions.TravelMode.TWO_WHEELER);
                 f = navigator.setDestinations(all, ro);
             }
             f.setOnResultListener(status -> main.post(() -> {
@@ -200,10 +227,12 @@ final class RwbNav {
                     if (token != null) { route(c, name, lat, lng, riderId, placeId, null, done); return; }   /* the picked route can't be used: Google picks */
                     if (placeId != null && riderId == 0 && !Double.isNaN(lat)) { route(c, name, lat, lng, riderId, null, null, stops, done); return; }   /* try the point itself */
                     if (nStops > 0 && hasPlaceIds(stops)) { route(c, name, lat, lng, riderId, null, null, pointsOnly(stops), done); return; }   /* stops by their points */
+                    if (!carRoads && status == Navigator.RouteStatus.NO_ROUTE_FOUND) { carRoads = true; route(c, name, lat, lng, riderId, placeId, null, stops, done); return; }
                     done.done(false, "route:" + status); return;
                 }
                 boolean fresh = destName == null;
                 destName = name; destLat = lat; destLng = lng; destRider = riderId; routedAt = System.currentTimeMillis();
+                destPlace = riderId == 0 ? placeId : null; locked = token != null || nStops > 0;
                 if (riderId == 0) stopsLeft = nStops;
                 RwbVoice.warm(c);
                 if (fresh) {
@@ -218,6 +247,7 @@ final class RwbNav {
                     } catch (Throwable ignored) { }
                     navigator.startGuidance();
                 }
+                drive();
                 changed();
                 done.done(true, null);
             }));
@@ -249,11 +279,13 @@ final class RwbNav {
 
     static void stop(Context c) {
         try { if (navigator != null) { navigator.stopGuidance(); navigator.clearDestinations(); navigator.unregisterServiceForNavUpdates(); } } catch (Throwable ignored) { }
+        try { if (autoDrive && navigator != null) navigator.getSimulator().unsetUserLocation(); } catch (Throwable ignored) { }
+        RouteWatch.reset(); destPlace = null; locked = false;
         destName = null; destRider = 0; info = null; reroutes = 0; stopsLeft = 0; RwbVoice.reset();
         changed();
     }
 
-    static void onInfo(NavInfo i) { main.post(() -> { info = i; RwbVoice.onInfo(i); changed(); }); }
+    static void onInfo(NavInfo i) { main.post(() -> { info = i; RwbVoice.onInfo(i); try { RouteWatch.onInfo(i); } catch (Throwable t) { android.util.Log.w("RwbCar", "route watch: " + t); } changed(); }); }
     static void changed() {
         Listener l = listener; if (l != null) l.onNav();
         Listener p = phone; if (p != null) p.onNav();
@@ -262,6 +294,7 @@ final class RwbNav {
         if (!k.equals(webKey)) { webKey = k; Listener w = web; if (w != null) try { w.onNav(); } catch (Throwable ignored) { } }
     }
     private static String webKey = "off";
+    static void toast(String s) { Context c = RouteWatch.ctx(); if (c != null) toast(c, s); }
     private static void toast(Context c0, String s) {
         Context c = last != null ? last : c0;
         try {
@@ -300,6 +333,10 @@ final class RwbNav {
        at night, and no style (Google's normal day map) by day. */
     static void mapNight(com.google.android.gms.maps.GoogleMap m, boolean dark) {
         if (m == null) return;
+        /* build 76 (rejected again 15 Dec 2026): Google's own dark map switch, which this SDK has on the map itself; the
+           night colours below stay on top of it, so the map is dark with or without a route running */
+        try { m.setMapColorScheme(dark ? com.google.android.gms.maps.model.MapColorScheme.DARK : com.google.android.gms.maps.model.MapColorScheme.LIGHT); }
+        catch (Throwable e) { android.util.Log.w("RwbCar", "dark map: " + e); }
         try { m.setMapStyle(dark ? new com.google.android.gms.maps.model.MapStyleOptions(CAR_NIGHT) : null); }
         catch (Throwable e) { android.util.Log.w("RwbCar", "night style: " + e); }
     }

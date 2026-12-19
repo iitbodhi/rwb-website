@@ -52,6 +52,7 @@ final class NavPlaces {
     static final class Place {
         String name, addr, id; double lat = Double.NaN, lng = Double.NaN; long at; int metres = -1;
         /* the route picked on the phone (Part 2, NavRoutes): its token, words, line, when and from where */
+        boolean rtBest;   /* the phone's pick is Google's best route (build 76): not locked, it follows live traffic */
         String rtToken, rtText, rtVia, rtPoly; long rtAt, rtS; int rtM; double rtLat = Double.NaN, rtLng = Double.NaN;
         /* an RWB event's ride plan (Part 3): stops on the way [{name, lat, lng, placeId?}], the event, the card's title */
         JSONArray stops; long event; String title, planAt;
@@ -80,6 +81,7 @@ final class NavPlaces {
                 }
                 if (withRoute && rtToken != null) {
                     o.put("routeToken", rtToken); o.put("routeAt", rtAt);
+                    if (rtBest) o.put("routeBest", true);
                     if (rtM > 0) o.put("routeM", rtM);
                     if (rtS > 0) o.put("routeS", rtS);
                     if (rtText != null) o.put("routeText", rtText);
@@ -108,7 +110,7 @@ final class NavPlaces {
                 p.rtPoly = o.optString("routePoly", null); if (p.rtPoly != null && p.rtPoly.isEmpty()) p.rtPoly = null;
             }
             if (!t.isEmpty()) {
-                p.rtToken = t; p.rtAt = o.optLong("routeAt", 0);
+                p.rtToken = t; p.rtAt = o.optLong("routeAt", 0); p.rtBest = o.optBoolean("routeBest", false);
                 p.rtM = o.optInt("routeM", 0); p.rtS = o.optLong("routeS", 0);
                 p.rtText = o.optString("routeText", null); p.rtVia = o.optString("routeVia", null); p.rtPoly = o.optString("routePoly", null);
                 if (o.has("routeLat") && o.has("routeLng")) { p.rtLat = o.optDouble("routeLat"); p.rtLng = o.optDouble("routeLng"); }
@@ -274,8 +276,10 @@ final class NavPlaces {
                 if (k == null) err = "key";
                 else if (count(token) > MAX) err = "limit";
                 else {
-                    JSONObject body = new JSONObject().put("input", q).put("languageCode", "en")
-                        .put("includedRegionCodes", REGIONS);
+                    JSONObject body = new JSONObject().put("input", q).put("languageCode", "en");
+                    /* a phone outside South/South-East Asia (Google's car testers) searches around itself */
+                    boolean away = !Double.isNaN(lat) && !Double.isNaN(lng) && (lat != 0 || lng != 0) && (lat < -12 || lat > 38 || lng < 60 || lng > 142);
+                    if (!away) body.put("includedRegionCodes", REGIONS);
                     if (token != null) body.put("sessionToken", token);
                     if (!Double.isNaN(lat) && !Double.isNaN(lng) && (lat != 0 || lng != 0)) {
                         JSONObject ll = new JSONObject().put("latitude", lat).put("longitude", lng);

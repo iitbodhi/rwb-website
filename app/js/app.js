@@ -7965,6 +7965,8 @@ function polyDecode(str) {
     try { while (i < str.length) { lat += next(); lng += next(); out.push([lat / 1e5, lng / 1e5]); } } catch { /* broken line: keep what we have */ }
     return out;
 }
+/* Google's best route isn't locked in (no token): directions stay free to follow live traffic. Another route = the rider's choice, kept. */
+const rtBest = r => !!r && (r.best === true || r.label === 'Best route');
 async function rtRoutes(p) {
     let pass; try { pass = await api.navRoutePass(); } catch (e) { pass = { ok: false, why: /fetch|network|internet/i.test(e?.message || '') ? 'net' : 'fail' }; }
     if (!pass?.ok) { const e = new Error(pass?.why || 'fail'); e.code = pass?.why || 'fail'; throw e; }
@@ -8013,7 +8015,7 @@ function rideToCard(p, after) {
         }).catch(e => { if (box.isConnected) note((RT_WHY[e?.code] || "Couldn't get routes right now.") + (isAdmin() && e?.message && !RT_WHY[e?.code] ? ` (${e.message})` : '')); });
         const bikeB = body.querySelector('[data-x=bike]'); if (bikeB) bikeB.onclick = async () => {
             const r = routes[sel];
-            const route = r?.token ? { routeToken: r.token, routeText: `${durTxt(r.s * 1000)} · ${distTxt(r.m)}${r.via ? ' · via ' + r.via : ''}`, routeVia: r.via || '', routePoly: r.poly || '', routeM: r.m || 0, routeS: r.s || 0,
+            const route = r?.token ? { routeToken: r.token, routeBest: rtBest(r), routeText: `${durTxt(r.s * 1000)} · ${distTxt(r.m)}${r.via ? ' · via ' + r.via : ''}`, routeVia: r.via || '', routePoly: r.poly || '', routeM: r.m || 0, routeS: r.s || 0,
                 ...(origin ? { routeLat: origin.lat, routeLng: origin.lng } : {}), routeAt: Date.now() } : {};
             try { await RT().navSet({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, placeId: p.placeId || '', ...route }); }
             catch { return toast("Couldn't save it. Update the RWB app from Google Play", true); }
@@ -8022,7 +8024,7 @@ function rideToCard(p, after) {
         };
         body.querySelector('[data-x=gm]')?.addEventListener('click', () => { RT().mapsNav({ lat: p.lat, lng: p.lng }).catch(() => {}); closeSheet(); });
         body.querySelector('[data-x=phone]')?.addEventListener('click', () => { const r = routes[sel];
-            phoneGo({ name: p.name, lat: p.lat, lng: p.lng, placeId: p.placeId || '', routeToken: r?.token || '' }); });
+            phoneGo({ name: p.name, lat: p.lat, lng: p.lng, placeId: p.placeId || '', routeToken: rtBest(r) ? '' : r?.token || '' }); });
     });
 }
 /* Share → RWB (Google Maps place, WhatsApp location, geo: link): open the Ride to card */

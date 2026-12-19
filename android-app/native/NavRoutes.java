@@ -41,6 +41,8 @@ final class NavRoutes {
 
     static final class Route {
         String token, via, poly, label; long s; int m;
+        boolean best = false;                          /* Google's own first choice: directions stay free to follow live traffic */
+        int[] fly = new int[0];                        /* where flyovers start: points of poly (RouteWatch) */
         JSONObject json() {
             JSONObject o = new JSONObject();
             try {
@@ -48,6 +50,7 @@ final class NavRoutes {
                 if (via != null) o.put("via", via);
                 if (poly != null) o.put("poly", poly);
                 if (label != null) o.put("label", label);
+                if (best) o.put("best", true);
                 o.put("text", text(this));
             } catch (Exception ignored) { }
             return o;
@@ -66,7 +69,10 @@ final class NavRoutes {
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     /** Routes from (oLat, oLng) to the place. Errors: "key", "net", "none" (no route), "google:<code>…". */
-    static void compute(Context c, double oLat, double oLng, NavPlaces.Place to, NavPlaces.Done<List<Route>> done) {
+    static void compute(Context c, double oLat, double oLng, NavPlaces.Place to, NavPlaces.Done<List<Route>> done) { compute(c, oLat, oLng, to, false, done); }
+    private static volatile boolean noFly = false;   /* Google refused the flyover question (experimental): stop asking */
+    /** watch = for a running trip (RouteWatch): an exact line and India's flyovers on it. */
+    static void compute(Context c, double oLat, double oLng, NavPlaces.Place to, boolean watch, NavPlaces.Done<List<Route>> done) {
         final Context app = c.getApplicationContext();
         io.execute(() -> {
             List<Route> out = new ArrayList<>(); String err = null;
@@ -81,9 +87,18 @@ final class NavRoutes {
                     JSONObject body = new JSONObject().put("origin", origin).put("destination", dest)
                         .put("travelMode", "TWO_WHEELER").put("routingPreference", "TRAFFIC_AWARE")
                         .put("computeAlternativeRoutes", true).put("languageCode", "en-IN").put("regionCode", "in").put("units", "METRIC");
-                    String[] r = NavPlaces.http(app, "POST", "https://routes.googleapis.com/directions/v2:computeRoutes", k,
-                        "routes.routeToken,routes.duration,routes.distanceMeters,routes.description,routes.polyline.encodedPolyline,routes.routeLabels", body.toString());
+                    final String url = "https://routes.googleapis.com/directions/v2:computeRoutes";
+                    String fields = "routes.routeToken,routes.duration,routes.distanceMeters,routes.description,routes.polyline.encodedPolyline,routes.routeLabels";
+                    if (watch) body.put("polylineQuality", "HIGH_QUALITY");
+                    boolean askFly = watch && !noFly;
+                    if (askFly) body.put("extraComputations", new JSONArray().put("FLYOVER_INFO_ON_POLYLINE"));
+                    String[] r = NavPlaces.http(app, "POST", url, k, askFly ? fields + ",routes.polylineDetails.flyoverInfo" : fields, body.toString());
                     int code = Integer.parseInt(r[0]);
+                    if (askFly && code == 400) {   /* not offered here: the routes without flyovers */
+                        noFly = true; body.remove("extraComputations");
+                        r = NavPlaces.http(app, "POST", url, k, fields, body.toString());
+                        code = Integer.parseInt(r[0]);
+                    }
                     if (code <= 0) err = "net";
                     else if (code >= 300) err = "google:" + code + NavPlaces.why(r[1]);
                     else {
@@ -100,7 +115,8 @@ final class NavRoutes {
                             JSONObject pl = o.optJSONObject("polyline");
                             x.poly = pl == null ? null : pl.optString("encodedPolyline", null);
                             JSONArray lb = o.optJSONArray("routeLabels");
-                            if (lb != null) for (int j = 0; j < lb.length(); j++) if ("DEFAULT_ROUTE".equals(lb.optString(j))) x.label = "Best route";
+                            if (lb != null) for (int j = 0; j < lb.length(); j++) if ("DEFAULT_ROUTE".equals(lb.optString(j))) { x.label = "Best route"; x.best = true; }
+                            x.fly = flyovers(o.optJSONObject("polylineDetails"));
                             out.add(x);
                         }
                         if (out.isEmpty()) err = "none";
@@ -110,6 +126,19 @@ final class NavRoutes {
             final List<Route> res = out; final String e2 = err;
             main.post(() -> done.done(res, e2));
         });
+    }
+
+    private static int[] flyovers(JSONObject det) {
+        JSONArray a = det == null ? null : det.optJSONArray("flyoverInfo");
+        if (a == null) return new int[0];
+        int[] out = new int[a.length()]; int n = 0;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject f = a.optJSONObject(i);
+            if (f == null || !"EXISTS".equals(f.optString("flyoverPresence"))) continue;
+            JSONObject ix = f.optJSONObject("polylinePointIndex");
+            if (ix != null) out[n++] = ix.optInt("startIndex", 0);   /* 0 is left out of the answer */
+        }
+        return java.util.Arrays.copyOf(out, n);
     }
 
     private static long secs(String d) {

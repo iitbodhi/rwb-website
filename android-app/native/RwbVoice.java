@@ -106,15 +106,18 @@ final class RwbVoice {
         if (!saidNow && d <= 90) { say(app, text); saidNow = saidNear = saidFar = true; }
     }
 
+    /** One sentence after whatever is being said (flyover, faster route): never cuts a turn short. */
+    static void add(String text) { if (app != null) say(app, text, TextToSpeech.QUEUE_ADD); }
     /** One sentence, music ducked while it plays. */
-    static void say(Context c, String text) {
+    static void say(Context c, String text) { say(c, text, TextToSpeech.QUEUE_FLUSH); }
+    private static void say(Context c, String text, int queue) {
         if (c != null && app == null) warm(c);
         if (tts == null || !ready || text == null) { if (c != null) warm(c); return; }
         if (app != null && !on(app)) return;
         duck();
         Bundle p = new Bundle();
         p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
-        try { tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "rwb" + (++lastSpoken)); } catch (Throwable t) { release(); }
+        try { tts.speak(text, queue, p, "rwb" + (++lastSpoken)); } catch (Throwable t) { release(); }
     }
 
     private static void duck() {
@@ -141,7 +144,7 @@ final class RwbVoice {
         } catch (Throwable ignored) { }
     }
 
-    private static String dist(int m) {
+    static String dist(int m) {
         if (m < 1000) { int r = m < 100 ? Math.max(10, Math.round(m / 10f) * 10) : Math.round(m / 50f) * 50; return r + " metres"; }
         if (m < 9500) { float k = Math.round(m / 100f) / 10f; return (k == Math.floor(k) ? String.valueOf((int) k) : String.valueOf(k)) + (k == 1f ? " kilometre" : " kilometres"); }
         return Math.round(m / 1000f) + " kilometres";
