@@ -4,7 +4,7 @@
 name: Android Auto check
 on:
   push:
-    branches: [android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean, aa-stable, aa-consent, aa-consent2]
+    branches: [android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean, aa-stable, aa-consent, aa-consent2, aa-76]
     paths: ['android-app/**', '.github/workflows/android-auto-check.yml', 'tools/android/**']
   workflow_dispatch:
 permissions:
@@ -41,6 +41,19 @@ jobs:
           ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | grep -v "^\s*at " | tail -n 300 | tee -a ../../build.log
           ls -la app/build/outputs/apk/release/ | tee -a ../../build.log
           ./gradlew --no-daemon bundleRelease 2>&1 | grep -i -E "warn|error|BUILD" | tail -n 40 | tee -a ../../build.log || true
+      - name: Google SDK functions (for writing code against the real SDK)
+        if: always()
+        continue-on-error: true
+        run: |
+          set +o pipefail
+          mkdir -p /tmp/sdk && cd /tmp/sdk
+          n=$(find ~/.gradle -name 'navigation-7.9.1.aar' | head -1); c=$(find ~/.gradle -name 'app-1.7.0.aar' -path '*androidx.car.app*' | head -1)
+          unzip -qo "$n" classes.jar && mv classes.jar nav.jar; unzip -qo "$c" classes.jar && mv classes.jar car.jar
+          N=com.google.android.libraries.navigation; T=com.google.android.libraries.mapsplatform.turnbyturn.model; G=com.google.android.gms.maps; K=androidx.car.app
+          for x in $N.NavigationViewForAuto $N.Simulator $N.SimulationOptions $N.Navigator '$N.Navigator$RouteChangedListener' $N.RoutingOptions $N.RouteSegment $N.ForceNightMode $N.NavigationUpdatesOptions '$N.NavigationUpdatesOptions$Builder' $T.StepInfo $T.Lane $T.LaneDirection $T.LaneDirection\$LaneShape $T.NavInfo $G.GoogleMap $G.GoogleMapOptions $G.model.MapColorScheme $K.SurfaceCallback $K.notification.CarAppExtender\$Builder $K.notification.CarNotificationManager $K.navigation.model.Trip\$Builder $K.navigation.model.Step\$Builder $K.navigation.model.LaneDirection $K.navigation.NavigationManager; do
+            y=$(eval echo "$x"); echo "## $y"; javap -constants -cp nav.jar:car.jar "$y"; done > api.txt 2>&1
+          unzip -l nav.jar | grep -i -E 'LaneShape|RouteChanged|MapColor' >> api.txt
+          cat api.txt >> "$GITHUB_WORKSPACE/build.log"
       - name: Play Console checks (edge-to-edge APIs, R8, 16 KB)
         if: always()
         run: |
