@@ -21,7 +21,7 @@
             Object.assign(hot.style, { left: (x - p) / AW * 100 + '%', top: (y - p) / AH * 100 + '%', width: (w + 2 * p) / AW * 100 + '%', height: (h + 2 * p) / AH * 100 + '%' });
             hot.hidden = false; hot.setAttribute('aria-label', st[2]); }
         else hot.hidden = true;
-        next.textContent = last ? (tabs.findIndex(t => t.dataset.f === f) < tabs.length - 1 ? 'Next feature \u2192' : 'Start again') : 'Next';
+        next.textContent = last ? (tabs.findIndex(t => t.dataset.f === f) < tabs.length - 1 ? 'Next feature' : 'Start again') : 'Next';
         if (steps[i + 1]) pre(steps[i + 1][0]);
     }
     function pick(k, focus) {

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The RWB App · Ronin Warriors of Bengal</title>
+<meta name="description" content="The RWB App: live Track, SOS, RWB FAM, service records, mileage and rides for Ronin Warriors of Bengal. Free, no ads.">
+<meta name="theme-color" content="#071a2b">
+<meta property="og:title" content="The RWB App · Ronin Warriors of Bengal">
+<meta property="og:description" content="The RWB App: live Track, SOS, RWB FAM, service records, mileage and rides for Ronin Warriors of Bengal. Free, no ads.">
+<meta property="og:image" content="https://roninwb.in/assets/logo.png">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preload" href="assets/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script>addEventListener('pagereveal',function(e){var a=window.navigation&&navigation.activation;if(e.viewTransition&&a&&a.from&&a.navigationType==='traverse'&&a.entry.index<a.from.index)e.viewTransition.types.add('back')})</script>
+</head>
+<body data-page="app">
+<main>
+<section class="field night top-field app-top">
+  <div class="wrap">
+    <h1 class="mega roll-in">The RWB App</h1>
+    <p class="lede">See every rider on one map, call for help in two seconds, and keep your whole garage in your pocket. Free for every member, no ads.</p>
+    <div class="get">
+      <a class="btn" id="app-download" href="https://play.google.com/store/apps/details?id=in.roninwb.twa" target="_blank" rel="noopener">Get it on Google Play</a>
+      <a class="btn line" id="app-ios" href="app/">Open on iPhone</a>
+    </div>
+    <p class="fine" id="app-download-note">Sign in with the Google account you used on the RWB join form. Family of a member? Ask them for their RWB FAM invite link.</p>
+  </div>
+  <div class="phones" aria-hidden="true"><img src="assets/demo/fam-1.webp" alt="" width="600" height="1298"><img src="assets/demo/track-3.webp" alt="" width="600" height="1298"><img src="assets/demo/service-1.webp" alt="" width="600" height="1298"></div>
+</section>
+<div class="tyre" style="--a:var(--night);--b:var(--sun)" aria-hidden="true"></div>
+<section class="field sun" id="app-demo">
+  <div class="wrap demo">
+    <div class="axd-side">
+      <h2 class="huge">Try it here</h2>
+      <p class="lede">Tap the glowing spot, just like in the app.</p>
+      <div class="axd-tabs" role="tablist" aria-label="RWB App features">
+        <button type="button" class="axd-tab" role="tab" data-f="track" aria-selected="true" aria-controls="axd-stage"><b>Live Track</b><p>Share your location on rides, add a note, see everyone on one map.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="sos" aria-selected="false" aria-controls="axd-stage"><b>SOS</b><p>Hold for 2 seconds. The whole RWB team gets your location and a siren.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="fam" aria-selected="false" aria-controls="axd-stage"><b>RWB FAM</b><p>Invite up to 3 family members to see where you are, view only.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="service" aria-selected="false" aria-controls="axd-stage"><b>Service &amp; mileage</b><p>Records with bills, next-service reminders and your real km/l.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="events" aria-selected="false" aria-controls="axd-stage"><b>Events &amp; Calendar</b><p>Rides with RSVPs and shared costs, plus a calendar of events and your renewal, service and parts due dates that reminds you in time.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="motomart" aria-selected="false" aria-controls="axd-stage"><b>MotoMart</b><p>Buy and sell used riding gear within the community.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="pookie" aria-selected="false" aria-controls="axd-stage"><b>Pookie AI</b><p>Ask any bike question, any time.</p></button>
+        <button type="button" class="axd-tab" role="tab" data-f="boards" aria-selected="false" aria-controls="axd-stage"><b>Warriorboards</b><p>Become a Track Warrior. Every km you ride with Track counts.</p></button>
+        </div>
+    </div>
+    <div class="axd-stage" id="axd-stage" role="tabpanel" aria-label="App demo">
+      <div class="axd-phone"><div class="axd-scr">
+        <img class="axd-img" alt="" draggable="false"><img class="axd-img" alt="" draggable="false">
+        <button type="button" class="axd-hot" aria-label="Tap here"></button><i class="axd-rip" aria-hidden="true"></i>
+      </div></div>
+      <p class="axd-cap" aria-live="polite"></p>
+      <div class="axd-ctl"><span class="axd-dots" aria-hidden="true"></span><button type="button" class="btn axd-next">Next</button></div>
+    </div>
+  </div>
+</section>
+<div class="tyre" style="--a:var(--sun);--b:var(--night)" aria-hidden="true"></div>
+<section class="field night">
+  <div class="wrap film"><h2 class="huge">Watch it in 48 seconds</h2>
+    <div class="ax-video"><video id="app-video" src="assets/rwb-app-promo.mp4?v=4" poster="assets/rwb-app-promo.jpg?v=3" muted loop playsinline preload="none" aria-label="RWB App promo video"></video><button class="btn ax-sound" id="app-sound" type="button">Turn sound on</button></div>
+    <a class="btn join-link" href="join/">Not a member yet? Join RWB</a>
+  </div>
+</section>
+</main>
+
+<script src="js/data.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/app-demo.js"></script>
+<script src="js/app-page.js"></script>
+</body>
+</html>

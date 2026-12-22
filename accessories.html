@@ -2,33 +2,37 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ronin Accessories · Ronin Warriors of Bengal</title>
-<meta name="description" content="Accessories for the TVS Ronin picked by Ronin Warriors of Bengal, from MotoMart in the RWB App.">
-<meta name="theme-color" content="#f7f7f5">
+<meta name="description" content="Accessories for the TVS Ronin and riding gear picked by Ronin Warriors of Bengal, with prices.">
+<meta name="theme-color" content="#ffc21a">
+<meta property="og:title" content="Ronin Accessories · Ronin Warriors of Bengal">
+<meta property="og:description" content="Accessories for the TVS Ronin and riding gear picked by Ronin Warriors of Bengal, with prices.">
+<meta property="og:image" content="https://roninwb.in/assets/logo.png">
 <link rel="icon" href="assets/favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:ital,wght@0,600;0,800;0,900;1,800;1,900&family=Sofia+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="assets/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<script>addEventListener('pagereveal',function(e){var a=window.navigation&&navigation.activation;if(e.viewTransition&&a&&a.from&&a.navigationType==='traverse'&&a.entry.index<a.from.index)e.viewTransition.types.add('back')})</script>
 </head>
 <body data-page="accessories">
 <main>
-<section class="wrap page-head">
-  <h1>Ronin Accessories</h1>
-  <p>Accessories picked by our admins and coordinators. Tap Check product to open the store page. RWB doesn’t sell these: buy straight from the store.</p>
-  <p class="acc-used" id="acc-used" hidden></p>
-</section>
-<section class="wrap page-body">
-  <div class="toolbar" id="acc-toolbar" hidden>
-    <div class="menu" data-menu="filter"><button type="button" class="chip" aria-haspopup="true" aria-expanded="false">Filter</button><div class="menu-panel" role="menu" aria-label="Filter by category" hidden></div></div>
-    <div class="menu" data-menu="sort"><button type="button" class="chip" aria-haspopup="true" aria-expanded="false">Sort</button><div class="menu-panel" role="menu" aria-label="Sort products" hidden></div></div>
-    <button type="button" class="clear" id="acc-clear" hidden>Clear</button>
+<section class="field yellow top-field">
+  <div class="wrap">
+    <h1 class="mega long roll-in">Ronin Accessories</h1>
+    <p class="lede">Picked by our admins and coordinators. RWB doesn’t sell these: you buy straight from the store.</p>
+    <p class="fine" id="acc-used" hidden></p>
   </div>
-  <p class="count" id="acc-count" aria-live="polite"></p>
-  <div class="accs" id="acc-list" aria-live="polite"><p class="muted">Loading accessories…</p></div>
+</section>
+<section class="field white shop">
+  <div class="shopbar"><div class="wrap">
+    <input class="search" id="acc-q" type="search" placeholder="Search helmets, tyres, crash guards" aria-label="Search accessories" autocomplete="off">
+    <label class="pick"><span>Type</span><select id="acc-cat"><option value="all">Everything</option></select></label>
+    <label class="pick"><span>Sort</span><select id="acc-sort"><option value="price-asc">Price, low to high</option><option value="price-desc">Price, high to low</option></select></label>
+  </div></div>
+  <div class="wrap"><p class="fine" id="acc-count" aria-live="polite"></p><div class="accs" id="acc-list"><p>Loading accessories</p></div><div id="acc-more"></div></div>
 </section>
 </main>
+
 <script src="js/data.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/accessories.js"></script>

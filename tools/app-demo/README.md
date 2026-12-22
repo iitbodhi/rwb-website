@@ -1,6 +1,6 @@
 # Website app demo ("Try it here" on roninwb.in)
 
-The app section of `index.html` has a demo (`#app-demo`, `js/app-demo.js`, CSS block "Try it here" at the end of `css/style.css`):
+`rwb-app.html` has a demo (`#app-demo`, `js/app-demo.js`, CSS block "Try it here" at the end of `css/style.css`):
 pick a feature, then tap the glowing spot on real app screens (`assets/demo/<feature>-<n>.webp`, dark theme, 600 px wide, ~35 KB each).
 Images load only when the section is near the screen, one step at a time.
 

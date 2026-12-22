@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rides and events · Ronin Warriors of Bengal</title>
+<meta name="description" content="Upcoming RWB rides, tours and service camps, and every ride we have done this year.">
+<meta name="theme-color" content="#0a6b3c">
+<meta property="og:title" content="Rides and events · Ronin Warriors of Bengal">
+<meta property="og:description" content="Upcoming RWB rides, tours and service camps, and every ride we have done this year.">
+<meta property="og:image" content="https://roninwb.in/assets/logo.png">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preload" href="assets/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script>addEventListener('pagereveal',function(e){var a=window.navigation&&navigation.activation;if(e.viewTransition&&a&&a.from&&a.navigationType==='traverse'&&a.entry.index<a.from.index)e.viewTransition.types.add('back')})</script>
+<link rel="preconnect" href="https://lh3.googleusercontent.com">
+</head>
+<body data-page="rides">
+<main>
+<section class="field green top-field">
+  <div class="wrap">
+    <h1 class="mega roll-in">Rides</h1>
+    <div class="sign"><div class="dist" id="dist" aria-live="polite"><p>Loading rides</p></div></div>
+  </div>
+</section>
+<div class="tyre" style="--a:var(--green);--b:var(--white)" aria-hidden="true"></div>
+<section class="field white" id="upcoming">
+  <div class="wrap"><h2 class="big">Coming up</h2><div class="evs" id="events-up" aria-live="polite"></div></div>
+</section>
+<section class="field mist" id="past">
+  <div class="wrap"><h2 class="big">Where we’ve been</h2><ol class="log" id="events-past"></ol></div>
+</section>
+<div class="tyre" style="--a:var(--mist);--b:var(--tar)" aria-hidden="true"></div>
+<section class="field tar strip-sec" id="gallery">
+  <div class="wrap"><h2 class="huge roll">Proof</h2><p class="lede">A new pick from the RWB Gallery every day. Members see every photo in the app.</p></div>
+  <div class="gal" id="gal-a" aria-label="RWB ride photos"></div>
+  <div class="gal rev" id="gal-b" aria-hidden="true"></div>
+</section>
+</main>
+
+<script src="js/data.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/events.js"></script>
+<script src="js/gallery.js"></script>
+</body>
+</html>

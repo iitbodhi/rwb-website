@@ -1,12 +1,8 @@
 /* RWB — Ronin Accessories page.
    Listed by admins and coordinators in the RWB App (MotoMart → Accessories). */
-const list = $('#acc-list'), toolbar = $('#acc-toolbar'), countEl = $('#acc-count');
+const list = $('#acc-list'), countEl = $('#acc-count');
 let items = [];
-const view = { category: 'all', sort: 'price-asc' };
-const SORTS = {
-    'price-asc': 'Price, low to high',
-    'price-desc': 'Price, high to low'
-};
+const view = { category: 'all', sort: 'price-asc', q: '', n: 24 };
 const safeLink = u => /^https?:\/\//i.test(u) ? u : '';
 
 /* numbers used for sorting (blank price or score always goes to the end) */
@@ -61,72 +57,31 @@ const thumbObs = new IntersectionObserver(entries => entries.forEach(async e => 
     src ? setThumb(box, src) : box.classList.add('no-img');
 }), { rootMargin: '200px' });
 
-/* ---------- drawing ---------- */
+/* ---------- drawing: 24 at a time, more as you scroll ---------- */
+const card = i => { const link = safeLink(i.link), price = typeof i.price === 'number' ? inr(i.price) : rupees(i.price), own = i.image ? driveImg(i.image) : '';
+    const box = own ? `<div class="acc-img" data-src="${esc(own)}"${i.full ? ` data-full="${esc(i.full)}"` : ''}></div>` : link ? `<div class="acc-img" data-link="${esc(link)}"></div>` : '<div class="acc-img no-img"></div>';
+    const inner = `${box}<h3>${esc(i.name)}</h3><p>${esc(i.category || '')}</p>${price ? `<b>${esc(price)}</b>` : ''}`;
+    return link ? `<a class="acc" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : `<div class="acc">${inner}</div>`; };
+let shown = [];
+function more24() {
+    const from = list.children.length, part = shown.slice(from, from + 24); if (!part.length) return;
+    list.insertAdjacentHTML('beforeend', part.map(card).join(''));
+    [...list.children].slice(from).forEach(c => { const b = c.querySelector('.acc-img'); if (b.dataset.src) setThumb(b, b.dataset.src); else if (b.dataset.link) thumbObs.observe(b); });
+}
 function draw() {
-    const filtered = items.filter(i => view.category === 'all' || i.category === view.category);
-    const shown = sortItems(filtered);
-    countEl.textContent = items.length ? `Showing ${shown.length} of ${items.length} products` : '';
-    list.innerHTML = shown.length ? shown.map(i => {
-        const link = safeLink(i.link), price = typeof i.price === 'number' ? inr(i.price) : rupees(i.price), own = i.image ? driveImg(i.image) : '';
-        const thumb = own ? `<div class="acc-img" data-src="${esc(own)}"${i.full ? ` data-full="${esc(i.full)}"` : ''}></div>` : link ? `<div class="acc-img" data-link="${esc(link)}"></div>` : '<div class="acc-img no-img"></div>';
-        return `<article class="acc">${thumb}
-            <div class="acc-body">
-                ${i.category ? `<span class="acc-cat">${esc(i.category)}</span>` : ''}
-                <h3>${esc(i.name)}</h3>
-                ${price ? `<b class="price">${esc(price)}</b>` : ''}
-                ${link ? `<a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Check product</a>` : ''}
-            </div></article>`;
-    }).join('') : `<p class="muted">${items.length ? 'No products in this category.' : 'Accessories will be listed here soon.'}</p>`;
-    $$('#acc-list .acc-img').forEach(box => box.dataset.src ? setThumb(box, box.dataset.src) : thumbObs.observe(box));
+    const words = view.q.toLowerCase().split(/\s+/).filter(Boolean);
+    shown = sortItems(items.filter(i => (view.category === 'all' || i.category === view.category) && words.every(w => `${i.name} ${i.category} ${i.subcat || ''}`.toLowerCase().includes(w.length > 3 ? w.replace(/s$/, '') : w))));
+    countEl.textContent = `${shown.length} ${shown.length === 1 ? 'product' : 'products'}`; list.innerHTML = '';
+    if (!shown.length) list.innerHTML = '<p>Nothing matches that. Try a shorter word, or set Type to Everything.</p>'; else more24();
 }
+new IntersectionObserver(e => { if (e[0].isIntersecting && shown.length) more24(); }, { rootMargin: '900px' }).observe($('#acc-more'));
+$('#acc-cat').addEventListener('change', e => { view.category = e.target.value; draw(); });
+$('#acc-sort').addEventListener('change', e => { view.sort = e.target.value; draw(); });
+let qT; $('#acc-q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { view.q = e.target.value; draw(); }, 140); });
 
-/* ---------- Filter and Sort menus ---------- */
-const menus = { filter: $('[data-menu="filter"]'), sort: $('[data-menu="sort"]') };
-function closeMenus(except) {
-    Object.values(menus).forEach(m => { if (m !== except) { m.querySelector('.menu-panel').hidden = true; m.querySelector('.chip').setAttribute('aria-expanded', 'false'); } });
-}
-function buildMenu(name, options, current) {
-    const m = menus[name];
-    m.querySelector('.menu-panel').innerHTML = options.map(([val, label]) =>
-        `<button type="button" role="menuitemradio" aria-checked="${val === current}" data-val="${esc(val)}">${esc(label)}</button>`).join('');
-}
-function refreshToolbar() {
-    const cats = [...new Set(items.map(i => i.category).filter(Boolean))];
-    buildMenu('filter', [['all', 'All categories'], ...cats.map(c => [c, c])], view.category);
-    buildMenu('sort', Object.entries(SORTS), view.sort);
-    const fBtn = menus.filter.querySelector('.chip'), sBtn = menus.sort.querySelector('.chip');
-    fBtn.textContent = view.category === 'all' ? 'Filter' : 'Filter: ' + view.category;
-    sBtn.textContent = 'Sort: ' + SORTS[view.sort];
-    fBtn.classList.toggle('on', view.category !== 'all');
-    sBtn.classList.toggle('on', view.sort !== 'price-asc');
-    $('#acc-clear').hidden = view.category === 'all' && view.sort === 'price-asc';
-    menus.filter.hidden = cats.length < 2;
-}
-Object.entries(menus).forEach(([name, m]) => {
-    const btn = m.querySelector('.chip'), panel = m.querySelector('.menu-panel');
-    btn.addEventListener('click', e => {
-        e.stopPropagation();
-        const open = panel.hidden; closeMenus(m);
-        panel.hidden = !open; btn.setAttribute('aria-expanded', open);
-    });
-    panel.addEventListener('click', e => {
-        const b = e.target.closest('button'); if (!b) return;
-        view[name === 'filter' ? 'category' : 'sort'] = b.dataset.val;
-        closeMenus(); refreshToolbar(); draw();
-        btn.focus();
-    });
-});
-document.addEventListener('click', () => closeMenus());
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
-$('#acc-clear').addEventListener('click', () => { view.category = 'all'; view.sort = 'price-asc'; refreshToolbar(); draw(); });
-
-(async () => {
-    const show = () => { if (items.length) { toolbar.hidden = false; refreshToolbar(); } draw(); };
-    try {
-        const d = await loadMotomart();
-        items = d.items.filter(i => i.kind === 'new');
-        const used = $('#acc-used');
-        if (used && d.used) { used.innerHTML = `<b>${d.used}</b> pre-owned item${d.used === 1 ? '' : 's'} for sale by members right now in <a href="app/#motomart/used">MotoMart in the RWB App</a>.`; used.hidden = false; }
-        show(); return;
-    } catch { list.innerHTML = '<p class="muted">Accessories could not be loaded. Please try again later.</p>'; }
-})();
+loadMotomart().then(d => {
+    items = d.items.filter(i => i.kind === 'new');
+    $('#acc-cat').insertAdjacentHTML('beforeend', [...new Set(items.map(i => i.category).filter(Boolean))].sort().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+    const used = $('#acc-used'); if (d.used) { used.innerHTML = `Members are also selling ${d.used} pre-owned ${d.used === 1 ? 'item' : 'items'} right now in <a href="app/#motomart/used">MotoMart in the RWB App</a>.`; used.hidden = false; }
+    draw();
+}).catch(() => { list.innerHTML = '<p>The list didn’t load. Check your connection and open this page again.</p>'; });

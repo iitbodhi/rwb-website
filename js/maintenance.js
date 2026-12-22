@@ -23,7 +23,7 @@ function markWords(html, query) {
 
 const title = n => String(n).replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 const fmtDate = d => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-const safe = u => /^https:\/\/(cdn\.jsdelivr\.net\/gh\/iitbodhi\/rwb-media@|roninwb\.in\/)/.test(String(u || '')) ? u : '';
+const safe = u => window.RWB_PREVIEW ? u : /^https:\/\/(cdn\.jsdelivr\.net\/gh\/iitbodhi\/rwb-media@|roninwb\.in\/)/.test(String(u || '')) ? u : '';
 
 /* Guides come from the RWB App's Guides → Maintenance (PDFs kept on GitHub, shown with our own viewer: no download or print) */
 function draw() {
@@ -32,16 +32,10 @@ function draw() {
     const count = document.getElementById('post-count');
     if (count) count.textContent = q ? `${shown.length} guide${shown.length === 1 ? '' : 's'} found` : '';
     grid.innerHTML = shown.length ? shown.map(p => `
-        <article class="post">
-            <button class="post-thumb" data-id="${p.id}" aria-label="Read ${esc(title(p.title))}">PDF
-                ${safe(p.thumb) ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" draggable="false" onerror="this.remove()">` : ''}</button>
-            <div class="post-body">
-                <time datetime="${esc(p.date)}">${fmtDate(p.date)}${p.pages ? ` · ${p.pages} page${p.pages === 1 ? '' : 's'}` : ''}</time>
-                <h3>${markWords(esc(title(p.title)), q)}</h3>
-                ${p.description ? `<p>${markWords(esc(p.description), q)}</p>` : ''}
-                <div class="post-actions"><button class="btn btn-sm" data-id="${p.id}">Read</button></div>
-            </div>
-        </article>`).join('') : `<p class="muted">${posts.length ? `No guides match “${esc(q)}”. Try fewer or different words.` : 'Guides will be posted here soon.'}</p>`;
+        <button type="button" class="post roll-row" data-id="${p.id}">
+            <span class="post-pic">${safe(p.thumb) ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" draggable="false" onerror="this.remove()">` : ''}</span>
+            <span class="post-t"><b>${markWords(esc(title(p.title)), q)}</b><small>${fmtDate(p.date)}${p.pages ? `, ${p.pages} page${p.pages === 1 ? '' : 's'}` : ''}</small></span>
+        </button>`).join('') : `<p>${posts.length ? `No guide matches “${esc(q)}”. Try fewer or different words.` : 'Guides will be posted here soon.'}</p>`;
 }
 let viewer = null;
 grid.addEventListener('click', e => {
@@ -60,5 +54,5 @@ search.addEventListener('input', draw);
         posts = (await r.json()).filter(p => safe(p.url));
         draw();
         if (posts.length) setTimeout(() => RWBPdf.preload().catch(() => {}), 1500);   /* the viewer is ready by the time someone taps Read */
-    } catch { grid.innerHTML = '<p class="muted">Guides could not be loaded. Please try again later.</p>'; }
+    } catch { grid.innerHTML = '<p>The guides didn’t load. Check your connection and open this page again.</p>'; }
 })();
