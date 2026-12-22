@@ -92,6 +92,11 @@ final class RwbNav {
     }
 
     static boolean active() { return navigator != null && destName != null; }
+    /** One screen at a time (Bodhi, 22 Dec 2026: directions ran on the phone AND the bike screen, which costs battery): while
+        RWB is open on the bike screen, directions show only there, like Google Maps. */
+    static boolean onBike() { return CarService.MapScreen.live != null; }
+    /** The bike screen opened or closed: the web page's "directions" pill follows. */
+    static void bikeChanged() { Listener w = web; if (w != null) try { w.onNav(); } catch (Throwable ignored) { } }
 
     /* ---------- Google's listeners live only as long as the trip (build 77, 22 Dec 2026) ----------
        Bodhi's phone kept a green "Unknown road" notification that did nothing when tapped, with nobody navigating or
@@ -394,6 +399,7 @@ final class RwbNav {
     static void toast(String s) { Context c = RouteWatch.ctx(); if (c != null) toast(c, s); }
     private static void toast(Context c0, String s) {
         Context c = last != null ? last : c0;
+        if (c instanceof androidx.car.app.CarContext && !onBike()) c = c.getApplicationContext();   /* unplugged: say it on the phone */
         try {
             if (c instanceof androidx.car.app.CarContext) androidx.car.app.CarToast.makeText((androidx.car.app.CarContext) c, s, androidx.car.app.CarToast.LENGTH_LONG).show();
             else android.widget.Toast.makeText(c.getApplicationContext(), s, android.widget.Toast.LENGTH_LONG).show();

@@ -71,6 +71,7 @@ public class TrackPlugin extends Plugin {
         if (RwbNav.active()) {
             r.put("name", RwbNav.destName); r.put("lat", RwbNav.destLat); r.put("lng", RwbNav.destLng);
             r.put("trip", RwbNav.tripAt); r.put("car", RwbNav.fromCar); r.put("shown", RwbNav.phone != null);
+            r.put("bike", RwbNav.onBike());   /* the bike screen shows them: the phone stays free */
         }
         return r;
     }
@@ -173,8 +174,24 @@ public class TrackPlugin extends Plugin {
         double lat = num(call, "lat"), lng = num(call, "lng");
         if (Double.isNaN(lat) || Double.isNaN(lng)) { call.reject("No location", "none"); return; }
         double rd = num(call, "rider");
+        final long rider = Double.isNaN(rd) ? 0 : (long) rd;
+        final boolean both = Boolean.TRUE.equals(call.getBoolean("both", false));
+        /* RWB is open on the bike screen: directions show there only, like Google Maps (Bodhi, 22 Dec 2026) */
+        if (!both && RwbNav.onBike() && getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                org.json.JSONArray stops = null;
+                try { com.getcapacitor.JSArray v = call.getArray("via"); if (v != null && v.length() > 0) stops = NavPlaces.cleanStops(new org.json.JSONArray(v.toString())); } catch (Exception ignored) { }
+                if (CarService.MapScreen.startHere(call.getString("name", "Destination"), lat, lng, rider, call.getString("placeId"), call.getString("routeToken"), stops)) {
+                    JSObject r = new JSObject(); r.put("bike", true); call.resolve(r);
+                } else openPhone(call, lat, lng, rider, false);
+            });
+            return;
+        }
+        openPhone(call, lat, lng, rider, both);
+    }
+    private void openPhone(PluginCall call, double lat, double lng, long rider, boolean both) {
         Intent i = NavActivity.intent(getContext(), call.getString("name", "Destination"), lat, lng, call.getString("placeId"), call.getString("routeToken"),
-            Double.isNaN(rd) ? 0 : (long) rd);
+            rider).putExtra("both", both);
         try { com.getcapacitor.JSArray via = call.getArray("via"); if (via != null && via.length() > 0) i.putExtra("via", via.toString()); } catch (Exception ignored) { }
         try { (getActivity() != null ? getActivity() : getContext()).startActivity(getActivity() != null ? i : i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (Exception e) { call.reject("Couldn't open directions", "fail"); return; }

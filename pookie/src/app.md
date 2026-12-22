@@ -97,7 +97,7 @@ The RWB app doesn't show top speed anywhere (the club removed it so nobody feels
 ## SOS in the RWB app: how to send an emergency alert
 k: emergency, accident, help, breakdown alert, danger, sos button, cancel sos, i'm safe
 b: app
-Track → SOS (the red button under the map or on the map itself) → press and HOLD the button for 2 seconds. It's also on the phone directions screen (SOS button) and on the bike screen (Help → Send SOS). Every RWB admin and coordinator gets an urgent alert with your location (it's hold-to-send so it can't go by accident).
+Track → SOS (the red button on the map) → press and HOLD the button for 2 seconds. It's also on the phone directions screen (SOS button) and on the bike screen (Help → Send SOS). Every RWB admin and coordinator gets an urgent alert with your location (it's hold-to-send so it can't go by accident).
 The SOS screen also lists the RWB team with Call buttons. In real danger also call 112.
 When you're OK, open SOS again and tap "Cancel SOS · I'm safe". Admins can mark it resolved. RWB FAM members can't send SOS.
 
@@ -406,4 +406,5 @@ Guides → Maintenance → Part number finder. Three ways: (1) type the part the
 ## Voice directions: music pausing, turning the voice off
 k: voice, navigation voice, music stops, music pauses, spotify pauses, mute directions, sound off, voice lag
 b: app
+When RWB is open on the bike screen, directions show only there, to save the phone's battery (app 2.0.77 or newer): tap Start ride on the phone and they start on the bike screen. If RWB isn't open on the bike screen yet, open it there and the directions move over. To see them on the phone as well, tap "On your bike screen" at the bottom of the RWB app → Show here too. If the bike screen is unplugged, the phone carries on.
 RWB speaks directions itself (phone directions and the Android Auto screen): music keeps playing and just gets quieter while a direction is spoken, like Google Maps. To turn the voice off or on, tap the speaker button: on the phone it's at the bottom left of the directions screen, on the bike screen it's with the map buttons. Needs the latest RWB app from Google Play.

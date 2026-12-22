@@ -465,6 +465,7 @@ public class CarService extends CarAppService {
             super(c);
             live = this;
             RwbNav.setNote(c);   /* before Google's view exists: its phone notification opens the directions */
+            new Handler(Looper.getMainLooper()).post(() -> { NavActivity.toBike(); RwbNav.bikeChanged(); });   /* directions open on the phone move here */
             getLifecycle().addObserver(this);
             c.getCarService(AppManager.class).setSurfaceCallback(this);
             c.getCarService(NavigationManager.class).setNavigationManagerCallback(new NavigationManagerCallback() {
@@ -480,15 +481,40 @@ public class CarService extends CarAppService {
         @Override public void onDestroy(@NonNull LifecycleOwner o) {
             if (live == this) live = null;
             RwbNav.listener = null; RouteWatch.moved = null;
-            /* the bike screen closed (unplugged, cable glitch): end only a trip the car started and nobody sees on the phone;
-               directions started on the phone keep going there (Dec 3 2026) */
-            if (RwbNav.active() && RwbNav.phone == null && RwbNav.last instanceof CarContext) RwbNav.stop(getCarContext());
+            /* the bike screen closed (unplugged, bike switched off, cable glitch): like Google Maps the trip goes on with the
+               phone (voice, notification, "Back to directions" in the app) and comes back here when the screen does
+               (Bodhi, 22 Dec 2026). It ends when it was only a test drive or the rider is practically there; left running
+               while parked it ends by itself (RwbNav.idleRun). */
+            if (RwbNav.active() && RwbNav.phone == null && (RwbNav.autoDrive || nearEnd())) RwbNav.stop(getCarContext());
             if (RwbNav.last instanceof CarContext) RwbNav.last = null;
             syncNavState();
             RwbNav.autoDriveOff();
             dropNote();
             release();
             RwbNav.restSoon();   /* bike screen gone, no trip: nothing of Google's navigation stays awake */
+            RwbNav.bikeChanged();
+        }
+        private boolean nearEnd() {
+            Location l = here(getCarContext());
+            if (l == null || RwbNav.destRider != 0) return false;
+            float[] d = new float[1];
+            Location.distanceBetween(l.getLatitude(), l.getLongitude(), RwbNav.destLat, RwbNav.destLng, d);
+            return d[0] < 400f;
+        }
+
+        /** Directions started on the phone while RWB is open on this screen: they start here only. False = the phone shows them. */
+        static boolean startHere(String name, double lat, double lng, long rider, String placeId, String token, JSONArray via) {
+            MapScreen m = live;
+            if (m == null || !RwbNav.termsOk(m.getCarContext()) || !CarApi.signedIn(m.getCarContext()) || !hasLocation(m.getCarContext())) return false;
+            if (RwbNav.active() && Math.abs(RwbNav.destLat - lat) < 0.0005 && Math.abs(RwbNav.destLng - lng) < 0.0005) return true;   /* already going there */
+            navigate(m.getCarContext(), name, lat, lng, rider, placeId == null || placeId.isEmpty() ? null : placeId, token == null || token.isEmpty() ? null : token, via, () -> {
+                try { m.getScreenManager().popToRoot(); } catch (Exception ignored) { }
+                m.follow();
+            });
+            return true;
+        }
+        private static boolean hasLocation(android.content.Context c) {
+            return c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
         }
 
         private void syncNavState() {

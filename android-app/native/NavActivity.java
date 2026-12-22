@@ -108,8 +108,23 @@ public class NavActivity extends AppCompatActivity {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
 
+    /* One screen at a time (Bodhi, 22 Dec 2026): when RWB opens on the bike screen this one closes; the trip carries on
+       there. "Show on this phone too" (extra both) and Google's notification open it on purpose. */
+    private static NavActivity me;
+    static void toBike() {
+        NavActivity a = me; if (a == null || a.isFinishing()) return;
+        if (!a.started || !RwbNav.active()) return;   /* still finding a route: closes when it's found (go) */
+        a.leave();
+    }
+    private void leave() {
+        ended = true; RwbNav.fromCar = true;   /* comes back to the phone when the bike screen goes */
+        Toast.makeText(getApplicationContext(), "Directions are on your bike screen", Toast.LENGTH_LONG).show();
+        finish();
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        me = this;
         androidx.activity.EdgeToEdge.enable(this);   /* same full-screen look on every Android version; after super.onCreate (see MainActivity) */
         density = getResources().getDisplayMetrics().density;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -184,6 +199,7 @@ public class NavActivity extends AppCompatActivity {
             Toast.makeText(this, "Finding a route to " + name + "…", Toast.LENGTH_SHORT).show();
             RwbNav.start(getApplicationContext(), name, lat, lng, rider, placeId == null || placeId.isEmpty() ? null : placeId,
                 token == null || token.isEmpty() ? null : token, via, (ok, why) -> {
+                if (ok && RwbNav.onBike() && !getIntent().getBooleanExtra("both", false)) { started = true; leave(); return; }
                 if (ok) { started = true; pipReady(); h.postDelayed(this::myView, 900); return; }   /* open on the turn-by-turn view, never the overview */
                 String msg = "month".equals(why) ? "RWB navigation is resting for this month: opening Google Maps"
                     : "rider".equals(why) ? "That's today's RWB navigation limit: opening Google Maps"
@@ -887,7 +903,7 @@ public class NavActivity extends AppCompatActivity {
     @Override protected void onPause() { if (!isInPictureInPictureMode()) pauseNav(); super.onPause(); }   /* the small window keeps drawing */
     @Override protected void onStop() { shown = false; h.removeCallbacks(tick); pauseNav(); nav.onStop(); super.onStop(); }
     @Override protected void onDestroy() {
-        if (RwbNav.phone != null) RwbNav.phone = null;
+        if (me == this) { me = null; RwbNav.phone = null; }
         RouteWatch.hide(this);
         RwbNav.restSoon();
         h.removeCallbacksAndMessages(null);

@@ -8199,20 +8199,25 @@ async function dirPill() {
     if (!r?.on || r.lat == null) { if (el) el.hidden = true; return; }
     if (!el) {
         el = document.createElement('button'); el.id = 'dir-pill'; el.type = 'button';
-        el.onclick = () => { const d = el._d; if (d) RT().navPhone({ name: d.name, lat: d.lat, lng: d.lng }).catch(() => toast('Couldn\'t open directions', true)); };
+        el.onclick = async () => {
+            const d = el._d; if (!d) return;
+            if (d.bike && !await confirmBox(`Show directions on this phone too?\n\nThey're on your bike screen. Showing them here as well uses more battery.`, { ok: 'Show here too' })) return;
+            RT().navPhone({ name: d.name, lat: d.lat, lng: d.lng, both: !!d.bike }).catch(() => toast('Couldn\'t open directions', true));
+        };
         document.body.append(el);
     }
+    if (r.bike && r.shown) { el.hidden = true; return; }
     el._d = r;
-    el.innerHTML = `<span class="dp-ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></span><span class="dp-t"><b>Back to directions</b><small>${esc(r.name || 'Your ride')}</small></span>`;
+    el.innerHTML = `<span class="dp-ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></span><span class="dp-t"><b>${r.bike ? 'On your bike screen' : 'Back to directions'}</b><small>${esc(r.name || 'Your ride')}</small></span>`;
     el.hidden = false;
 }
-/* Bike screen ↔ phone in step (Dec 5 2026, Bodhi): directions started on the bike screen also open on the phone the
-   moment the RWB app is in front (once per trip; Back/Minimize keeps them in the corner, "Back to directions" returns). */
+/* One screen at a time (22 Dec 2026, Bodhi; build 77: r.bike): while RWB is open on the bike screen the phone stays free;
+   when it's unplugged, directions open on the phone the moment the RWB app is in front (once per trip; Back/Minimize keeps them in the corner, "Back to directions" returns). */
 const navSeen = new Set();
 async function navFollowCar(r) {
     if (!r) { try { r = await RT().navNow(); } catch { return; } }
     dirPill();
-    if (!r?.on || !r.car || r.shown || r.lat == null || document.hidden || navSeen.has(r.trip)) return;
+    if (!r?.on || !r.car || r.shown || r.bike || r.lat == null || document.hidden || navSeen.has(r.trip)) return;
     if (document.querySelector('dialog[open]') || !(state.me || state.fam)) return;   /* never over a sheet the rider is using */
     navSeen.add(r.trip);
     RT().navPhone({ name: r.name, lat: r.lat, lng: r.lng }).catch(() => {});
@@ -8282,7 +8287,7 @@ async function viewTrack() {
         </div>
         <div class="trk-bar">
             <div class="trk-status" id="trk-status"></div>
-            <div class="trk-actions"${isFam() ? ' hidden' : ''}><button class="btn" data-act="trk-share" id="trk-share"></button><button class="btn sos-btn" data-act="trk-sos">🆘 SOS</button></div>
+            <div class="trk-actions"${isFam() ? ' hidden' : ''}><button class="btn" data-act="trk-share" id="trk-share"></button></div>
         </div>
         <div class="trk-stats" id="trk-stats"></div>
         <div id="trk-list" class="trk-list">${SKEL(3)}</div>
@@ -8407,7 +8412,7 @@ async function refreshTrack(redraw, light) {
     if (NATIVE && sharing()) svcHealth();
     if (!d.fam) staleSelf(d);
     if (!d.fam) { const mine = d.sos.find(x => x.me); if (mine) setMySos({ id: mine.id, at: Date.parse(mine.at) || Date.now() }); else setMySos(null); }
-    const sosB = app.querySelector('[data-act=trk-sos]'); if (sosB) sosB.textContent = mySos() ? '🆘 SOS sent · Cancel' : '🆘 SOS';
+    const sosB = app.querySelector('[data-act=trk-sos]'); if (sosB) { const on = !!mySos(); sosB.classList.toggle('on', on); sosB.innerHTML = on ? 'SOS<small>sent</small>' : 'SOS'; sosB.setAttribute('aria-label', on ? 'SOS sent. Tap to cancel' : 'SOS'); }
     const moving = d.riders.filter(r => rState(r).k === 'move');
     $('#trk-status').innerHTML = d.fam ? `<span class="small muted">${rider ? `<b>${famNm}</b> is sharing live${d.riders.length > 1 ? ` · ${d.riders.length - 1} more on the same ride` : ''}` : `${famNm} isn't sharing a live location right now. You'll see them here when they share on Track.`}${d.sos.length ? ' · <b class="sos-txt">SOS</b>' : ''}</span>`
         : `${sharing() ? `<span class="trk-live-pill"><span class="dot"></span>You're live · ${esc(leftTxt(trk.until))}</span>` : ''}${d.sos.length ? `<b class="sos-txt small">${d.sos.length} SOS</b>` : ''}${d.riders.length ? '' : '<span class="small muted">No one is sharing right now</span>'}`;
@@ -8751,7 +8756,7 @@ function openRider(k) {
         <div class="btns rs-btns">${r.phone ? `<a class="btn" href="tel:+91${esc(r.phone)}">📞 Call</a>` : ''}${navHas('navPhone') && !mine ? '<button class="btn ghost" data-x="dir">🧭 Directions</button>' : `<a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}" target="_blank" rel="noopener">🧭 Directions</a>`}${!sos && !mine ? `<button class="btn ghost" data-x="follow">${trk.follow === r.id ? '✓ Following' : '🎯 Follow'}</button>` : ''}</div>
         ${sos && (mine || d.staff) ? `<button class="btn ${mine ? '' : 'ghost'} block" data-x="safe" style="margin-top:12px">${mine ? "✅ I'm safe now" : '✅ Mark as resolved'}</button>` : ''}`, body => {
         body.querySelector('[data-x=safe]')?.addEventListener('click', e => busy(e.currentTarget, async () => { await api.trackSosResolve(r.id); closeSheet(); toast('SOS closed. The RWB team is told.'); refreshTrack(); }));
-        body.querySelector('[data-x=dir]')?.addEventListener('click', () => { closeSheet(); RT().navPhone({ name: rName(r), lat: r.lat, lng: r.lng, rider: sos ? 0 : r.id }).catch(() => toast("Couldn't open directions", true)); });
+        body.querySelector('[data-x=dir]')?.addEventListener('click', () => { closeSheet(); RT().navPhone({ name: rName(r), lat: r.lat, lng: r.lng, rider: sos ? 0 : r.id }).then(x => { if (x?.bike) toast('Directions are on your bike screen'); }).catch(() => toast("Couldn't open directions", true)); });
         body.querySelector('[data-x=follow]')?.addEventListener('click', () => { closeSheet(); trkFollow(trk.follow === r.id ? null : r.id); if (trk.follow) trk.map?.setView([r.lat, r.lng], Math.max(trk.map.getZoom(), 15)); });
     });
 }
@@ -8849,7 +8854,7 @@ function ridePlanSec(e) {
     return `<section class="section"><div class="evt-whohead rp-head"><h2>Ride to</h2>${edit ? `<button class="btn sm ghost" data-act="plan-edit">${p ? 'Change' : 'Set'}</button>` : ''}</div>
         <div class="card rp-card"><div class="rp-dest"><span class="rp-n end">${FLAG_ICON}</span><span class="rt-tx"><b>${esc(d.name)}</b>${d.addr ? `<small>${esc(d.addr)}</small>` : ''}</span></div>
             ${routeRow(e, p, edit)}
-            <div class="rp-acts">${phone ? '<button class="btn" data-act="plan-phone">Start ride on phone</button>' : ''}${bike ? `<button class="btn${phone ? ' ghost' : ''}" data-act="plan-bike">On the bike screen</button>` : ''}
+            <div class="rp-acts">${phone ? '<button class="btn" data-act="plan-phone">Start ride</button>' : ''}${bike ? `<button class="btn${phone ? ' ghost' : ''}" data-act="plan-bike">On the bike screen</button>` : ''}
             ${phone ? '' : `<button class="btn${bike ? ' ghost' : ''}" data-act="plan-gm">Google Maps</button>`}${mod ? '<button class="btn ghost" data-act="plan-share">Share</button>' : ''}</div>
         </div></section>`;
 }
@@ -8868,11 +8873,11 @@ async function planPhone(e) {
 async function planGm(e) { const d = await destOr(e); if (d) window.open(destUrl(d), '_blank', 'noopener'); }
 /* RWB's turn-by-turn on this phone; not sharing yet? one tap shares your live location for the ride too */
 function phoneGo(p, e = null) {
-    const go = () => { closeSheet(); RT().navPhone(p).catch(() => toast("Couldn't open directions. Update the RWB app from Google Play", true)); };
+    const go = () => { closeSheet(); RT().navPhone(p).then(r => { if (r?.bike) toast('Directions are on your bike screen'); }).catch(() => toast("Couldn't open directions. Update the RWB app from Google Play", true)); };
     if (sharing() || isFam()) return go();
     openSheet('Start ride', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name)}</h3>${rtDist(p) ? `<p class="small">${esc(rtDist(p))} away (straight line)</p>` : ''}</div></div>
         <label class="switch rp-share">Share my live location on Track${e ? ' for this ride' : ''}<input type="checkbox" id="rp-sh" checked></label>
-        <div class="rt-acts" style="margin-top:14px"><button type="button" class="btn" data-x="go">Start ride on phone</button></div>`, body => {
+        <div class="rt-acts" style="margin-top:14px"><button type="button" class="btn" data-x="go">Start ride</button></div>`, body => {
         body.querySelector('[data-x=go]').onclick = ev => busy(ev.currentTarget, async () => {
             if (body.querySelector('#rp-sh').checked) { try { await startShare(12, e?.id ?? null, `towards ${p.name}`.slice(0, TRACK_NOTE_MAX)); } catch (er) { toast(er.message || "Couldn't start sharing", true); } }
             go();
