@@ -602,9 +602,9 @@ public class CarService extends CarAppService {
             CarContext c = getCarContext();
             CarApi.View v = CarApi.cache;
             StringBuilder b = new StringBuilder();
-            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(v != null).append('|')
+            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(v != null).append('|').append(CarApi.riderCount(v)).append('|')
              .append(v != null && v.fam).append('|').append(sharingNow()).append('|').append(RwbNav.active()).append('|').append(navStarted).append('|')
-             .append(RwbVoice.on(c)).append('|').append(lineId).append('|').append(lineAll).append('|').append(!following);
+             .append(RwbVoice.on(c)).append('|').append(lineId).append('|').append(lineAll);
             NavInfo i = RwbNav.info;
             if (RwbNav.active() && navStarted && i != null) {
                 StepInfo st = i.getCurrentStep();
@@ -642,7 +642,11 @@ public class CarService extends CarAppService {
             /* Dec 5 2026 (Bodhi): every button stays on screen (persistent), RWB orange, fewer touches. The ✕ to end
                directions is on Android Auto's own trip card (bottom left), so the top row stays short; Help also has
                "End directions". */
-            ActionStrip.Builder strip = new ActionStrip.Builder();
+            /* Riders: the picture and how many are sharing, no word, so the button is short and the map bigger (Bodhi, 22 Dec 2026) */
+            int nRiders = CarApi.riderCount(v);
+            Action.Builder riders = new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(() -> openRiders(c));   /* riders list beside the map (Bodhi, 8 Dec 2026) */
+            if (nRiders > 0) riders.setTitle(String.valueOf(Math.min(nRiders, 99)));
+            ActionStrip.Builder strip = new ActionStrip.Builder().addAction(keep(c, riders).build());
             if (!RwbNav.active())
                 strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_search, ORANGE)).setOnClickListener(() -> getScreenManager().push(new SearchScreen(c)))).build());
             if (v != null && !v.fam) {
@@ -660,17 +664,11 @@ public class CarService extends CarAppService {
             /* Help (SOS, call the RWB team, 112) with the phone's call icon (Bodhi, 8 Dec 2026) */
             strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_call, ORANGE)).setOnClickListener(() -> getScreenManager().push(new HelpScreen(c)))).build());
             /* map buttons like Google Maps: + and − stacked, then my location. The zoom you pick stays (Bodhi, 8 Dec 2026) */
-            /* Riders sits right above + (Bodhi, 22 Dec 2026), a picture without words, so the top row is short and the map
-               bigger. Android Auto allows 4 map buttons and one must be PAN (hidden on touch screens; without it dragging and
-               tapping riders stop working), so my location shares the place with Riders: it shows only while the map is
-               away from you (dragged, or looking at a rider), like Google Maps' Re-centre. */
-            boolean away = !following || lineId != 0 || lineAll;
             ActionStrip mapStrip = new ActionStrip.Builder()
                 .addAction(Action.PAN)
-                .addAction(away ? keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center, ORANGE)).setOnClickListener(this::follow)).build()
-                    : keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(() -> openRiders(c))).build())   /* the riders list beside the map (Bodhi, 8 Dec 2026) */
                 .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_in)).setOnClickListener(() -> zoomStep(1))).build())
                 .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_out)).setOnClickListener(() -> zoomStep(-1))).build())
+                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow)).build())
                 .build();
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setMapActionStrip(mapStrip);
             /* the lineup's buttons when a rider is picked; if Android Auto refuses coloured buttons up there, plain ones,
@@ -1166,8 +1164,7 @@ public class CarService extends CarAppService {
         private void calDone() { if (!calOk) { calOk = true; saveFrac(); } revealSoon(); }
         /* the camera is still gliding (Google's follow animation): measuring now would read a wrong place */
         private long camMovedAt;
-        private void freeCam() { if (following) { following = false; applyPad(); backH.removeCallbacks(stripRun); backH.postDelayed(stripRun, 250L); } }   /* the GPS button takes Riders' place */
-        private final Runnable stripRun = this::maybeInvalidate;
+        private void freeCam() { if (following) { following = false; applyPad(); } }
 
         /* ---------- the lineup on the bike screen (Bodhi, 7 Dec 2026) ----------
            The riders button on the map: tap = you and the nearest rider on screen with their name on a card ("Gourab ·
@@ -1431,7 +1428,7 @@ public class CarService extends CarAppService {
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
-            following = true; backH.removeCallbacks(stripRun); backH.postDelayed(stripRun, 50L); applyPad(); camFixAt = System.currentTimeMillis(); placeSpeed(); calibrateSoon();
+            following = true; applyPad(); camFixAt = System.currentTimeMillis(); placeSpeed(); calibrateSoon();
             float z = 0f;
             /* Bodhi, 9 Dec 2026 ("cramped map"): before a trip, Google's own follow zoom showed whole neighbourhoods with tiny
                roads; street level (17). On a trip: Google's auto zoom (wide on open roads, close before a turn) */
