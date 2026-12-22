@@ -1,0 +1,624 @@
+## com.google.android.libraries.navigation.NavigationApi
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.NavigationApi {
+  static final com.google.android.libraries.navigation.internal.abh.cm a;
+  public static void getNavigator(android.app.Activity, com.google.android.libraries.navigation.NavigationApi$NavigatorListener);
+  public static void getNavigator(android.app.Activity, com.google.android.libraries.navigation.NavigationApi$NavigatorListener, com.google.android.libraries.navigation.TermsAndConditionsCheckOption);
+  public static void getNavigatorNoToS(android.app.Application, com.google.android.libraries.navigation.NavigationApi$NavigatorListener);
+  public static void getNavigator(android.app.Application, com.google.android.libraries.navigation.NavigationApi$NavigatorListener);
+  public static void setApiKey(java.lang.String);
+  public static com.google.android.libraries.navigation.RoadSnappedLocationProvider getRoadSnappedLocationProvider(android.app.Application);
+  public static com.google.android.libraries.navigation.NavigationTransactionRecorder getTransactionRecorder(android.app.Application);
+  public static void showTermsAndConditionsDialog(android.app.Activity, java.lang.String, java.lang.String, com.google.android.libraries.navigation.TermsAndConditionsUIParams, com.google.android.libraries.navigation.NavigationApi$OnTermsResponseListener, com.google.android.libraries.navigation.TermsAndConditionsCheckOption);
+  public static void showTermsAndConditionsDialog(android.app.Activity, java.lang.String, java.lang.String, com.google.android.libraries.navigation.NavigationApi$OnTermsResponseListener);
+  public static void showTermsAndConditionsDialog(android.app.Activity, java.lang.String, com.google.android.libraries.navigation.NavigationApi$OnTermsResponseListener);
+  public static boolean areTermsAccepted(android.app.Application);
+  public static void resetTermsAccepted(android.app.Application);
+  public static java.lang.String getNavSDKVersion();
+  public static synchronized void initForegroundServiceManagerMessageAndIntent(android.app.Application, java.lang.Integer, java.lang.String, android.content.Intent);
+  public static synchronized void initForegroundServiceManagerProvider(android.app.Application, java.lang.Integer, com.google.android.libraries.navigation.NotificationContentProvider);
+  public static synchronized com.google.android.libraries.navigation.ForegroundServiceManager getForegroundServiceManager(android.app.Application);
+  public static synchronized void clearForegroundServiceManager();
+  public static void setAbnormalTerminationReportingEnabled(boolean);
+  static {};
+}
+## com.google.android.libraries.navigation.NavigationTrafficData
+Compiled from "PG"
+public class com.google.android.libraries.navigation.NavigationTrafficData extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.NavigationTrafficData> CREATOR;
+  public final int a;
+  public com.google.android.libraries.navigation.NavigationTrafficData(int, java.util.List);
+  public com.google.android.libraries.navigation.NavigationTrafficData(java.util.List<com.google.android.libraries.navigation.NavigationRoadStretchRenderingData>);
+  public com.google.android.libraries.navigation.NavigationTrafficData();
+  public com.google.android.libraries.navigation.NavigationTrafficData$Status getStatus();
+  public java.util.List<com.google.android.libraries.navigation.NavigationRoadStretchRenderingData> getRoadStretchRenderingDataList();
+  public boolean equals(java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public final void writeToParcel(android.os.Parcel, int);
+  static {};
+}
+## com.google.android.libraries.navigation.NavigationTrafficData$Status
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.NavigationTrafficData$Status extends java.lang.Enum<com.google.android.libraries.navigation.NavigationTrafficData$Status> {
+  public static final com.google.android.libraries.navigation.NavigationTrafficData$Status OK;
+  public static final com.google.android.libraries.navigation.NavigationTrafficData$Status UNAVAILABLE;
+  public final int a;
+  public static com.google.android.libraries.navigation.NavigationTrafficData$Status[] values();
+  public static com.google.android.libraries.navigation.NavigationTrafficData$Status valueOf(java.lang.String);
+  static {};
+}
+## com.google.android.libraries.navigation.NavigationRoadStretchRenderingData
+Compiled from "PG"
+public class com.google.android.libraries.navigation.NavigationRoadStretchRenderingData extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.NavigationRoadStretchRenderingData> CREATOR;
+  public final int a;
+  public com.google.android.libraries.navigation.NavigationRoadStretchRenderingData(int, int, int);
+  public com.google.android.libraries.navigation.NavigationRoadStretchRenderingData(com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style, int, int);
+  public com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style getStyle();
+  public int getOffsetMeters();
+  public int getLengthMeters();
+  public boolean equals(java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public final void writeToParcel(android.os.Parcel, int);
+  static {};
+}
+## com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style extends java.lang.Enum<com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style> {
+  public static final com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style UNKNOWN;
+  public static final com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style SLOWER_TRAFFIC;
+  public static final com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style TRAFFIC_JAM;
+  public final int a;
+  public static com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style[] values();
+  public static com.google.android.libraries.navigation.NavigationRoadStretchRenderingData$Style valueOf(java.lang.String);
+  static {};
+}
+## com.google.android.libraries.navigation.AlternateRoutesStrategy
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.AlternateRoutesStrategy extends java.lang.Enum<com.google.android.libraries.navigation.AlternateRoutesStrategy> {
+  public static final com.google.android.libraries.navigation.AlternateRoutesStrategy SHOW_ALL;
+  public static final com.google.android.libraries.navigation.AlternateRoutesStrategy SHOW_NONE;
+  public static final com.google.android.libraries.navigation.AlternateRoutesStrategy SHOW_ONE;
+  public static com.google.android.libraries.navigation.AlternateRoutesStrategy[] values();
+  public static com.google.android.libraries.navigation.AlternateRoutesStrategy valueOf(java.lang.String);
+  static {};
+}
+## com.google.android.libraries.navigation.Navigator$ReroutingListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator$ReroutingListener {
+  public abstract void onReroutingRequestedByOffRoute();
+}
+## com.google.android.libraries.navigation.Navigator$TrafficUpdatedListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator$TrafficUpdatedListener {
+  public abstract void onTrafficUpdated();
+}
+## com.google.android.libraries.navigation.Navigator$RouteChangedListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator$RouteChangedListener {
+  public abstract void onRouteChanged();
+}
+## com.google.android.libraries.navigation.Navigator$ArrivalListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator$ArrivalListener {
+  public abstract void onArrival(com.google.android.libraries.navigation.ArrivalEvent);
+}
+## com.google.android.libraries.navigation.Navigator$TaskRemovedBehavior
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator$TaskRemovedBehavior extends java.lang.annotation.Annotation {
+  public static final int CONTINUE_SERVICE = 0;
+  public static final int QUIT_SERVICE = 1;
+}
+## com.google.android.libraries.navigation.NavigationView
+Compiled from "PG"
+public class com.google.android.libraries.navigation.NavigationView extends android.widget.RelativeLayout implements com.google.android.libraries.navigation.layoutcustomization.NavigationUiParent {
+  public com.google.android.libraries.navigation.internal.abh.ag a;
+  public com.google.android.libraries.navigation.internal.abh.c b;
+  public com.google.android.libraries.navigation.environment.v c;
+  public com.google.android.libraries.navigation.internal.yw.v d;
+  public com.google.android.libraries.navigation.internal.acd.c e;
+  public final com.google.android.libraries.navigation.internal.acc.l f;
+  public com.google.android.libraries.navigation.internal.yp.au g;
+  public com.google.android.libraries.navigation.internal.ui.map.MapRendererComponent h;
+  public com.google.android.libraries.navigation.internal.acd.q i;
+  public com.google.android.libraries.navigation.internal.abh.m j;
+  public final com.google.android.libraries.navigation.internal.acd.i k;
+  public com.google.android.libraries.navigation.internal.abh.cb l;
+  public boolean m;
+  public com.google.android.libraries.navigation.layoutcustomization.NavigationLayoutDelegate n;
+  public android.view.View o;
+  public java.lang.Runnable p;
+  public com.google.android.libraries.navigation.internal.acc.r q;
+  public boolean r;
+  public final java.util.List s;
+  public final java.util.List t;
+  public final java.util.List u;
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context);
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context, com.google.android.gms.maps.GoogleMapOptions);
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context, android.util.AttributeSet);
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context, android.util.AttributeSet, com.google.android.gms.maps.GoogleMapOptions);
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context, android.util.AttributeSet, int);
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context, android.util.AttributeSet, int, com.google.android.gms.maps.GoogleMapOptions);
+  public void onCreate(android.os.Bundle);
+  public void getMapAsync(com.google.android.gms.maps.OnMapReadyCallback);
+  public void setTripProgressBarEnabled(boolean);
+  public void setHeaderEnabled(boolean);
+  public void setEtaCardEnabled(boolean);
+  public void setRecenterButtonEnabled(boolean);
+  public void setSpeedLimitIconEnabled(boolean);
+  public void setSpeedometerEnabled(boolean);
+  public void setSpeedometerUiOptions(com.google.android.libraries.navigation.SpeedometerUiOptions);
+  public void setReportIncidentButtonEnabled(boolean);
+  public boolean showReportIncidentsPanel();
+  public boolean isIncidentReportingAvailable();
+  public void setTrafficIncidentCardsEnabled(boolean);
+  public void setTrafficPromptsEnabled(boolean);
+  public void setNavigationUiEnabled(boolean);
+  public boolean isNavigationUiEnabled();
+  public void addOnNavigationUiChangedListener(com.google.android.libraries.navigation.OnNavigationUiChangedListener);
+  public void removeOnNavigationUiChangedListener(com.google.android.libraries.navigation.OnNavigationUiChangedListener);
+  public void setStylingOptions(com.google.android.libraries.navigation.StylingOptions);
+  public void setCalloutInfoDisplayModeOverride(com.google.android.libraries.navigation.NavigationCalloutDisplayMode);
+  public void setCalloutInfoFormatOverride(com.google.android.libraries.navigation.RouteCalloutInfoFormat);
+  public void setForceNightMode(int);
+  public void addOnNightModeChangedListener(com.google.android.libraries.navigation.NavigationView$OnNightModeChangedListener);
+  public void removeOnNightModeChangedListener(com.google.android.libraries.navigation.NavigationView$OnNightModeChangedListener);
+  public void addOnRecenterButtonClickedListener(com.google.android.libraries.navigation.NavigationView$OnRecenterButtonClickedListener);
+  public void removeOnRecenterButtonClickedListener(com.google.android.libraries.navigation.NavigationView$OnRecenterButtonClickedListener);
+  public void addPromptVisibilityChangedListener(com.google.android.libraries.navigation.PromptVisibilityChangedListener);
+  public void removePromptVisibilityChangedListener(com.google.android.libraries.navigation.PromptVisibilityChangedListener);
+  public void setCustomControl(android.view.View, com.google.android.libraries.navigation.CustomControlPosition);
+  public void showRouteOverview();
+  public void setLayoutDelegate(com.google.android.libraries.navigation.layoutcustomization.NavigationLayoutDelegate);
+  public void setNavigationLayout(android.view.View);
+  public void removeNavigationLayout(android.view.View);
+  public android.content.Context getViewContext();
+  public void onStart();
+  public void onResume();
+  protected final void onLayout(boolean, int, int, int, int);
+  protected final void onAttachedToWindow();
+  protected final void onDetachedFromWindow();
+  public void onConfigurationChanged(android.content.res.Configuration);
+  public void onPause();
+  public void onSaveInstanceState(android.os.Bundle);
+  public void onStop();
+  public void onDestroy();
+  public void onTrimMemory(int);
+  public com.google.android.libraries.navigation.NavigationView(android.content.Context, android.util.AttributeSet, int, com.google.android.libraries.navigation.internal.acd.i, com.google.android.libraries.navigation.internal.ach.d, com.google.android.libraries.navigation.internal.yw.v, com.google.android.libraries.navigation.internal.yw.u, com.google.android.gms.maps.GoogleMapOptions);
+  final void a(android.os.Bundle);
+  final void b(com.google.android.gms.maps.OnMapReadyCallback);
+  final void c(boolean);
+  final boolean d();
+  final void e();
+  final void f(boolean);
+  final boolean g();
+  final void h(com.google.android.libraries.navigation.OnNavigationUiChangedListener);
+  final void i(com.google.android.libraries.navigation.OnNavigationUiChangedListener);
+  final void j(com.google.android.libraries.navigation.NavigationCalloutDisplayMode);
+  final void k(com.google.android.libraries.navigation.RouteCalloutInfoFormat);
+  final void l(com.google.android.libraries.navigation.PromptVisibilityChangedListener);
+  final void m(com.google.android.libraries.navigation.PromptVisibilityChangedListener);
+  final void n(android.view.View, com.google.android.libraries.navigation.CustomControlPosition);
+  final void o();
+  public final void p();
+  public final void q();
+  public final boolean r(android.view.View);
+  final void s();
+  final void t();
+  final void u(android.content.res.Configuration);
+  final void v();
+  final void w(android.os.Bundle);
+  final void x();
+  final void y();
+  public final boolean z();
+  final synchronized void A(com.google.android.libraries.navigation.internal.abi.c);
+  public final synchronized void B(com.google.android.libraries.navigation.internal.aes.n, com.google.android.libraries.navigation.internal.abi.p);
+  public final boolean C();
+  public final com.google.android.libraries.navigation.layoutcustomization.UiState D();
+  public final void E(android.os.Bundle, com.google.android.libraries.navigation.Navigator, com.google.android.libraries.navigation.environment.v);
+  final synchronized void F(com.google.android.libraries.navigation.internal.abi.bq);
+  final void G();
+  final void H();
+}
+## com.google.android.libraries.navigation.StylingOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.StylingOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.StylingOptions> CREATOR;
+  public com.google.android.libraries.navigation.StylingOptions();
+  public com.google.android.libraries.navigation.StylingOptions(com.google.android.libraries.navigation.StylingOptions);
+  public com.google.android.libraries.navigation.StylingOptions(java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.String, java.lang.Integer, java.lang.Float, java.lang.Float, java.lang.String, java.lang.Integer, java.lang.Float, java.lang.String, java.lang.Integer, java.lang.Float, java.lang.Integer, java.lang.Float, java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions primaryDayModeThemeColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions secondaryDayModeThemeColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions primaryNightModeThemeColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions secondaryNightModeThemeColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerLargeManeuverIconColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerSmallManeuverIconColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerInstructionsTypefacePath(java.lang.String);
+  public com.google.android.libraries.navigation.StylingOptions headerInstructionsTextColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerInstructionsFirstRowTextSize(java.lang.Float);
+  public com.google.android.libraries.navigation.StylingOptions headerInstructionsSecondRowTextSize(java.lang.Float);
+  public com.google.android.libraries.navigation.StylingOptions headerNextStepTypefacePath(java.lang.String);
+  public com.google.android.libraries.navigation.StylingOptions headerNextStepTextColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerNextStepTextSize(java.lang.Float);
+  public com.google.android.libraries.navigation.StylingOptions headerDistanceTypefacePath(java.lang.String);
+  public com.google.android.libraries.navigation.StylingOptions headerDistanceValueTextColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerDistanceValueTextSize(java.lang.Float);
+  public com.google.android.libraries.navigation.StylingOptions headerDistanceUnitsTextColor(java.lang.Integer);
+  public com.google.android.libraries.navigation.StylingOptions headerDistanceUnitsTextSize(java.lang.Float);
+  public com.google.android.libraries.navigation.StylingOptions headerGuidanceRecommendedLaneColor(java.lang.Integer);
+  public java.lang.Integer getPrimaryDayModeThemeColor();
+  public java.lang.Integer getSecondaryDayModeThemeColor();
+  public java.lang.Integer getPrimaryNightModeThemeColor();
+  public java.lang.Integer getSecondaryNightModeThemeColor();
+  public java.lang.Integer getHeaderLargeManeuverIconColor();
+  public java.lang.Integer getHeaderSmallManeuverIconColor();
+  public java.lang.String getHeaderInstructionsTypefacePath();
+  public java.lang.Integer getHeaderInstructionsTextColor();
+  public java.lang.Float getHeaderInstructionsFirstRowTextSize();
+  public java.lang.Float getHeaderInstructionsSecondRowTextSize();
+  public java.lang.String getHeaderNextStepTypefacePath();
+  public java.lang.Integer getHeaderNextStepTextColor();
+  public java.lang.Float getHeaderNextStepTextSize();
+  public java.lang.String getHeaderDistanceTypefacePath();
+  public java.lang.Integer getHeaderDistanceValueTextColor();
+  public java.lang.Float getHeaderDistanceValueTextSize();
+  public java.lang.Integer getHeaderDistanceUnitsTextColor();
+  public java.lang.Float getHeaderDistanceUnitsTextSize();
+  public java.lang.Integer getHeaderGuidanceRecommendedLaneColor();
+  public void writeToParcel(android.os.Parcel, int);
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  static {};
+}
+## com.google.android.libraries.navigation.SpeedAlertOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.SpeedAlertOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final float UNKNOWN_PERCENTAGE = -1.0f;
+  public static final double UNKNOWN_TIME = -1.0d;
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.SpeedAlertOptions> CREATOR;
+  public final float a;
+  public final float b;
+  public com.google.android.libraries.navigation.SpeedAlertOptions(float, float, double);
+  public float getSpeedAlertThresholdPercentage(com.google.android.libraries.navigation.SpeedAlertSeverity);
+  public double getSeverityUpgradeDurationSeconds();
+  public final void writeToParcel(android.os.Parcel, int);
+  static {};
+}
+## com.google.android.libraries.navigation.SpeedAlertOptions$Builder
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.SpeedAlertOptions$Builder {
+  public com.google.android.libraries.navigation.SpeedAlertOptions$Builder();
+  public com.google.android.libraries.navigation.SpeedAlertOptions$Builder setSpeedAlertThresholdPercentage(com.google.android.libraries.navigation.SpeedAlertSeverity, float);
+  public com.google.android.libraries.navigation.SpeedAlertOptions$Builder setSeverityUpgradeDurationSeconds(double);
+  public com.google.android.libraries.navigation.SpeedAlertOptions build();
+}
+## com.google.android.libraries.navigation.SpeedAlertSeverity
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.SpeedAlertSeverity extends java.lang.Enum<com.google.android.libraries.navigation.SpeedAlertSeverity> {
+  public static final com.google.android.libraries.navigation.SpeedAlertSeverity NONE;
+  public static final com.google.android.libraries.navigation.SpeedAlertSeverity MINOR;
+  public static final com.google.android.libraries.navigation.SpeedAlertSeverity MAJOR;
+  public static com.google.android.libraries.navigation.SpeedAlertSeverity[] values();
+  public static com.google.android.libraries.navigation.SpeedAlertSeverity valueOf(java.lang.String);
+  static {};
+}
+## com.google.android.libraries.navigation.SpeedingListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.SpeedingListener {
+  public abstract void onSpeedingUpdated(float, com.google.android.libraries.navigation.SpeedAlertSeverity);
+}
+## com.google.android.libraries.navigation.RoadSnappedLocationProvider
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.RoadSnappedLocationProvider {
+  public abstract void resetFreeNav();
+  public abstract void addLocationListener(com.google.android.libraries.navigation.RoadSnappedLocationProvider$LocationListener);
+  public abstract void removeLocationListener(com.google.android.libraries.navigation.RoadSnappedLocationProvider$LocationListener);
+}
+## com.google.android.libraries.navigation.RoadSnappedLocationProvider$LocationListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.RoadSnappedLocationProvider$LocationListener {
+  public static final java.lang.String IS_ROAD_SNAPPED_KEY = "is_road_snapped";
+  public abstract void onLocationChanged(android.location.Location);
+  public default void onRawLocationUpdate(android.location.Location);
+}
+## com.google.android.libraries.navigation.CustomRoutesOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.CustomRoutesOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.CustomRoutesOptions> CREATOR;
+  public com.google.android.libraries.navigation.CustomRoutesOptions(java.lang.String, int);
+  public java.lang.String routeToken();
+  public int travelMode();
+  public final void writeToParcel(android.os.Parcel, int);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public static com.google.android.libraries.navigation.CustomRoutesOptions$Builder builder();
+  static {};
+}
+## com.google.android.libraries.navigation.ForegroundServiceManager
+Compiled from "PG"
+public class com.google.android.libraries.navigation.ForegroundServiceManager {
+  public final com.google.android.libraries.navigation.internal.yu.c a;
+  public void startForeground(android.app.Service) throws com.google.android.libraries.navigation.ForegroundServiceManager$ForegroundExpectedException;
+  public void stopForeground(android.app.Service);
+  public void updateNotification();
+  public com.google.android.libraries.navigation.ForegroundServiceManager(com.google.android.libraries.navigation.environment.v, java.lang.Integer, java.lang.String, android.content.Intent, com.google.android.libraries.navigation.NotificationContentProvider);
+}
+## com.google.android.libraries.navigation.PromptVisibilityChangedListener
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.PromptVisibilityChangedListener {
+  public abstract void onVisibilityChanged(boolean);
+}
+## androidx.car.app.model.ActionStrip
+Compiled from "ActionStrip.java"
+public final class androidx.car.app.model.ActionStrip {
+  public java.util.List<androidx.car.app.model.Action> getActions();
+  public androidx.car.app.model.Action getFirstActionOfType(int);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  androidx.car.app.model.ActionStrip(androidx.car.app.model.ActionStrip$Builder);
+}
+## androidx.car.app.model.Action
+Compiled from "Action.java"
+public final class androidx.car.app.model.Action {
+  static final int TYPE_STANDARD = 65536;
+  public static final int TYPE_CUSTOM = 1;
+  public static final int TYPE_APP_ICON = 65538;
+  public static final int TYPE_BACK = 65539;
+  public static final int TYPE_PAN = 65540;
+  public static final int TYPE_COMPOSE_MESSAGE = 65541;
+  public static final int FLAG_PRIMARY = 1;
+  public static final int FLAG_IS_PERSISTENT = 2;
+  public static final int FLAG_DEFAULT = 4;
+  public static final androidx.car.app.model.Action APP_ICON;
+  public static final androidx.car.app.model.Action COMPOSE_MESSAGE;
+  public static final androidx.car.app.model.Action BACK;
+  public static final androidx.car.app.model.Action PAN;
+  public androidx.car.app.model.CarText getTitle();
+  public androidx.car.app.model.CarIcon getIcon();
+  public androidx.car.app.model.CarColor getBackgroundColor();
+  public int getType();
+  public int getFlags();
+  public boolean isStandard();
+  public androidx.car.app.model.OnClickDelegate getOnClickDelegate();
+  public boolean isEnabled();
+  public java.lang.String toString();
+  public static java.lang.String typeToString(int);
+  androidx.car.app.model.Action(androidx.car.app.model.Action$Builder);
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  static boolean isStandardActionType(int);
+  static {};
+}
+## androidx.car.app.model.constraints.ActionsConstraints
+Compiled from "ActionsConstraints.java"
+public final class androidx.car.app.model.constraints.ActionsConstraints {
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_HEADER;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_MULTI_HEADER;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_BODY;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_BODY_WITH_PRIMARY_ACTION;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_SIMPLE;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_NAVIGATION;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_MAP;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_ROW;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_CONVERSATION_ITEM;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_FAB;
+  public static final androidx.car.app.model.constraints.ActionsConstraints ACTIONS_CONSTRAINTS_TABS;
+  androidx.car.app.model.constraints.ActionsConstraints(androidx.car.app.model.constraints.ActionsConstraints$Builder);
+  public int getMaxActions();
+  public int getMaxPrimaryActions();
+  public int getMaxCustomTitles();
+  public androidx.car.app.model.constraints.CarTextConstraints getTitleTextConstraints();
+  public java.util.Set<java.lang.Integer> getRequiredActionTypes();
+  public java.util.Set<java.lang.Integer> getDisallowedActionTypes();
+  public java.util.Set<java.lang.Integer> getAllowedActionTypes();
+  public boolean areActionIconsRequired();
+  public boolean isActionBackgroundColorRequired();
+  public boolean isOnClickListenerAllowed();
+  public boolean restrictBackgroundColorToPrimaryAction();
+  public void validateOrThrow(java.util.List<androidx.car.app.model.Action>);
+  static {};
+}
+## constraints
+  static {};
+    Code:
+       0: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+       3: dup
+       4: invokespecial #217                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder."<init>":()V
+       7: iconst_1
+       8: invokevirtual #218                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxActions:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      11: iconst_1
+      12: invokevirtual #222                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setRequireActionIcons:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      15: iconst_0
+      16: invokevirtual #226                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setOnClickListenerAllowed:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      19: invokevirtual #229                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.build:()Landroidx/car/app/model/constraints/ActionsConstraints;
+      22: putstatic     #233                // Field ACTIONS_CONSTRAINTS_HEADER:Landroidx/car/app/model/constraints/ActionsConstraints;
+      25: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+      28: dup
+      29: invokespecial #217                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder."<init>":()V
+      32: iconst_2
+      33: invokevirtual #218                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxActions:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      36: iconst_1
+      37: invokevirtual #222                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setRequireActionIcons:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      40: iconst_1
+      41: invokevirtual #226                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setOnClickListenerAllowed:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      44: invokevirtual #229                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.build:()Landroidx/car/app/model/constraints/ActionsConstraints;
+      47: putstatic     #237                // Field ACTIONS_CONSTRAINTS_MULTI_HEADER:Landroidx/car/app/model/constraints/ActionsConstraints;
+      50: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+      53: dup
+      54: invokespecial #217                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder."<init>":()V
+      57: getstatic     #240                // Field androidx/car/app/model/constraints/CarTextConstraints.CONSERVATIVE:Landroidx/car/app/model/constraints/CarTextConstraints;
+      60: invokevirtual #243                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setTitleTextConstraints:(Landroidx/car/app/model/constraints/CarTextConstraints;)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      63: iconst_2
+      64: invokevirtual #218                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxActions:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      67: invokevirtual #229                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.build:()Landroidx/car/app/model/constraints/ActionsConstraints;
+      70: putstatic     #247                // Field ACTIONS_CONSTRAINTS_CONSERVATIVE:Landroidx/car/app/model/constraints/ActionsConstraints;
+      73: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+      76: dup
+      77: getstatic     #247                // Field ACTIONS_CONSTRAINTS_CONSERVATIVE:Landroidx/car/app/model/constraints/ActionsConstraints;
+      80: invokespecial #250                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder."<init>":(Landroidx/car/app/model/constraints/ActionsConstraints;)V
+      83: getstatic     #253                // Field androidx/car/app/model/constraints/CarTextConstraints.COLOR_ONLY:Landroidx/car/app/model/constraints/CarTextConstraints;
+      86: invokevirtual #243                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setTitleTextConstraints:(Landroidx/car/app/model/constraints/CarTextConstraints;)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      89: iconst_2
+      90: invokevirtual #256                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxCustomTitles:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      93: iconst_1
+      94: invokevirtual #226                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setOnClickListenerAllowed:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+      97: invokevirtual #229                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.build:()Landroidx/car/app/model/constraints/ActionsConstraints;
+     100: putstatic     #259                // Field ACTIONS_CONSTRAINTS_BODY:Landroidx/car/app/model/constraints/ActionsConstraints;
+     103: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+     106: dup
+     107: getstatic     #247                // Field ACTIONS_CONSTRAINTS_CONSERVATIVE:Landroidx/car/app/model/constraints/ActionsConstraints;
+     110: invokespecial #250                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder."<init>":(Landroidx/car/app/model/constraints/ActionsConstraints;)V
+     113: getstatic     #253                // Field androidx/car/app/model/constraints/CarTextConstraints.COLOR_ONLY:Landroidx/car/app/model/constraints/CarTextConstraints;
+     116: invokevirtual #243                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setTitleTextConstraints:(Landroidx/car/app/model/constraints/CarTextConstraints;)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     119: iconst_2
+     120: invokevirtual #256                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxCustomTitles:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     123: iconst_1
+     124: invokevirtual #262                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxPrimaryActions:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     127: iconst_1
+     128: invokevirtual #226                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setOnClickListenerAllowed:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     131: invokevirtual #229                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.build:()Landroidx/car/app/model/constraints/ActionsConstraints;
+     134: putstatic     #265                // Field ACTIONS_CONSTRAINTS_BODY_WITH_PRIMARY_ACTION:Landroidx/car/app/model/constraints/ActionsConstraints;
+     137: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+     140: dup
+     141: getstatic     #247                // Field ACTIONS_CONSTRAINTS_CONSERVATIVE:Landroidx/car/app/model/constraints/ActionsConstraints;
+     144: invokespecial #250                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder."<init>":(Landroidx/car/app/model/constraints/ActionsConstraints;)V
+     147: iconst_1
+     148: invokevirtual #256                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setMaxCustomTitles:(I)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     151: getstatic     #268                // Field androidx/car/app/model/constraints/CarTextConstraints.TEXT_ONLY:Landroidx/car/app/model/constraints/CarTextConstraints;
+     154: invokevirtual #243                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setTitleTextConstraints:(Landroidx/car/app/model/constraints/CarTextConstraints;)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     157: iconst_1
+     158: invokevirtual #226                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setOnClickListenerAllowed:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     161: iconst_1
+     162: invokevirtual #271                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.setRestrictBackgroundColorToPrimaryAction:(Z)Landroidx/car/app/model/constraints/ActionsConstraints$Builder;
+     165: invokevirtual #229                // Method androidx/car/app/model/constraints/ActionsConstraints$Builder.build:()Landroidx/car/app/model/constraints/ActionsConstraints;
+     168: putstatic     #274                // Field ACTIONS_CONSTRAINTS_SIMPLE:Landroidx/car/app/model/constraints/ActionsConstraints;
+     171: new           #10                 // class androidx/car/app/model/constraints/ActionsConstraints$Builder
+     174: dup
+     175: getstatic     #247                // Field ACTIONS_CONSTRAINTS_CONSERVATIVE:Landroidx/car/app/model/constraints/ActionsConstraints;
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.google.android.libraries.navigation"
+    android:versionCode="1" >
+
+    <uses-sdk
+        android:minSdkVersion="24"
+        android:targetSdkVersion="36" />
+    <!--
+         Permission for using the various foreground services with foregroundServiceType="location"
+         Required on targetSdkVersion 34+.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+         External storage for caching. Only required on Pre-KK devices, since KK, apps can write to
+         their own external storage directories without this permission.
+    -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- My Location -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <uses-permission-sdk-23 android:name="android.permission.BLUETOOTH" />
+    <uses-permission-sdk-23 android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- Used by DeviceState -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" />
+    <!-- Navigation notifications -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Offline services -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <queries>
+
+        <!-- Needs to be explicitly declared on Android R+ -->
+        <package android:name="com.google.android.apps.maps" />
+    </queries>
+
+    <!-- Needed for ContextCompat.registerReceiver with RECEIVER_NOT_EXPORTED in Android 13 (T) -->
+    <permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+
+    <application android:largeHeap="true" >
+
+        <!-- https://issuetracker.google.com/issues/79478779 -->
+        <uses-library
+            android:name="org.apache.http.legacy"
+            android:required="false" />
+
+        <service
+            android:name="com.google.android.libraries.geo.navcore.service.base.NavigationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+    </application>
+
+</manifest># Proguard file required for apps using Google Navigation API.
+# This file is embedded in the AAR, and automatically applied by build tools
+# like Gradle during a Proguard step.
+
+# NOTE: If your app makes use of proguard optimizations, you need to ensure that the following
+# config lines are set, otherwise the Navigation API will break. The default Android specs disable
+# this optimization, so unless you've customized those specs heavily, or written them from scratch,
+# you should be fine with the defaults.
+#
+#     -optimizations !class/merging/horizontal
+#     -optimizations !class/merging/vertical
+
+# Implicitly disable obfuscation for mapcore classes by allowing everything else
+-keep,allowshrinking,allowoptimization class com.google.android.libraries.geo.mapcore.** {
+    *;
+}
+
+# Implicitly disable obfuscation for navcore classes by allowing everything else
+-keep,allowshrinking,allowoptimization class com.google.android.libraries.geo.navcore.** {
+    *;
+}
+
+-keepattributes Signature,*Annotation*
+
+-keepclassmembers class com.google.android.apps.gmm.systems.concurrent.Threads {
+    <fields>;
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+-keep class com.google.android.apps.gmm.jni.util.NativeHelper {
+    *;
+}
+
+# Keep native methods for arrival capabilities.
+-keepclasseswithmembers class com.google.android.apps.gmm.features.arrival.jni.ArrivalManagerJni {
+    native <methods>;
+}
+
+# These methods are needed to ensure that serialization behaves as expected when
+# classes are obfuscated, shrunk, and/or optimized.
+-keepclassmembers class * implements java.io.Serializable {
+    static final long serialVersionUID;
+    private static final java.io.ObjectStreamField[] serialPersistentFields;
+    private void writeObject(java.io.ObjectOutputStream);
+    private void readObject(java.io.ObjectInputStream);
+    java.lang.Object writeReplace();
+    java.lang.Object readResolve();
+}
+
+# These fields are reflectively accessed.
+-keepclassmembers class * implements android.os.Parcelable {
+    public static *** CREATOR;
+}
+
+-keepclassmembers class com.google.android.apps.gmm.offline.** {
+    native <methods>;
+}
+-keepclassmembers class com.google.android.apps.gmm.location.navigation.** {
+  native <methods>;
