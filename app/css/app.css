@@ -3481,7 +3481,8 @@ a.rw-st:active{background:rgba(255,255,255,.08)}
 .pf-big small{font:500 .72rem var(--body,inherit);letter-spacing:0;color:var(--muted)}
 .pf-one .vc-facts{margin:14px 0}
 .pf-btns{display:flex;flex-wrap:wrap;gap:8px}
-.pf-btns .btn{flex:1 1 140px}
+.pf-btns .btn{flex:1 1 140px;white-space:nowrap}
+.pf-btns .btn:first-child{flex-basis:100%}
 
 /* ---------- Ride to search like Google Maps (Dec 5 2026): Nearby chips, kind pictures, distance on the right ---------- */
 .rt-cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 10px;margin:0 -2px}
@@ -3507,3 +3508,78 @@ a.rw-st:active{background:rgba(255,255,255,.08)}
 .rp-gotbox:empty{display:none}
 .rp-gotbox{margin-top:4px}
 .rt-search + .rt-cats + .rt-list + .st-title,.rt-list + .st-title{margin-top:14px}
+
+/* ---------- Place search like Google Maps (22 Dec 2026): full screen, the box at the very top (the keyboard can't cover it) ---------- */
+dialog#sheet.rs-on{max-height:none;height:100dvh;margin:0 auto;border-radius:0;border:0;background:var(--card-solid,var(--paper));backdrop-filter:none;-webkit-backdrop-filter:none}
+dialog#sheet.rs-on .sheet-head{display:none}
+dialog#sheet.rs-on #sheet-body{padding:0 0 calc(40px + max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px)))}
+.rs-top{position:sticky;top:0;z-index:3;background:var(--card-solid,var(--paper));padding:calc(10px + max(env(safe-area-inset-top),var(--safe-area-inset-top,0px))) 12px 0;border-bottom:1px solid var(--line)}
+.rs-bar{position:relative;display:flex;align-items:center;height:54px;border-radius:27px;background:var(--card-solid,var(--paper));border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.12);margin-bottom:10px;overflow:hidden}
+.rs-b{flex:none;width:50px;height:54px;display:grid;place-items:center;border:0;background:none;color:var(--ink);font-size:18px;cursor:pointer;padding:0}
+.rs-b[hidden]{display:none}
+#sheet .rs-bar input{flex:1;min-width:0;height:54px;margin:0;padding:0 4px 0 0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;font:500 17px/1.2 var(--body);color:var(--ink)}
+.rs-load{position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--orange),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:rs-load 1s linear infinite}
+.rs-load[hidden]{display:none}
+@keyframes rs-load{from{background-position:-60% 0}to{background-position:160% 0}}
+.rs-top .rt-cats{margin:0 -12px;padding:2px 12px 12px}
+.rs-list,#rs-home{padding:0 16px}
+#rs-home .st-title{margin:18px 0 2px}
+.rs-row{display:flex;align-items:center;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.rs-go{flex:1;min-width:0;display:flex;align-items:center;gap:14px;min-height:64px;padding:9px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rs-go:active{background:color-mix(in srgb,var(--orange) 8%,transparent)}
+.rs-go.busy{opacity:.5;pointer-events:none}
+.rs-ic{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--paper-2);color:var(--muted)}
+.rs-ic.on{background:color-mix(in srgb,var(--orange) 15%,transparent);color:var(--orange)}
+.rs-go .rt-tx,.rs-hw .rt-tx{flex:1}
+.rs-go .rt-tx b{font-size:16px;font-weight:500}
+.rs-go .rt-tx mark{background:none;color:inherit;font-weight:700}
+.rs-go .rt-m{flex:none;font-size:13px;color:var(--muted);white-space:nowrap}
+.rs-hws{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:10px 0 4px}
+.rs-hw{display:flex;align-items:center;gap:12px;min-width:0;min-height:60px;padding:4px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rs-hw .rt-tx b{font-size:16px;font-weight:600}
+.rs-link{margin-top:14px}
+.rs-link summary{display:flex;align-items:center;gap:14px;min-height:56px;font-size:16px;cursor:pointer;list-style:none}
+.rs-link summary::-webkit-details-marker{display:none}
+.rt-card{position:relative;padding-right:46px}
+.rt-star{position:absolute;top:0;right:0;width:46px;height:46px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--paper-2);color:var(--ink);cursor:pointer}
+.rt-star svg{width:22px;height:22px}
+.rt-star.on{background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange)}
+.rt-save{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rt-save[hidden]{display:none}
+/* the search bar on the Track map */
+.trk-search{position:absolute;top:10px;left:10px;right:62px;z-index:501;height:46px;display:flex;align-items:center;gap:10px;padding:0 16px;border:1px solid var(--line);border-radius:23px;background:var(--card-solid,var(--card));color:var(--muted);font:500 16px/1 var(--body);text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.18);cursor:pointer}
+.trk-search svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round}
+.trk-search ~ .trk-chips{top:64px}
+.trk-map-box.full .trk-search{top:calc(10px + max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)))}
+.trk-map-box.full .trk-search ~ .trk-chips{top:calc(64px + max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)))}
+
+/* ---------- Part number finder v2 (22 Dec 2026): picture tiles, tappable numbers, a piece of the picture on every result, prices ---------- */
+.pf-head .pf-search input{font-size:17px;padding:15px 0}
+.pf-head .pf-search svg{width:21px;height:21px}
+.pf-where{font-size:1.15rem;margin:22px 2px 0}
+.pf-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pf-tiles.few{margin:4px 0 6px}
+@media(min-width:560px){.pf-tiles{grid-template-columns:repeat(4,1fr)}}
+.pf-tile{display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card);color:var(--ink);font:inherit;text-align:center;cursor:pointer}
+.pf-tile img{width:100%;height:auto;aspect-ratio:1;padding:6px;background:#fff;pointer-events:none}
+.pf-tile b{flex:1;display:grid;place-items:center;padding:8px 6px;font-size:.8rem;font-weight:600;line-height:1.2}
+.pf-tile:active{border-color:var(--orange)}
+.pf-pic{flex:none;position:relative;display:block;width:74px;height:74px;border-radius:12px;overflow:hidden;background:#fff;border:1px solid var(--line)}
+.pf-pic img{position:absolute;max-width:none;height:auto;pointer-events:none}
+.pf-pic.big{width:100%;height:auto;aspect-ratio:16/11;margin-bottom:12px;border-radius:16px}
+.pf-pic.big img{pointer-events:none}
+.pf-qty{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}
+.pf-row .pf-qty b{font-size:.9rem;font-weight:700;color:var(--ink)}
+.pf-ftitle{display:block}
+.pf-ftitle span{display:block;margin-top:2px;font-size:.78rem;font-weight:500;color:var(--muted)}
+.pf-diaw{position:relative}
+.pf-dia{max-height:none;margin-bottom:0;cursor:pointer}
+.pf-dia.z{max-height:72vh}
+.pf-in{position:relative;width:100%}
+.pf-dia.z .pf-in{width:230%}
+.pf-dia.z .pf-in img{width:100%}
+.pf-mark{position:absolute;width:8%;aspect-ratio:1;border-radius:50%;border:3px solid var(--orange);transform:translate(-50%,-50%);pointer-events:none}
+.pf-mark[hidden]{display:none}
+.pf-zoom{position:absolute;right:10px;bottom:10px;width:46px;height:46px;border-radius:50%;border:1px solid rgba(0,0,0,.12);background:#fff;color:#222;display:grid;place-items:center;box-shadow:0 2px 10px rgba(0,0,0,.2);cursor:pointer}
+.pf-zoom svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.pf-hint{margin:8px 2px 12px;font-size:.85rem;color:var(--muted);text-align:center}

@@ -72,6 +72,7 @@ function toast(msg, err = false, actionLabel = '', action = null) {
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, err ? 5000 : action ? 4500 : 2600);
 }
 function openSheet(title, html, bind) {
+    sheet.classList.remove('rs-on');   /* the full-screen place search (rideToSheet) sets it again */
     $('#sheet-title').textContent = title; $('#sheet-body').innerHTML = html;
     if (!sheet.open) sheet.showModal();
     $('#sheet-body').scrollTop = 0; sheet.scrollTop = 0;
@@ -3709,41 +3710,89 @@ async function viewGuides() {
     try { await loadGuides(); } catch (e) { if (stillHere(n)) $('#gd-body').innerHTML = `<div class="card empty"><b>Could not load Guides</b>${esc(e.message)}<p style="margin-top:12px"><button class="btn sm" onclick="location.reload()">Try again</button></p></div>`; return; }
     if (stillHere(n)) drawGuides();
 }
-/* =================== Part number finder (Guides → Maintenance, Dec 3 2026) ===================
-   Built from the two TVS Ronin parts catalogues in Guides (the PDFs "TVS Ronin Base/Mid/Top part number guide" and
-   "TVS Ronin Mid/Top variant part number"): `tools/parts/build_parts.py` reads them into app/data/parts.json
-   (rows [catalogue, fig, ref, part no, description, qty, remark]) and draws each figure's diagram to app/data/parts/<c><fig>.webp.
-   Static files on roninwb.in: no Supabase. Catalogue b = OBD-2A / Special Edition (opens first), a = the earlier Base/Mid/Top.
-   Availability: TVS Parts on Call (dealer stock, updated by hand, can show "Internal Server Error" for a moment);
-   part numbers: TVS Advantage. Both links come from the Guides PDF "Website for checking part number and parts availability". */
+/* =================== Part number finder (Guides → Maintenance, Dec 3 2026; rebuilt 22 Dec 2026) ===================
+   Bodhi: "so users find it easily from image or guess, as not everyone is technical". Three ways in:
+   1. type it the way riders say it: PF_SAY turns rider words (also Hindi/Bengali ones and common misspellings) into TVS's
+      words, and a word TVS never uses is corrected to the nearest one it does ("Showing results for …");
+   2. "Where on the bike?": 32 picture tiles with plain names (PF_FIG);
+   3. tap the numbered bubble in a diagram: figs[c][n].spots says where each number sits (tools/parts/find_bubbles.py).
+   Every result shows a piece of the diagram around its bubble, so riders can compare it with the part in their hand.
+   Data: app/data/parts.json, static on roninwb.in, no Supabase: rows [catalogue, fig, ref, part no, description, qty, remark]
+   from the two TVS catalogues (tools/parts/build_parts.py), price/pack from TVS's list (add_prices.py, CSV of 22 Dec 2026).
+   Catalogue b = OBD-2A / Special Edition (opens first), a = the earlier Base/Mid/Top.
+   Availability: TVS Parts on Call; TVS's own catalogue moved to apps.tvsmotor.com (22 Dec 2026, was advantagetvs.com). */
 const PF_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ac" d="M12 3.5l2 2.6 3.2-.4.4 3.2 2.6 2-2 2.6.4 3.2-3.2.4-2 2.6-2-2.6-3.2-.4-.4-3.2-2.6-2 2-2.6-.4-3.2 3.2.4z"/><path d="M12 3.5l2 2.6 3.2-.4.4 3.2 2.6 2-2 2.6.4 3.2-3.2.4-2 2.6-2-2.6-3.2-.4-.4-3.2-2.6-2 2-2.6-.4-3.2 3.2.4z"/><circle cx="12" cy="11.6" r="2.6"/></svg>';
 const PF_CATS = { b: 'OBD-2A · Special Edition', a: 'Base · Mid · Top (earlier)' };
 const PF_STOCK = 'https://partsoncall.tvsmotor.com/redirection-main?RedirectToken=zsR%2BXuHbmH4cv7tSlWiN6A%3D%3D';
-const PF_TVS = 'https://www.advantagetvs.com/PartEcommerceUI/motor';
-const PF_POP = [['Oil filter', 'filter engine oil'], ['Spark plug', 'spark plug'], ['Air filter', 'air cleaner'], ['Chain kit', 'chain sprocket kit'], ['Brake pads', 'pad'],
-    ['Clutch plates', 'plate clutch'], ['Clutch cable', 'cable clutch'], ['Levers', 'lever'], ['Mirrors', 'mirror'], ['Indicators', 'turn signal'], ['Fuses', 'fuse'], ['Bearings', 'bearing']];
-const PF_SYN = { indicator: 'turn signal', indicators: 'turn signal', blinker: 'turn signal', speedo: 'speedometer', meter: 'speedometer', console: 'speedometer',
-    silencer: 'muffler', exhaust: 'muffler', handle: 'handlebar', light: 'lamp', lights: 'lamp', bulb: 'lamp', footpeg: 'footrest', peg: 'footrest', 'side stand': 'prop stand', tank: 'fuel tank' };
+const PF_TVS = 'https://apps.tvsmotor.com/asa/in/ecommerce/motor';
+/* what riders replace most; each opens its results */
+const PF_POP = [['Oil filter', 'filter engine oil'], ['Spark plug', 'spark plug'], ['Air filter', 'filter holder'], ['Chain kit', 'chain sprocket kit'], ['Brake pads', 'pad'],
+    ['Clutch plates', 'plate clutch'], ['Clutch cable', 'cable clutch'], ['Levers', 'lever'], ['Mirrors', 'mirror'], ['Indicators', 'turn signal'], ['Fuses', 'fuse'], ['Bearings', 'ball bearing']];
+/* the 32 diagrams in plain words: [name, part of the bike, words riders use for it] */
+const PF_FIG = { 1: ['Engine top, valves', 'Engine', 'cylinder head tappet cam camshaft spark plug'], 2: ['Throttle body, injector', 'Engine', 'fuel injection sensor'], 3: ['Piston, cylinder, crank', 'Engine', 'bore block rings crankshaft balancer cam chain'],
+    4: ['Engine case, right', 'Engine', 'crankcase oil pump'], 5: ['Engine case, left', 'Engine', 'crankcase oil drain strainer gear sensor'], 6: ['Chain, front sprocket, magneto', 'Engine', 'chain kit starter stator'],
+    7: ['Clutch cover, oil filter', 'Engine', 'oil filter dipstick'], 8: ['Clutch plates', 'Engine', 'pressure plate'], 9: ['Gearbox', 'Engine', 'gears transmission shaft'], 10: ['Gear lever', 'Engine', 'gear pedal shifter'],
+    11: ['Air filter', 'Engine', 'air cleaner airbox'], 12: ['Oil cooler', 'Engine', 'radiator'], 13: ['Silencer', 'Engine', 'muffler exhaust bend pipe'], 14: ['Frame', 'Body', 'chassis seat lock cable'],
+    15: ['Side and centre stand', 'Body', 'prop stand'], 16: ['Footrests, rear brake pedal', 'Body', 'foot peg'], 17: ['Petrol tank, fuel pump', 'Body', 'fuel tank cap logo hose'], 18: ['Side panels, engine guard', 'Body', 'cover cowl tank guard front mudguard'],
+    19: ['Rear mudguard, tail light', 'Body', 'fender grab rail number plate saree guard'], 20: ['Seat', 'Body', 'seat cover'], 21: ['Headlight', 'Lights and electrics', 'headlamp'], 22: ['Handlebar, mirrors, switches', 'Front', 'grip lever meter speedometer clutch throttle cable indicator'],
+    23: ['Front fork', 'Front', 'suspension fork oil seal steering cone set'], 24: ['Front wheel, disc', 'Front', 'rim alloy axle bearing'], 25: ['Rear wheel, sprocket', 'Rear', 'rim alloy axle bearing disc'], 26: ['Swingarm, rear shock', 'Rear', 'shock absorber suspension chain cover hugger'],
+    27: ['Battery, wiring, horn, keys', 'Lights and electrics', 'ecu fuse relay lock set coil usb charger'], 28: ['Front brake', 'Front', 'caliper master cylinder pads'], 29: ['Rear brake', 'Rear', 'caliper pads'], 30: ['Brake pipes, ABS (1 channel)', 'Front', 'hose abs unit'],
+    31: ['Brake pipes, ABS (2 channel)', 'Front', 'hose abs unit'], 32: ['Tool kit', 'Body', 'tools spanner'] };
+const PF_ORDER = ['Front', 'Body', 'Rear', 'Lights and electrics', 'Engine'];
+/* rider words → TVS words (whole words; longer phrases first) */
+const PF_SAY = [['side stand|side stend', 'prop stand'], ['centre stand|main stand|double stand', 'center stand'], ['engine oil filter|oil filtre', 'filter engine oil'], ['air filters?|air filtre', 'filter holder'], ['chain set|chain ?kit|chain sprockets?|chain spocket', 'chain sprocket kit'],
+    ['brake shoes?|brake pads?|break pads?|disc pads?|diskpad', 'pad'], ['clutch wire|clutch cabel', 'cable clutch'], ['accelerator (?:wire|cable)|throttle (?:wire|cable)|race wire', 'cable throttle'], ['rear light|back light|tail light|brake light|stop light', 'tail lamp'],
+    ['head ?lights?|front lights?', 'headlamp'], ['number plate light', 'number plate lamp'], ['indicators?|blinkers?|turn lights?|side lights?|parking lights?', 'turn signal'], ['mud ?guards?|mudgards?', 'fender'], ['crash guards?|leg guards?|engine guards?', 'engine guard'],
+    ['key ?set|keys?|lock ?kit|chabi|ignition lock', 'lock set'], ['speedo|meters?|console|odometer|display|cluster', 'speedometer'], ['silencers?|silensers?|exhaust|exaust', 'muffler'], ['foot ?pegs?|foot ?rests?|paydan', 'footrest'], ['handle ?bars?', 'handle bar'], ['handle grips?|grips?', 'grip'],
+    ['fuel tank|petrol tank|tanki', 'fuel tank'], ['petrol pump|fuel motor', 'fuel pump'], ['petrol', 'fuel'], ['shockers?|shock ?ups?|shocks?|suspensions?', 'shock absorber'], ['self ?starter|self motor|dynamo|alternator', 'starter generator'], ['magnet coil', 'stator'],
+    ['cone ?set|steering bearings?', 'cone'], ['fork seals?', 'oil seal fork'], ['ball racer|racer', 'cone'], ['tyres?|tires?|rims?|chakka|chaka', 'wheel'], ['disc|disk|rotor', 'disc plate'], ['brain ?box|ecm', 'ecu'], ['sheesha|side glass|rear view', 'mirror'], ['gaddi|seat cover', 'seat'], ['batti|bulbs?|lights?', 'lamp'],
+    ['gear pedal|gear lever|gear rod', 'gear shift'], ['brake lever|break lever', 'brake lever'], ['brake oil tank|brake oil', 'master cyl'], ['calliper|calipar', 'caliper'], ['tappets?', 'tappet'], ['packing', 'gasket'], ['nut ?bolts?', 'bolt'], ['plug', 'spark plug'], ['grab rail|back rest|pillion handle', 'pillion handle'], ['sari guard|ladies guard', 'saree guard'],
+    ['usb|charger|charging', 'charger usb'], ['switches', 'switch'], ['horns', 'horn'], ['fuses', 'fuse'], ['mirrors', 'mirror'], ['levers', 'lever'], ['bearings', 'bearing'], ['plates', 'plate']].map(([k, v]) => [new RegExp(`(^| )(?:${k})(?= |$)`, 'g'), v]);
 const pf = { cat: (() => { try { return localStorage.getItem('rwb-pf-cat') || 'b'; } catch { return 'b'; } })(), q: '', fig: null, ref: null };
 const PF_UP = /^(ABS|LH|RH|LED|ECU|EFI|USB|ISG|TDC|RR|FR|CH|MC|SPL|OBDIIA|BSVI|PCV|IACV|VRLA|TL|SE|ZNB|ZNG|ZNK|ZNC|CAL|MTG|BRKT|ASSY|COMP)$/;
 const pfName = d => d.split(' ').map(w => /\d/.test(w) || PF_UP.test(w.replace(/[.,]/g, '')) ? w.replace(/^ASSY\.?$/, 'Assy').replace(/^COMP\.?$/, 'Comp').replace(/^BRKT$/, 'Bracket').replace(/^MTG$/, 'mounting') : w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
 const pfRem = r => { const t = r[6]; if (!t) return ''; return /^[A-Z]\d{5,}|^\d{6,}/.test(t) ? `Also ${t}` : /COLOUR/i.test(t) ? 'Colour part' : t.replace(/\s*\/\s*/g, ' / '); };
+const pfPrice = n => { const p = state.parts?.price?.[n]; return p ? `₹${Number(p).toLocaleString('en-IN')}` : ''; };
 async function pfLoad() { if (state.parts) return state.parts; const r = await fetch('data/parts.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('Could not load the parts list'); return state.parts = await r.json(); }
-function pfQuery(q) { let t = ' ' + normText(q) + ' '; for (const [k, v] of Object.entries(PF_SYN)) t = t.replace(' ' + k + ' ', ' ' + v + ' '); return t.trim(); }
+/* Damerau–Levenshtein distance, given up above max */
+function pfDist(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return 9;
+    let p2 = [], p = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1); } p2 = p; p = c; }
+    return p[b.length];
+}
+let pfWords = null;
+const lead = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i; };   /* how many first letters are the same */
+/* every word must begin a word of the text ("headlamp" never finds "cylinder HEAD", as the loose guide search would) */
+function pfHit(q, text) { const ws = normText(q).split(' ').filter(Boolean), ts = normText(text).split(' '), st = w => w.length > 4 ? w.replace(/s$/, '') : w; return ws.length > 0 && ws.every(w => ts.some(t => t.startsWith(st(w)))); }
+/* best first: the name begins with what was asked, then the shortest name ("Seat Assy" before "Valve Seat Spring") */
+const pfRank = (q, name) => { const ws = normText(q).split(' '), ts = normText(name).split(' '); return Math.min(...ws.map(w => { const i = ts.findIndex(t => t.startsWith(w)); return i < 0 ? 9 : i; })) * 10 + ts.length + (/^(bolt|screw|nut|washer|punched|hex|crph|cushion|grommet|clip|spring|gasket|brkt|bracket|stopper|cover)\b/.test(ts[0]) && !ws.includes(ts[0]) ? 30 : 0); };
+/* what the rider typed → { q: TVS's words, fixed: the corrected text to show, or '' } */
+function pfQuery(q) {
+    let t = normText(q); const typed = t;
+    pfWords ??= new Set([...state.parts.rows.flatMap(r => normText(r[4]).split(' ')), ...Object.values(PF_FIG).flatMap(f => normText(f[0] + ' ' + f[2]).split(' ')),
+        'side', 'light', 'indicator', 'silencer', 'mudguard', 'footpeg', 'handlebar', 'petrol', 'shocker', 'suspension', 'exhaust', 'accelerator', 'speedo', 'battery', 'charger', 'pads', 'break', 'tyre', 'number', 'guard', 'wire', 'kit'].filter(w => w.length > 2));
+    const say = x => { for (const [re, v] of PF_SAY) x = x.replace(re, `$1${v.replace(/ /g, '\u0001')}`); return x.replace(/\u0001/g, ' '); };
+    if (say(t) === t) t = t.split(' ').map((w, i, all) => {   /* not one of the rider phrases: put misspelt words right */
+        if (w.length < 4 || /\d/.test(w) || pfWords.has(w) || (i === all.length - 1 && [...pfWords].some(x => x.startsWith(w)))) return w;
+        const max = w.length > 6 ? 2 : 1; let best = null, bd = max + 1;
+        for (const x of pfWords) { if (x[0] !== w[0] && w.length < 6) continue; const d = pfDist(w, x, max); if (d < bd || (d === bd && best && lead(w, x) > lead(w, best))) { bd = d; best = x; } }
+        return best || w; }).join(' ');
+    return { q: say(t), fixed: t !== typed ? t : '' };
+}
 async function viewParts() {
     app.innerHTML = top('Parts') + `<a class="back-link" href="#guides">‹ Guides</a>
-        <div class="pf-head"><div class="seg pf-cats" role="tablist">${Object.entries(PF_CATS).map(([k, n]) => `<button role="tab" aria-selected="${pf.cat === k}" data-act="pf-cat" data-c="${k}">${n}</button>`).join('')}</div>
-        <label class="pf-search">${SEARCH_ICO}<input id="pf-q" type="search" enterkeyhint="search" placeholder="Part name or number" value="${esc(pf.q)}" aria-label="Search parts"></label></div>
+        <div class="pf-head"><label class="pf-search">${SEARCH_ICO}<input id="pf-q" type="search" enterkeyhint="search" placeholder="e.g. brake pad, silencer, mirror" value="${esc(pf.q)}" aria-label="Search parts by name or number"></label>
+        <div class="seg pf-cats" role="tablist" aria-label="Your Ronin">${Object.entries(PF_CATS).map(([k, n]) => `<button role="tab" aria-selected="${pf.cat === k}" data-act="pf-cat" data-c="${k}">${n}</button>`).join('')}</div></div>
         <div id="pf-body">${SKEL(4)}</div>
         <div class="pf-sites"><a class="card tap row" href="${PF_STOCK}" target="_blank" rel="noopener"><span class="pf-sico">${ICON.cart}</span><div class="grow"><h3>Parts availability</h3><p class="small muted">TVS Parts on Call: dealers that have it</p></div><span class="kmpl">↗</span></a>
-            <a class="card tap row" href="${PF_TVS}" target="_blank" rel="noopener"><span class="pf-sico">${ICON.book}</span><div class="grow"><h3>TVS parts catalogue</h3><p class="small muted">TVS Advantage</p></div><span class="kmpl">↗</span></a></div>`;
+            <a class="card tap row" href="${PF_TVS}" target="_blank" rel="noopener"><span class="pf-sico">${ICON.book}</span><div class="grow"><h3>TVS parts catalogue</h3><p class="small muted">TVS's own website</p></div><span class="kmpl">↗</span></a></div>`;
     actions = {
         'pf-cat': el => { pf.cat = el.dataset.c; try { localStorage.setItem('rwb-pf-cat', pf.cat); } catch { /* ignore */ } app.querySelectorAll('.pf-cats button').forEach(b => b.setAttribute('aria-selected', b.dataset.c === pf.cat)); pfDraw(); },
         'pf-pop': el => { pf.q = el.dataset.q; pf.fig = null; $('#pf-q').value = el.textContent; pfDraw(); },
-        'pf-fig': el => { pf.fig = +el.dataset.f; pf.ref = null; pfDraw(); window.scrollTo({ top: 0 }); },
-        'pf-figback': () => { pf.fig = null; pf.ref = null; pfDraw(); },
-        'pf-row': el => pfSheet(state.parts.rows[+el.dataset.i]),
-        'pf-zoom': el => el.classList.toggle('z')
+        'pf-fig': el => { pf.fig = +el.dataset.f; pf.ref = null; pf.q = ''; $('#pf-q').value = ''; pfDraw(); window.scrollTo({ top: 0 }); },
+        'pf-figback': () => { pf.fig = null; pf.ref = null; pfDraw(); window.scrollTo({ top: 0 }); },
+        'pf-row': el => pfSheet(state.parts.rows[+el.dataset.i])
     };
     const qi = $('#pf-q'); let tm;
     qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { pf.q = qi.value; if (pf.q.trim()) pf.fig = null; pfDraw(); }, 150); };
@@ -3751,44 +3800,82 @@ async function viewParts() {
     try { await pfLoad(); } catch (e) { if (stillHere(n)) $('#pf-body').innerHTML = `<div class="card empty"><b>Couldn't load the parts list</b>${esc(e.message)}</div>`; return; }
     if (stillHere(n)) pfDraw();
 }
-const pfRowHtml = (r, i, q) => `<button type="button" class="pf-row" data-act="pf-row" data-i="${i}"><span class="pf-ref">${esc(r[2])}</span><span class="grow"><b>${q ? markWords(esc(pfName(r[4])), q) : esc(pfName(r[4]))}</b><small><span class="pf-no">${q ? markWords(esc(r[3]), q) : esc(r[3])}</span>${pfRem(r) ? ` · ${esc(pfRem(r))}` : ''}</small></span><span class="pf-qty">×${esc(r[5])}</span></button>`;
+/* the piece of the diagram around a part's bubble (nothing when its bubble couldn't be read) */
+function pfPic(r, cls = '') {
+    const f = state.parts.figs[r[0]]?.[r[1]], s = f?.spots?.find(x => x[0] === r[2]); if (!s) return '';
+    const z = cls === 'big' ? 2.4 : 3.1, clamp = v => Math.min(0, Math.max(100 - z * 100, v));   /* the picture 3.1× as wide as the window, the bubble in its middle */
+    const left = clamp(50 - s[1] / 10 * z), h = z * 1058 / 775 / (cls === 'big' ? 11 / 16 : 1), topP = Math.min(0, Math.max(100 - h * 100, 50 - s[2] / 10 * h));   /* top: % of the window's height */
+    return `<span class="pf-pic ${cls}"><img src="data/parts/${f.img}" alt="" loading="lazy" draggable="false" style="width:${z * 100}%;left:${left.toFixed(1)}%;top:${topP.toFixed(1)}%"></span>`;
+}
+const pfRowHtml = (r, i, q, fig = '') => `<button type="button" class="pf-row" data-act="pf-row" data-i="${i}">${fig ? pfPic(r) || `<span class="pf-ref">${esc(r[2])}</span>` : `<span class="pf-ref">${esc(r[2])}</span>`}<span class="grow">${fig ? `<i class="pf-fig">${fig}</i>` : ''}<b>${q ? markWords(esc(pfName(r[4])), q) : esc(pfName(r[4]))}</b><small><span class="pf-no">${q ? markWords(esc(r[3]), q) : esc(r[3])}</span>${pfRem(r) ? ` · ${esc(pfRem(r))}` : ''}</small></span><span class="pf-qty">${pfPrice(r[3]) ? `<b>${pfPrice(r[3])}</b>` : ''}<small>×${esc(r[5])}</small></span></button>`;
+const pfFigName = (n, F) => PF_FIG[n]?.[0] || F[n]?.t || `Diagram ${n}`;
 function pfDraw() {
     const box = $('#pf-body'); if (!box || !state.parts) return;
     const { rows, figs } = state.parts, F = figs[pf.cat] || {}, idx = rows.map((r, i) => [r, i]).filter(([r]) => r[0] === pf.cat);
     const q = pf.q.trim();
     if (pf.fig) {
-        const f = F[pf.fig], list = idx.filter(([r]) => r[1] === pf.fig);
-        box.innerHTML = `<button type="button" class="linkish pf-figback" data-act="pf-figback">‹ All diagrams</button>
-            <h2 class="pf-ftitle"><span>Fig ${pf.fig}</span>${esc(f?.t || '')}</h2>
-            ${f?.img ? `<div class="pf-dia" data-act="pf-zoom" aria-label="Tap to zoom"><img src="data/parts/${f.img}" alt="Diagram: ${esc(f.t)}" draggable="false"></div>` : ''}
+        const f = F[pf.fig], list = idx.filter(([r]) => r[1] === pf.fig), spots = f?.spots || [];
+        box.innerHTML = `<button type="button" class="linkish pf-figback" data-act="pf-figback">‹ All pictures</button>
+            <h2 class="pf-ftitle">${esc(pfFigName(pf.fig, F))}<span>${esc(f?.t || '')}</span></h2>
+            ${f?.img ? `<div class="pf-diaw"><div class="pf-dia"><div class="pf-in"><img src="data/parts/${f.img}" alt="Diagram: ${esc(f.t)}. Every part is also in the list below" draggable="false"><i class="pf-mark" hidden></i></div></div><button type="button" class="pf-zoom" aria-label="Zoom">${TI.plus}</button></div><p class="pf-hint">Tap a number in the picture</p>` : ''}
             <div class="group pf-list">${list.map(([r, i]) => pfRowHtml(r, i)).join('')}</div>`;
-        if (pf.ref) box.querySelector(`.pf-row[data-i="${pf.ref}"]`)?.classList.add('hit');
+        const dia = box.querySelector('.pf-dia'), inn = box.querySelector('.pf-in'), mark = box.querySelector('.pf-mark'), zb = box.querySelector('.pf-zoom');
+        const show = (s, scroll) => { mark.hidden = false; mark.style.left = s[1] / 10 + '%'; mark.style.top = s[2] / 10 + '%';
+            if (scroll && dia.classList.contains('z')) dia.scrollTo({ left: inn.clientWidth * s[1] / 1000 - dia.clientWidth / 2, top: inn.clientHeight * s[2] / 1000 - dia.clientHeight / 2 }); };
+        const zoom = (on, cx = .5, cy = .3) => { dia.classList.toggle('z', on); zb.innerHTML = on ? TI.minus : TI.plus; zb.setAttribute('aria-label', on ? 'Zoom out' : 'Zoom in');
+            if (on) dia.scrollTo({ left: inn.clientWidth * cx - dia.clientWidth / 2, top: inn.clientHeight * cy - dia.clientHeight / 2 }); };
+        if (dia) {
+            zb.onclick = () => zoom(!dia.classList.contains('z'));
+            inn.onclick = e => { const b = inn.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+                /* the nearest number within a fingertip (24 px); between two numbers that close: zoom in instead of guessing */
+                const near = spots.map(s => [Math.hypot((s[1] / 1000 - x) * b.width, (s[2] / 1000 - y) * b.height), s]).sort((m, n) => m[0] - n[0]), one = near[0];
+                if (!one || one[0] > 24) return zoom(!dia.classList.contains('z'), x, y);
+                if (near[1] && near[1][1][0] !== one[1][0] && near[1][0] - one[0] < 5 && !dia.classList.contains('z')) return zoom(true, x, y);
+                const same = list.filter(([r]) => r[2] === one[1][0]); if (!same.length) return;
+                show(one[1]); box.querySelectorAll('.pf-row.hit').forEach(r => r.classList.remove('hit')); box.querySelector(`.pf-row[data-i="${same[0][1]}"]`)?.classList.add('hit');
+                same.length === 1 ? pfSheet(same[0][0]) : pfChoose(same.map(x2 => x2[0])); };
+        }
+        if (pf.ref != null) { box.querySelector(`.pf-row[data-i="${pf.ref}"]`)?.classList.add('hit'); const s = spots.find(x => x[0] === rows[pf.ref]?.[2]); if (s) show(s); }
         return;
     }
     if (q) {
-        const qq = pfQuery(q), code = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const code = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
         /* a part number (letters + digits): exact part of the number first, words only if nothing matches */
-        let hits = /\d/.test(code) && code.length >= 4 ? idx.filter(([r]) => r[3].includes(code) || r[6].replace(/[^A-Z0-9]/g, '').includes(code)) : [];
-        if (!hits.length) hits = idx.filter(([r]) => searchMatch(qq, `${r[4]} ${r[3]} ${F[r[1]]?.t || ''} ${r[6]}`));
+        let hits = /\d/.test(code) && code.length >= 4 ? idx.filter(([r]) => r[3].includes(code) || r[6].replace(/[^A-Z0-9]/g, '').includes(code)) : [], Q = { q: '', fixed: '' }, places = [];
+        if (!hits.length) {
+            Q = pfQuery(q);
+            hits = idx.filter(([r]) => pfHit(Q.q, r[4])).sort((x, y) => pfRank(Q.q, x[0][4]) - pfRank(Q.q, y[0][4]));
+            if (!hits.length) hits = idx.filter(([r]) => pfHit(Q.q, `${r[4]} ${F[r[1]]?.t || ''} ${r[6]}`));   /* no part is called that: words shared between the part and its diagram */
+            places = Object.keys(F).filter(n => pfHit(q, (PF_FIG[n] || []).join(' ')) || pfHit(Q.fixed || q, (PF_FIG[n] || []).join(' ')) || pfHit(Q.q, `${(PF_FIG[n] || []).join(' ')} ${F[n].t}`)).slice(0, 3);
+        }
         const seen = new Set(), uniq = hits.filter(([r]) => { const k = r[3] + r[4]; if (seen.has(k)) return false; seen.add(k); return true; });
-        box.innerHTML = uniq.length ? `<p class="pf-n">${uniq.length} part${uniq.length === 1 ? '' : 's'}</p>
-            <div class="group pf-list">${uniq.slice(0, 80).map(([r, i]) => pfRowHtml(r, i, qq).replace('<span class="grow">', `<span class="grow"><i class="pf-fig">Fig ${r[1]} · ${esc(F[r[1]]?.t || '')}</i>`)).join('')}</div>${uniq.length > 80 ? '<p class="small muted pf-n">Type more to narrow it down.</p>' : ''}`
-            : `<div class="card empty"><b>No part matches “${esc(q)}”</b>Try another word, or open the diagram below it would be in.</div>${pfFigList(F)}`;
+        box.innerHTML = (Q.fixed && uniq.length ? `<p class="pf-n">Showing results for <b>${esc(Q.fixed)}</b></p>` : '')
+            + (places.length ? `<div class="pf-tiles few">${places.map(n => pfTile(n, F)).join('')}</div>` : '')
+            + (uniq.length ? `<p class="pf-n">${uniq.length} part${uniq.length === 1 ? '' : 's'}</p>
+            <div class="group pf-list">${uniq.slice(0, 80).map(([r, i]) => pfRowHtml(r, i, Q.q || q, esc(pfFigName(r[1], F)))).join('')}</div>${uniq.length > 80 ? '<p class="small muted pf-n">Type more to narrow it down.</p>' : ''}`
+            : places.length ? '' : `<div class="card empty"><b>No part matches “${esc(q)}”</b>Find it in the pictures instead.</div>${pfTiles(F)}`);
         return;
     }
-    box.innerHTML = `<p class="st-title">Popular</p><div class="pf-pop">${PF_POP.map(([n, w]) => `<button type="button" class="chip" data-act="pf-pop" data-q="${esc(w)}">${n}</button>`).join('')}</div>${pfFigList(F)}`;
+    box.innerHTML = `<p class="st-title">Riders look for</p><div class="pf-pop">${PF_POP.map(([n, w]) => `<button type="button" class="chip" data-act="pf-pop" data-q="${esc(w)}">${n}</button>`).join('')}</div><h2 class="pf-where">Where on the bike is it?</h2>${pfTiles(F)}`;
 }
-const pfFigList = F => `<p class="st-title">Browse by diagram</p><div class="group pf-figs">${Object.entries(F).map(([n, f]) => `<button type="button" class="pf-figrow" data-act="pf-fig" data-f="${n}"><span class="pf-fn">${String(n).padStart(2, '0')}</span><span class="grow">${esc(f.t)}</span>${ICON.chev}</button>`).join('')}</div>`;
+const pfTile = (n, F) => `<button type="button" class="pf-tile" data-act="pf-fig" data-f="${n}"><img src="data/parts/t${String(n).padStart(2, '0')}.webp" alt="" loading="lazy" width="300" height="300" draggable="false"><b>${esc(pfFigName(n, F))}</b></button>`;
+const pfTiles = F => PF_ORDER.map(g => { const l = Object.keys(F).filter(n => (PF_FIG[n]?.[1] || 'Body') === g); return l.length ? `<p class="st-title">${g}</p><div class="pf-tiles">${l.map(n => pfTile(n, F)).join('')}</div>` : ''; }).join('');
+/* one number, several versions (left/right, 1 or 2 channel ABS, colours) */
+function pfChoose(list) {
+    openSheet('Which one?', `<div class="group pf-list">${list.map((r, i) => `<button type="button" class="pf-row" data-n="${i}">${pfPic(r)}<span class="grow"><b>${esc(pfName(r[4]))}</b><small><span class="pf-no">${esc(r[3])}</span>${pfRem(r) ? ` · ${esc(pfRem(r))}` : ''}</small></span><span class="pf-qty"><b>${pfPrice(r[3])}</b></span></button>`).join('')}</div>`,
+        body => body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => pfSheet(list[+b.dataset.n])));
+}
 function pfSheet(r) {
-    const F = state.parts.figs[r[0]][r[1]];
-    openSheet(pfName(r[4]), `<div class="pf-one"><button type="button" class="pf-big" data-x="copy" aria-label="Copy part number">${esc(r[3])}<small>Tap to copy</small></button>
-        <div class="vc-facts"><div><span class="muted">Diagram</span><span>Fig ${r[1]} · ${esc(F?.t || '')} · no. ${esc(r[2])}</span></div><div><span class="muted">Quantity</span><span>${esc(r[5])} on the bike</span></div>
-        ${pfRem(r) ? `<div><span class="muted">Note</span><span>${esc(pfRem(r))}</span></div>` : ''}<div><span class="muted">Catalogue</span><span>${esc(PF_CATS[r[0]])}</span></div></div>
-        <div class="btns pf-btns"><button type="button" class="btn" data-x="stock">Check availability ↗</button><button type="button" class="btn ghost" data-x="tvs">TVS catalogue ↗</button>${pf.fig === r[1] ? '' : '<button type="button" class="btn ghost" data-x="fig">See diagram</button>'}</div></div>`, body => {
+    const F = state.parts.figs[r[0]][r[1]], price = pfPrice(r[3]), pack = state.parts.pack?.[r[3]];
+    openSheet(pfName(r[4]), `<div class="pf-one">${pfPic(r, 'big')}<button type="button" class="pf-big" data-x="copy" aria-label="Copy part number">${esc(r[3])}<small>Tap to copy</small></button>
+        <div class="vc-facts">${price ? `<div><span class="muted">TVS price</span><span><b>${price}</b> each <span class="muted">(Dec 2026)</span></span></div>` : ''}${pack ? `<div><span class="muted">Minimum order</span><span>${pack} pieces</span></div>` : ''}
+        <div><span class="muted">In the picture</span><span>${esc(PF_FIG[r[1]]?.[0] || F?.t || '')} · no. ${esc(r[2])}</span></div><div><span class="muted">Quantity</span><span>${esc(r[5])} on the bike</span></div>
+        ${pfRem(r) ? `<div><span class="muted">Note</span><span>${esc(pfRem(r))}</span></div>` : ''}<div><span class="muted">For</span><span>${esc(PF_CATS[r[0]])}</span></div></div>
+        <div class="btns pf-btns"><button type="button" class="btn" data-x="stock">Check availability ↗</button><button type="button" class="btn ghost" data-x="tvs">TVS website ↗</button>${pf.fig === r[1] ? '' : '<button type="button" class="btn ghost" data-x="fig">See the whole picture</button>'}</div></div>`, body => {
         const copy = async () => { try { await navigator.clipboard.writeText(r[3]); return true; } catch { return false; } };
         body.querySelector('[data-x=copy]').onclick = async () => toast(await copy() ? `${r[3]} copied` : r[3]);
         body.querySelector('[data-x=stock]').onclick = async () => { await copy(); toast(`${r[3]} copied. Paste it in Parts on Call`); window.open(PF_STOCK, '_blank', 'noopener'); };
-        body.querySelector('[data-x=tvs]').onclick = async () => { await copy(); toast(`${r[3]} copied`); window.open(PF_TVS, '_blank', 'noopener'); };
+        body.querySelector('[data-x=tvs]').onclick = async () => { await copy(); toast(`${r[3]} copied. Paste it on the TVS website`); window.open(PF_TVS, '_blank', 'noopener'); };
         const fg = body.querySelector('[data-x=fig]'); if (fg) fg.onclick = () => { closeSheet(); pf.q = ''; const qi = $('#pf-q'); if (qi) qi.value = ''; pf.fig = r[1]; pf.ref = state.parts.rows.indexOf(r); pfDraw(); window.scrollTo({ top: 0 }); };
     });
 }
@@ -4841,7 +4928,7 @@ function reqCard(r) {
         ${isMinor(r.dob) ? `<p class="warn small" style="margin-bottom:10px">⛔ Under 18 (age ${ageOf(r.dob)} from the date of birth given). RWB is for riders 18 and over, so this entry can't be approved. Reject it, or check the date of birth with them if it's a typo.</p>` : ''}
         <details class="answers"><summary>All answers</summary>${r.answers && Object.keys(r.answers).length ? `<dl class="facts">${Object.entries(r.answers).map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}<dt>Phone link</dt><dd><a href="${waTo(r.phone)}" target="_blank" rel="noopener">WhatsApp ${esc(r.phone)}</a></dd></dl>` : `<dl class="facts">
             <dt>WhatsApp</dt><dd><a href="${waTo(r.phone)}" target="_blank" rel="noopener">${esc(r.phone)}</a></dd><dt>Email</dt><dd>${esc(r.email || '–')}</dd>
-            ${r.dob ? `<dt>Birthday</dt><dd>${fmtDayMonth(r.dob)}</dd>` : ''}<dt>Bike</dt><dd>${esc(r.bike || '–')}</dd>${r.blood_group ? `<dt>Blood group</dt><dd>${esc(r.blood_group)}</dd>` : ''}
+            ${r.dob ? `<dt>Date of birth</dt><dd>${esc(dobFull(r.dob))}</dd>` : ''}<dt>Bike</dt><dd>${esc(r.bike || '–')}</dd>${r.blood_group ? `<dt>Blood group</dt><dd>${esc(r.blood_group)}</dd>` : ''}
             ${r.locality ? `<dt>Locality</dt><dd>${esc(r.locality)}</dd>` : ''}${r.hideout ? `<dt>Hometown</dt><dd>${esc(r.hideout)}</dd>` : ''}
             ${r.emergency_phone ? `<dt>Emergency</dt><dd>${esc(r.emergency_phone)}</dd>` : ''}${r.alt_phone ? `<dt>Alt. mobile</dt><dd>${esc(r.alt_phone)}</dd>` : ''}</dl>`}</details>
         <div class="btns req-btns ${st === 'rejected' ? 'two' : 'four'}" style="margin-top:12px">${btns}</div></div>`;
@@ -4851,6 +4938,8 @@ function ageOf(dob) {
     const d = String(dob || '').slice(0, 10).split('-').map(Number); if (d.length < 3 || !d[0] || d[0] < 1910) return null;
     const n = new Date(); let a = n.getFullYear() - d[0]; if (n.getMonth() + 1 < d[1] || (n.getMonth() + 1 === d[1] && n.getDate() < d[2])) a--; return a;
 }
+/* admins: the full date of birth and age (Bodhi, 22 Dec 2026); 1904 = the old form saved only day and month */
+const dobFull = dob => { if (!dob) return ''; if (String(dob).startsWith('1904')) return `${fmtDayMonth(dob)} (year not given)`; const a = ageOf(dob); return `${fmtDate(String(dob).slice(0, 10))}${a !== null && a >= 0 ? ` · ${a} years` : ''}`; };
 const isMinor = dob => { const a = ageOf(dob); return a !== null && a < 18; };
 /* Tap a check: choose how it should count */
 function checkSheet(r, k) {
@@ -5452,7 +5541,7 @@ function memberSheet(m) {
         ${m.avatar_url ? `<img class="member-photo lvb${lvOf(m)}" src="${esc(m.avatar_url)}" alt="">` : ''}<div class="tags" style="margin:0 0 10px">${lvTag(m, true)}${m.user_id ? '<span class="badge ok">On the app</span>' : '<span class="badge">Not on the app yet</span>'}${roleBadge(m)}${isNewMember(m) ? '<span class="badge new-tag">New Member</span>' : ''}</div>
         <dl class="facts">
             <dt>WhatsApp</dt><dd>${esc(m.phone || '–')}</dd><dt>Email</dt><dd>${esc(m.email || '–')}${m.move_from && !m.user_id ? '<br><span class="small muted">Email changed: waiting for them to sign in with it</span>' : ''}</dd>
-            <dt>Birthday</dt><dd>${m.dob ? fmtDayMonth(m.dob) : '–'}</dd>
+            <dt>Date of birth</dt><dd>${esc(dobFull(m.dob) || '–')}</dd>
             <dt>Blood group</dt><dd>${esc(m.blood_group || '–')}</dd><dt>Locality</dt><dd>${esc(m.locality || '–')}</dd>
             <dt>Hometown</dt><dd>${esc(m.hideout || '–')}</dd><dt>Emergency</dt><dd>${esc(m.emergency_phone || '–')}</dd>
             <dt>Joined</dt><dd>${m.joined_at ? fmtDate(String(m.joined_at).slice(0, 10)) : '–'}</dd>
@@ -7053,7 +7142,7 @@ function vrnAdminCard(m, key) {
             ${row('WhatsApp', esc(m.phone || ''))}${row('Alternative', esc(m.alt_phone || ''))}
             ${row('Locality', esc(m.locality || ''))}${row('Hometown', esc(m.hideout || ''))}
             ${row('Blood group', esc(m.blood_group || ''))}${row('Emergency', esc(m.emergency_phone || ''))}
-            ${row('Birthday', m.dob ? fmtDayMonth(m.dob) : '')}${row('Member since', m.joined_at ? fmtDate(String(m.joined_at).slice(0, 10)) : '')}
+            ${row('Date of birth', esc(dobFull(m.dob)))}${row('Member since', m.joined_at ? fmtDate(String(m.joined_at).slice(0, 10)) : '')}
             ${row('T&C', tncOk(m) ? 'Agreed' : m.tnc_agreed === false ? 'Does not agree' : 'Not agreed yet')}
         </div>
         <div class="btns" style="margin-top:10px">${m.phone ? `<a class="btn sm ghost" href="tel:+91${esc(m.phone)}">📞 Call</a><a class="btn sm wa" href="${waTo(m.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button type="button" class="btn sm" data-x="vc-open">Open profile</button></div>
@@ -7890,66 +7979,124 @@ async function rtPass() {
     if (!r?.ok) { rto.why = r?.why || 'fail'; return false; }
     rto.token = (crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`); rto.why = null; return true;
 }
-async function rideToSheet(after) {
+/* ---------- saved places (Bodhi, 22 Dec 2026): Home, Work and starred. Kept on this phone only (never on RWB's server);
+   the bike screen gets a copy (RwbTrack.navSaved, build 77+). Google gives no app the list saved in Google Maps. ---------- */
+const NS_KEY = 'rwb-nav-saved';
+const HOME_ICON = RT_SVG('M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'), WORK_ICON = RT_SVG('M20 6h-4V4c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 0h-4V4h4v2z'),
+    STAR_ICON = RT_SVG('M12 17.3l6.2 3.7-1.6-7L22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2 7.5 14l-1.7 7z'),
+    STAR_LINE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 17.3l6.2 3.7-1.6-7L22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2 7.5 14l-1.7 7z"/></svg>',
+    BACK_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>',
+    LINK_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>';
+const samePlace = (a, b) => !!a && !!b && ((a.placeId && a.placeId === b.placeId) || (Math.abs(a.lat - b.lat) < 5e-4 && Math.abs(a.lng - b.lng) < 5e-4));
+const nsGet = () => { try { return (JSON.parse(localStorage.getItem(NS_KEY)) || []).filter(p => p && p.lat != null); } catch { return []; } };
+const nsPush = () => { if (NATIVE && navHas('navSaved')) RT().navSaved({ list: nsGet() }).catch(() => {}); };
+function nsSet(list) { try { localStorage.setItem(NS_KEY, JSON.stringify(list.slice(0, 30))); } catch { toast("Couldn't save it on this phone", true); } nsPush(); }
+const nsTidy = (p, kind) => ({ kind, name: String(p.name || 'Place').slice(0, 80), addr: String(p.addr || '').slice(0, 140), lat: p.lat, lng: p.lng, ...(p.placeId ? { placeId: p.placeId } : {}) });
+/* one Home, one Work, any number of stars */
+function nsSave(p, kind) { nsSet([nsTidy(p, kind), ...nsGet().filter(x => (kind === 'star' ? !(x.kind === 'star' && samePlace(x, p)) : x.kind !== kind))].sort((a, b) => 'home work star'.indexOf(a.kind) - 'home work star'.indexOf(b.kind))); }
+const nsDrop = x => nsSet(nsGet().filter(y => !(y.kind === x.kind && samePlace(x, y))));
+const nsOf = p => nsGet().find(x => samePlace(x, p));
+const NS_NAME = { home: 'Home', work: 'Work' }, nsIcon = k => k === 'home' ? HOME_ICON : k === 'work' ? WORK_ICON : STAR_ICON;
+setTimeout(nsPush, 4000);
+/* the matching part of a name in bold, like Google Maps */
+const rtBold = (name, q) => { const n = String(name || ''), i = q ? n.toLowerCase().indexOf(q.toLowerCase()) : -1; return i < 0 ? esc(n) : `${esc(n.slice(0, i))}<mark>${esc(n.slice(i, i + q.length))}</mark>${esc(n.slice(i + q.length))}`; };
+const rtStarts = (name, q) => { const n = normText(name), k = normText(q); return !!k && (n.startsWith(k) || n.includes(' ' + k)); };
+
+/* Search like Google Maps (rebuilt 22 Dec 2026, Bodhi: "cramped up, no suggestions, no saved places"). Full screen with the
+   box at the very top, so the keyboard never covers the answers (it did in the old bottom sheet). Nothing typed: Home, Work,
+   Saved, Nearby, Recent. From the first letter: your own places; from the second: Google's suggestions a moment later, while
+   the last ones stay on screen (no blinking). set = 'home' | 'work': the place picked is saved there instead of opened. */
+async function rideToSheet(after, set = null) {
     let saved = {}; try { saved = await RT().navGet(); } catch { /* older build */ }
-    const recent = (saved.recent || []).filter(p => p.lat != null).slice(0, 8), dest = saved.dest;
+    const recent = (saved.recent || []).filter(p => p.lat != null).slice(0, 10), dest = saved.dest, canNear = navHas('placeNearby') && !set;
     rto.q = ''; rto.seq++;
-    const row = (p, i, kind) => `<button type="button" class="rt-row" data-${kind}="${i}"><span class="rt-ic">${kind === 'r' ? CLOCK_ICON : PIN_ICON}</span><span class="rt-tx"><b>${esc(p.name || 'Place')}</b><small>${esc([rtDist(p), p.addr].filter(Boolean).join(' · '))}</small></span></button>`;
-    const canNear = navHas('placeNearby');
-    openSheet('Ride to', `<div class="rt-search"><span class="rt-ic">${RT_ICON}</span><input id="rt-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place, town or address" aria-label="Search a place"></div>
-        ${canNear ? `<div class="rt-cats" role="group" aria-label="Nearby">${RT_CATS.map(([k, t]) => `<button type="button" class="rt-cat" data-cat="${k}"><span class="rt-cic">${RT_KIND[k]}</span>${esc(t)}</button>`).join('')}</div>` : ''}
-        <div id="rt-res" class="rt-list" aria-live="polite"></div>
-        ${linkBox()}
-        ${dest ? `<p class="st-title">${NO_CAR ? 'Saved place' : 'Ready for your bike screen'}</p><div class="rt-list">${row(dest, 0, 'd')}</div>` : ''}
-        ${recent.length ? `<p class="st-title">Recent</p><div class="rt-list">${recent.map((p, i) => row(p, i, 'r')).join('')}</div>` : ''}`, body => {
-        const q = body.querySelector('#rt-q'), res = body.querySelector('#rt-res');
-        const box = bindLinkBox(body, p => rideToCard({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, ...(p.placeId || p.place_id ? { placeId: p.placeId || p.place_id } : {}) }, after));
-        let list = [];
+    const open = p => { if (set) { nsSave(p, set); toast(`${NS_NAME[set]} saved`); rideToSheet(after); } else rideToCard(p, after); };
+    openSheet(set ? `Set ${NS_NAME[set]}` : 'Search', `<div class="rs-top"><div class="rs-bar"><button type="button" class="rs-b" data-x="back" aria-label="Back">${BACK_ICON}</button>
+            <input id="rt-q" type="text" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${set ? `Search your ${set === 'home' ? 'home' : 'work'} address` : 'Search here'}" aria-label="Search a place">
+            <button type="button" class="rs-b" data-x="clear" aria-label="Clear" hidden>✕</button><i class="rs-load" hidden></i></div>
+            ${canNear ? `<div class="rt-cats" role="group" aria-label="Nearby">${RT_CATS.map(([k, t]) => `<button type="button" class="rt-cat" data-cat="${k}"><span class="rt-cic">${RT_KIND[k]}</span>${esc(t)}</button>`).join('')}</div>` : ''}</div>
+        <div id="rt-res" class="rs-list" aria-live="polite"></div><div id="rs-home"></div>`, body => {
+        sheet.classList.add('rs-on');
+        const q = body.querySelector('#rt-q'), res = body.querySelector('#rt-res'), home = body.querySelector('#rs-home'), clr = body.querySelector('[data-x=clear]'), load = body.querySelector('.rs-load'), cats = body.querySelector('.rt-cats');
+        let list = [], cat = null;
+        const line = (p, ic, name, sub, m, extra = '') => `<div class="rs-row"><button type="button" class="rs-go" data-k="${p}"><span class="rs-ic">${ic}</span><span class="rt-tx"><b>${name}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${m ? `<span class="rt-m">${esc(m)}</span>` : ''}</button>${extra}</div>`;
+        const pick = {};   /* row key → what a tap does */
+        const drawHome = () => {
+            const ns = nsGet(), hw = k => ns.find(x => x.kind === k), stars = ns.filter(x => x.kind === 'star');
+            const tile = k => { const p = hw(k); pick['q' + k] = () => p ? open(p) : rideToSheet(after, k);
+                return `<button type="button" class="rs-hw" data-k="q${k}"><span class="rs-ic on">${nsIcon(k)}</span><span class="rt-tx"><b>${NS_NAME[k]}</b><small>${p ? esc(rtDist(p) || p.name) : 'Set location'}</small></span></button>`; };
+            const rows = (l, key, ic) => l.map((p, i) => { pick[key + i] = () => open(p); return line(key + i, ic(p), esc(p.name || 'Place'), p.addr || '', rtDist(p)); }).join('');
+            home.innerHTML = `${set ? '' : `<div class="rs-hws">${tile('home')}${tile('work')}</div>`}
+                ${dest && !set ? `<p class="st-title">${NO_CAR ? 'Your next ride' : 'Ready for your bike screen'}</p>${rows([dest], 'd', () => RT_ICON)}` : ''}
+                ${stars.length ? `<p class="st-title">Saved</p>${rows(stars, 's', () => STAR_ICON)}` : ''}
+                ${recent.length ? `<p class="st-title">Recent</p>${rows(recent, 'r', () => CLOCK_ICON)}` : ''}
+                <details class="rs-link"><summary><span class="rs-ic">${LINK_ICON}</span>Paste a Google Maps link</summary>${linkBox().replace(/<p class="st-title">.*?<\/p>/, '')}</details>`;
+            box = bindLinkBox(home, p => open({ name: p.name, addr: p.addr || '', lat: p.lat, lng: p.lng, ...(p.placeId || p.place_id ? { placeId: p.placeId || p.place_id } : {}) }));
+        };
+        let box; drawHome();
+        const mine = text => {   /* your own places that match, at once and without internet */
+            const ns = nsGet(), out = [];
+            for (const p of ns) if (rtStarts(p.name, text) || (NS_NAME[p.kind] && rtStarts(NS_NAME[p.kind], text))) out.push([p, nsIcon(p.kind), NS_NAME[p.kind] || p.name, NS_NAME[p.kind] ? p.name : p.addr]);
+            for (const p of recent) if (rtStarts(p.name, text) && !out.some(o => samePlace(o[0], p))) out.push([p, CLOCK_ICON, p.name, p.addr]);
+            return out.slice(0, 3);
+        };
         const draw = (msg, gm) => {
-            res.innerHTML = msg ? `<p class="small muted rt-msg">${esc(msg)}${gm ? ` <button type="button" class="linkish" data-gm>Search in Google Maps</button>` : ''}</p>`
-                : list.map((p, i) => `<button type="button" class="rt-row" data-p="${i}"><span class="rt-ic rt-k">${rtKindIcon(p.type)}</span><span class="rt-tx"><b>${esc(p.name)}</b><small>${esc(p.addr || '')}</small></span>${p.m != null ? `<span class="rt-m">${esc(distTxt(p.m))}</span>` : ''}</button>`).join('');
+            const text = q.value.trim(), own = cat || !text ? [] : mine(text), g = list.filter(p => !own.some(o => p.placeId && o[0].placeId === p.placeId));
+            home.hidden = !!(text || cat);
+            res.innerHTML = own.map(([p, ic, n, sub], i) => { pick['m' + i] = () => open(p); return line('m' + i, ic, rtBold(n, text), sub || '', rtDist(p)); }).join('')
+                + g.map((p, i) => { pick['g' + i] = b => openGoogle(p, b); return line('g' + i, rtKindIcon(p.type), rtBold(p.name, text), p.addr || '', p.m != null ? distTxt(p.m) : ''); }).join('')
+                + (msg ? `<p class="small muted rt-msg">${esc(msg)}${gm ? ` <button type="button" class="linkish" data-gm>Search in Google Maps</button>` : ''}</p>` : '');
             res.querySelector('[data-gm]')?.addEventListener('click', () => RT().mapsNav({ q: q.value.trim() }).catch(() => {}));
         };
-        const cats = body.querySelector('.rt-cats');
-        const run = async (again, how) => {   /* how: undefined = typing (suggestions), 'full' = Search pressed, {cat} = Nearby */
-            const text = q.value.trim(), my = ++rto.seq;
-            const full = how === 'full' && navHas('placeText'), cat = how?.cat;
-            if (cats) cats.hidden = !!text && !cat;
-            body.querySelectorAll('.rt-cat').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
-            if (!cat && isLinkish(text)) { list = []; draw(''); box.use(text); return; }   /* a link typed in the search box: no Google search */
-            if (!cat && text.length < (full ? 2 : 3)) { list = []; draw(''); return; }
-            res.innerHTML = SKEL(3);
-            if (!await rtPass()) { if (my === rto.seq) draw(NAV_WHY[rto.why] || "Search isn't working right now.", rto.why !== 'signin'); return; }
+        const openGoogle = async (p, b) => {
+            if (p.lat != null) { rto.token = null; return open({ name: p.name, addr: p.addr, lat: p.lat, lng: p.lng, placeId: p.placeId }); }   /* full search / nearby: already has its place */
+            b.classList.add('busy');
+            try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; open(place); }
+            catch (err) { b.classList.remove('busy'); rto.token = null; toast(NAV_WHY[err?.code] || "Couldn't open that place. Try again", true); }
+        };
+        const run = async (again, how) => {   /* how: undefined = typing (suggestions), 'full' = Search pressed; cat = Nearby */
+            const text = q.value.trim(), my = ++rto.seq, full = how === 'full' && navHas('placeText'), c = cat;
+            if (!c && isLinkish(text)) { list = []; draw(''); home.hidden = false; const d = home.querySelector('.rs-link'); d.open = true; load.hidden = true; box.use(text); return; }   /* a link typed in the search box: no Google search */
+            if (!c && text.length < 2) { list = []; load.hidden = true; draw(''); return; }
+            load.hidden = false;
+            const done = (msg, gm) => { if (my !== rto.seq) return; load.hidden = true; draw(msg, gm); };
+            if (!await rtPass()) { list = []; return done(NAV_WHY[rto.why] || "Search isn't working right now.", rto.why !== 'signin'); }
+            if (my !== rto.seq) return;
             try {
                 const here = rtHere();
-                if (cat && here.lat == null && rtDemo()) { draw('Turn on location to see places near you.'); return; }
-                const r = cat ? await RT().placeNearby({ cat, token: rto.token, ...here })
+                const r = c ? await RT().placeNearby({ cat: c, token: rto.token, ...here })
                     : full ? await RT().placeText({ q: text, token: rto.token, ...here })
                     : await RT().placeSearch({ q: text, token: rto.token, ...here });
                 if (my !== rto.seq) return;
-                list = r?.list || []; draw(list.length ? '' : 'No places found. Try another name.');
+                list = r?.list || []; done(list.length ? '' : mine(text).length ? '' : 'No places found. Try another name.');
             } catch (e) {
                 if (my !== rto.seq) return;
                 if (e?.code === 'limit' && !again) { rto.token = null; return run(true, how); }
-                if (e?.code === 'here') { draw('Turn on location to see places near you.'); return; }
-                draw((NAV_WHY[e?.code] || "Search isn't working right now.") + (isAdmin() && e?.message ? ` (${e.message})` : ''), true);
+                list = [];
+                if (e?.code === 'here') return done('Turn on location to see places near you.');
+                done((NAV_WHY[e?.code] || "Search isn't working right now.") + (isAdmin() && e?.message ? ` (${e.message})` : ''), true);
             }
         };
-        q.addEventListener('input', () => { clearTimeout(rto.timer); rto.timer = setTimeout(run, 450); });
-        q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(rto.timer); run(false, 'full'); q.blur(); } });
-        cats?.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; q.value = ''; clearTimeout(rto.timer); run(false, { cat: b.dataset.cat }); });
-        body.addEventListener('click', async e => {
-            const b = e.target.closest('.rt-row'); if (!b) return;
-            if (b.dataset.r != null) return rideToCard(recent[+b.dataset.r], after);
-            if (b.dataset.d != null) return rideToCard(dest, after);
-            const p = list[+b.dataset.p]; if (!p) return;
-            if (p.lat != null) { rto.token = null; return rideToCard({ name: p.name, addr: p.addr, lat: p.lat, lng: p.lng, placeId: p.placeId }, after); }   /* full search / nearby: already has its place */
-            b.classList.add('busy');
-            try { const place = await RT().placePick({ placeId: p.placeId, name: p.name, addr: p.addr || '', token: rto.token }); rto.token = null; rideToCard(place, after); }
-            catch (err) { b.classList.remove('busy'); rto.token = null; toast(NAV_WHY[err?.code] || "Couldn't open that place. Try again", true); }
-        });
+        const setCat = k => { cat = k; cats?.querySelectorAll('.rt-cat').forEach(b => b.classList.toggle('on', b.dataset.cat === k)); };
+        q.addEventListener('input', () => { setCat(null); clr.hidden = !q.value; clearTimeout(rto.timer);
+            const text = q.value.trim(); if (text.length < 2) { rto.seq++; list = []; load.hidden = true; } draw('');   /* your own places at once */
+            if (text.length >= 2) rto.timer = setTimeout(run, 220); });
+        q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(rto.timer); if (q.value.trim()) run(false, 'full'); q.blur(); } });
+        clr.onclick = () => { q.value = ''; clr.hidden = true; setCat(null); rto.seq++; list = []; load.hidden = true; clearTimeout(rto.timer); draw(''); q.focus(); };
+        body.querySelector('[data-x=back]').onclick = () => { rto.seq++; if (cat || q.value) return clr.onclick(), q.blur(); if (set) return rideToSheet(after); if (after) after(); else closeSheet(); };
+        cats?.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; const k = b.dataset.cat === cat ? null : b.dataset.cat; q.value = ''; clr.hidden = true; q.blur(); clearTimeout(rto.timer); list = []; setCat(k); draw(''); if (k) run(false); else rto.seq++; });
+        body.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pick[b.dataset.k]?.(b); });
         setTimeout(() => q.focus(), 60);
     });
+}
+/* the star on a place: Home, Work or Saved; tapped again it can be removed */
+function saveStar(btn, p) {
+    const paint = () => { const x = nsOf(p); btn.classList.toggle('on', !!x); btn.innerHTML = x ? nsIcon(x.kind) : STAR_LINE; btn.setAttribute('aria-label', x ? 'Saved. Change' : 'Save this place'); };
+    const menu = btn.closest('.rt-card').querySelector('.rt-save');
+    btn.onclick = () => { menu.hidden = !menu.hidden; if (menu.hidden) return; const x = nsOf(p);
+        menu.innerHTML = [['star', 'Save'], ['home', 'Home'], ['work', 'Work']].map(([k, t]) => `<button type="button" class="chip" aria-pressed="${x?.kind === k}" data-s="${k}">${t}</button>`).join('') + (x ? '<button type="button" class="chip" data-s="">Remove</button>' : '');
+        menu.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (x) nsDrop(x); if (k) { nsSave(p, k); toast(k === 'star' ? 'Saved' : `Saved as ${NS_NAME[k]}`); } else toast('Removed from saved places'); menu.hidden = true; paint(); }); };
+    paint();
 }
 /* ---------- Pick a route (Android Auto Part 2, Dec 2026; Play build with RwbTrack.navRoutes) ----------
    2–3 motorcycle routes to the place (Google Routes API, called by the Android side with the app's key, no Supabase
@@ -7978,10 +8125,11 @@ async function rtRoutes(p) {
 function rideToCard(p, after) {
     if (!p || p.lat == null) return;
     const d = rtDist(p), canRoute = navHas('navRoutes');
-    openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}</div></div>
+    openSheet('Ride to', `<div class="rt-card"><span class="rt-big">${PIN_ICON}</span><div><h3>${esc(p.name || 'Place')}</h3>${p.addr ? `<p class="small muted">${esc(p.addr)}</p>` : ''}${d ? `<p class="small">${esc(d)} away (straight line)</p>` : ''}<div class="rt-save" hidden></div></div><button type="button" class="rt-star"></button></div>
         ${canRoute ? `<div class="rt-routes"><p class="st-title">Pick a route</p><div class="rt-rbody">${SKEL(2)}</div></div>` : ''}
         <div class="rt-acts">${navHas('navPhone') ? `<button type="button" class="btn" data-x="phone">${RT_ICON} Start ride</button>` : ''}${NO_CAR && navHas('navPhone') ? '' : `<button type="button" class="btn${navHas('navPhone') ? ' ghost' : ''}" data-x="bike">Send to bike screen</button>`}
         ${navHas('navPhone') ? '' : '<button type="button" class="btn ghost" data-x="gm">Google Maps on this phone</button>'}</div>`, body => {
+        saveStar(body.querySelector('.rt-star'), p);
         let routes = [], sel = 0, origin = null, lines = [];
         const box = body.querySelector('.rt-rbody');
         const note = msg => { box.innerHTML = `<p class="small muted rt-msg">${esc(msg)} Google will pick the route when you start.</p>`; };
@@ -8122,6 +8270,7 @@ async function viewTrack() {
     if (isFam()) trk.filter = null;
     app.innerHTML = top('Track') + `<section class="trk-wrap">
         <div class="trk-map-box" id="trk-box"><div id="trk-map" class="trk-map"></div>
+            ${navHas('placeSearch') ? `<button type="button" class="trk-search" data-act="trk-search">${SEARCH_ICO}<span>Search here</span></button>` : ''}
             <div class="trk-chips" id="trk-chips"></div>
             <div class="trk-fab"><button type="button" class="tf" data-act="trk-full" aria-label="Full screen" id="trk-fullb">${TI.full}</button><button type="button" class="tf" data-act="trk-layers" aria-label="Map style">${TI.layers}</button>
                 <button type="button" class="tf" data-act="trk-team" aria-label="Call the RWB team">${TI.phone}</button>${isFam() ? '' : '<button type="button" class="tf sos" data-act="trk-sos" aria-label="SOS">SOS</button>'}
@@ -8138,7 +8287,7 @@ async function viewTrack() {
         <div class="trk-stats" id="trk-stats"></div>
         <div id="trk-list" class="trk-list">${SKEL(3)}</div>
         <div id="trk-rides" class="trk-list trk-rides"></div></section>`;
-    actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-sos': () => sosSheet(), 'trk-team': () => teamSheet(),
+    actions = { 'trk-share': () => shareSheet(trk.filter, trk.filter ? (state.evd?.events || []).find(e => e.id === trk.filter)?.title : ''), 'trk-search': () => rideToSheet(null), 'trk-sos': () => sosSheet(), 'trk-team': () => teamSheet(),
         'trk-all': () => setFilter(null), 'trk-ev': el => setFilter(Number(el.dataset.e)), 'trk-rider': el => openRider(el.dataset.k), 'trk-fit': () => { trkFollow(null); fitAll(true); }, 'trk-tile': el => trkTile(el.dataset.t),
         'trk-me': () => centreMe(), 'trk-layers': () => layersSheet(), 'trk-full': () => trkFull(), 'trk-zin': () => trk.map?.zoomIn(), 'trk-zout': () => trk.map?.zoomOut(),
         'trk-unfollow': () => trkFollow(null), 'trk-play': el => ridePlay(Number(el.dataset.r) || null, Number(el.dataset.e) || null, el.dataset.s || null) };
@@ -9039,7 +9188,7 @@ function pmSync() {
         const el = $('#trk-map'), box = $('#trk-box'); if (!trk.nmap || !el || !box) return;
         const r = el.getBoundingClientRect(), fixed = box.classList.contains('full'), strip = $('#trk-chips')?.getBoundingClientRect();
         const n = v => Math.round(v * 10) / 10;
-        const holes = [...box.querySelectorAll('.tc, .tf, .trk-follow, .trk-signal')].filter(e => !e.closest('[hidden]') && e.getClientRects().length).map(e => {
+        const holes = [...box.querySelectorAll('.tc, .tf, .trk-search, .trk-follow, .trk-signal')].filter(e => !e.closest('[hidden]') && e.getClientRects().length).map(e => {
             const q = e.getBoundingClientRect(); let x1 = q.left, x2 = q.right;
             if (strip && e.classList.contains('tc')) { x1 = Math.max(x1, strip.left); x2 = Math.min(x2, strip.right); }
             return [n(x1 - r.left), n(q.top - r.top), n(x2 - x1), n(q.height)]; }).filter(q => q[2] > 0 && q[3] > 0);
