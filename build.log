@@ -1,0 +1,1092 @@
+
+added 95 packages in 3s
+✔ Adding native android project in android in 21.27ms
+✔ add in 21.52ms
+✔ Copying web assets from www to android/app/src/main/assets/public in 1.26ms
+✔ Creating capacitor.config.json in android/app/src/main/assets in 241.00μs
+✔ copy android in 4.85ms
+✔ Updating Android plugins in 401.77μs
+[info] Found 3 Capacitor plugins for android:
+       @capacitor/app@8.1.3
+       @capacitor/browser@8.0.6
+       @capacitor/push-notifications@8.1.4
+✔ update android in 10.22ms
+✔ Syncing Gradle in 105.23μs
+[success] android platform added!
+Follow the Developer Workflow guide to get building:
+https://capacitorjs.com/docs/basics/workflow
+patch-android: Android Auto ON (car screen included)
+patch-android: RWB Track service added in src/main/java/in/roninwb/twa
+patch-android: done (versionCode 135, unsigned check build)
+✔ Copying web assets from www to android/app/src/main/assets/public in 2.52ms
+✔ Creating capacitor.config.json in android/app/src/main/assets in 325.48μs
+✔ copy android in 6.64ms
+✔ Updating Android plugins in 378.53μs
+[info] Found 3 Capacitor plugins for android:
+       @capacitor/app@8.1.3
+       @capacitor/browser@8.0.6
+       @capacitor/push-notifications@8.1.4
+✔ update android in 16.00ms
+[info] Sync finished in 0.033s
+android/app/src/main/AndroidManifest.xml:22:            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+android/app/src/main/AndroidManifest.xml:61:                <action android:name="androidx.car.app.action.NAVIGATE" />
+android/app/src/main/AndroidManifest.xml:76:        <service android:name=".NavInfoService" android:exported="false" />
+android/app/src/main/AndroidManifest.xml:77:        <service android:name=".CarService" android:exported="true">
+android/app/src/main/AndroidManifest.xml:79:                <action android:name="androidx.car.app.CarAppService" />
+android/app/src/main/AndroidManifest.xml:80:                <category android:name="androidx.car.app.category.NAVIGATION" />
+android/app/src/main/AndroidManifest.xml:83:        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+android/app/src/main/AndroidManifest.xml:84:        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+android/app/src/main/AndroidManifest.xml:107:    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+android/app/src/main/AndroidManifest.xml:108:    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+android/app/build.gradle:40:    implementation 'androidx.car.app:app:1.7.0'
+android/app/build.gradle:41:    implementation('com.google.android.libraries.navigation:navigation:7.9.1') { exclude group: 'com.google.android.gms', module: 'play-services-maps' }
+android/app/build.gradle:42:    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+android/app/build.gradle:67:    compileOptions { coreLibraryDesugaringEnabled true }
+ext {
+    minSdkVersion = 24
+    compileSdkVersion = 36
+    targetSdkVersion = 36
+    androidxActivityVersion = '1.11.0'
+    androidxAppCompatVersion = '1.7.1'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    androidxCoreVersion = '1.17.0'
+    androidxFragmentVersion = '1.8.9'
+    coreSplashScreenVersion = '1.2.0'
+    androidxWebkitVersion = '1.14.0'
+    junitVersion = '4.13.2'
+    androidxJunitVersion = '1.3.0'
+    androidxEspressoCoreVersion = '3.7.0'
+    cordovaAndroidVersion = '14.0.1'
+}10:        classpath 'com.android.tools.build:gradle:8.13.2'
+> Task :capacitor-push-notifications:preBuild UP-TO-DATE
+> Task :capacitor-push-notifications:preReleaseBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:copyReleaseJniLibsProjectOnly
+> Task :capacitor-push-notifications:mergeReleaseJniLibFolders
+> Task :capacitor-push-notifications:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-push-notifications:copyReleaseJniLibsProjectOnly
+> Task :capacitor-android:prepareReleaseArtProfile
+> Task :capacitor-app:prepareReleaseArtProfile
+> Task :capacitor-browser:prepareReleaseArtProfile
+> Task :capacitor-cordova-android-plugins:prepareReleaseArtProfile
+> Task :capacitor-push-notifications:prepareReleaseArtProfile
+> Task :app:mergeReleaseNativeLibs
+> Task :app:mergeReleaseArtProfile
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libdatastore_shared_counter.so, libgmm-jni.so. Run with --info option to learn more.
+
+> Task :capacitor-android:generateReleaseResValues
+> Task :app:extractReleaseNativeSymbolTables
+> Task :capacitor-android:generateReleaseResources
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:expandReleaseL8ArtProfileWildcards
+> Task :capacitor-android:packageReleaseResources
+> Task :capacitor-android:processReleaseNavigationResources
+> Task :capacitor-android:javaPreCompileRelease
+> Task :capacitor-app:generateReleaseResValues
+> Task :capacitor-app:generateReleaseResources
+> Task :capacitor-app:packageReleaseResources
+> Task :capacitor-app:processReleaseNavigationResources
+> Task :capacitor-app:javaPreCompileRelease
+> Task :capacitor-browser:generateReleaseResValues
+> Task :capacitor-browser:generateReleaseResources
+> Task :capacitor-android:parseReleaseLocalResources
+> Task :capacitor-app:parseReleaseLocalResources
+> Task :capacitor-browser:packageReleaseResources
+> Task :capacitor-browser:processReleaseNavigationResources
+> Task :capacitor-app:generateReleaseRFile
+> Task :capacitor-browser:javaPreCompileRelease
+> Task :capacitor-android:generateReleaseRFile
+> Task :capacitor-browser:parseReleaseLocalResources
+> Task :capacitor-push-notifications:generateReleaseResValues
+
+> Task :capacitor-android:compileReleaseJavaWithJavac
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :capacitor-push-notifications:generateReleaseResources
+> Task :capacitor-browser:generateReleaseRFile
+> Task :capacitor-android:bundleLibCompileToJarRelease
+> Task :capacitor-push-notifications:packageReleaseResources
+> Task :capacitor-app:compileReleaseJavaWithJavac
+> Task :capacitor-app:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-app:exportReleaseConsumerProguardFiles
+> Task :capacitor-browser:compileReleaseJavaWithJavac
+> Task :capacitor-browser:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-browser:exportReleaseConsumerProguardFiles
+> Task :capacitor-push-notifications:processReleaseNavigationResources
+> Task :capacitor-push-notifications:javaPreCompileRelease
+> Task :capacitor-android:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-push-notifications:parseReleaseLocalResources
+> Task :capacitor-android:exportReleaseConsumerProguardFiles
+> Task :capacitor-cordova-android-plugins:generateReleaseResValues
+> Task :capacitor-push-notifications:generateReleaseRFile
+> Task :capacitor-cordova-android-plugins:generateReleaseResources
+
+> Task :capacitor-push-notifications:compileReleaseJavaWithJavac
+Note: /home/runner/work/rwb-website/rwb-website/android-app/node_modules/@capacitor/push-notifications/android/src/main/java/com/capacitorjs/plugins/pushnotifications/PushNotificationsPlugin.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :capacitor-push-notifications:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-push-notifications:exportReleaseConsumerProguardFiles
+> Task :capacitor-cordova-android-plugins:packageReleaseResources
+> Task :capacitor-cordova-android-plugins:processReleaseNavigationResources
+> Task :capacitor-cordova-android-plugins:parseReleaseLocalResources
+> Task :capacitor-cordova-android-plugins:javaPreCompileRelease
+> Task :capacitor-cordova-android-plugins:generateReleaseRFile
+> Task :capacitor-cordova-android-plugins:compileReleaseJavaWithJavac NO-SOURCE
+> Task :capacitor-cordova-android-plugins:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-cordova-android-plugins:exportReleaseConsumerProguardFiles
+> Task :app:javaPreCompileRelease
+> Task :capacitor-android:writeReleaseAarMetadata
+> Task :capacitor-app:writeReleaseAarMetadata
+> Task :capacitor-browser:writeReleaseAarMetadata
+> Task :capacitor-cordova-android-plugins:writeReleaseAarMetadata
+> Task :capacitor-push-notifications:writeReleaseAarMetadata
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:processReleaseNavigationResources
+> Task :app:checkReleaseAarMetadata
+> Task :app:compileReleaseNavigationResources
+> Task :app:generateReleaseResValues
+> Task :app:collectReleaseDependencies
+> Task :app:releaseOssDependencyTask
+> Task :app:releaseOssLicensesTask
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :capacitor-android:extractDeepLinksRelease
+> Task :capacitor-app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :capacitor-browser:extractDeepLinksRelease
+> Task :capacitor-android:processReleaseManifest
+> Task :capacitor-cordova-android-plugins:extractDeepLinksRelease
+> Task :capacitor-cordova-android-plugins:processReleaseManifest
+> Task :capacitor-push-notifications:extractDeepLinksRelease
+> Task :capacitor-app:processReleaseManifest
+> Task :capacitor-browser:processReleaseManifest
+> Task :capacitor-push-notifications:processReleaseManifest
+> Task :capacitor-app:compileReleaseLibraryResources
+> Task :capacitor-android:compileReleaseLibraryResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :capacitor-cordova-android-plugins:compileReleaseLibraryResources
+> Task :capacitor-browser:compileReleaseLibraryResources
+> Task :capacitor-app:bundleLibCompileToJarRelease
+> Task :capacitor-push-notifications:compileReleaseLibraryResources
+> Task :capacitor-browser:bundleLibCompileToJarRelease
+> Task :capacitor-cordova-android-plugins:bundleLibCompileToJarRelease
+> Task :capacitor-push-notifications:bundleLibCompileToJarRelease
+> Task :capacitor-browser:bundleLibRuntimeToJarRelease
+> Task :capacitor-app:bundleLibRuntimeToJarRelease
+> Task :capacitor-android:bundleLibRuntimeToJarRelease
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToJarRelease
+> Task :capacitor-push-notifications:bundleLibRuntimeToJarRelease
+> Task :app:extractProguardFiles
+> Task :app:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-android:processReleaseJavaRes
+> Task :capacitor-app:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-browser:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-cordova-android-plugins:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-push-notifications:processReleaseJavaRes NO-SOURCE
+> Task :app:mergeReleaseResources
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-android:mergeReleaseShaders
+> Task :capacitor-android:compileReleaseShaders NO-SOURCE
+> Task :capacitor-android:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-android:mergeReleaseAssets
+> Task :capacitor-app:mergeReleaseShaders
+> Task :capacitor-app:compileReleaseShaders NO-SOURCE
+> Task :capacitor-app:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-app:mergeReleaseAssets
+> Task :capacitor-browser:mergeReleaseShaders
+> Task :capacitor-browser:compileReleaseShaders NO-SOURCE
+> Task :capacitor-browser:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-browser:mergeReleaseAssets
+> Task :capacitor-cordova-android-plugins:mergeReleaseShaders
+> Task :capacitor-cordova-android-plugins:compileReleaseShaders NO-SOURCE
+> Task :capacitor-cordova-android-plugins:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeReleaseAssets
+> Task :capacitor-push-notifications:mergeReleaseShaders
+> Task :capacitor-push-notifications:compileReleaseShaders NO-SOURCE
+> Task :capacitor-push-notifications:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-push-notifications:mergeReleaseAssets
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :capacitor-android:createFullJarRelease
+> Task :capacitor-android:extractProguardFiles
+> Task :capacitor-android:generateReleaseLintModel
+> Task :capacitor-android:prepareLintJarForPublish
+> Task :capacitor-app:createFullJarRelease
+> Task :capacitor-app:extractProguardFiles
+> Task :capacitor-app:generateReleaseLintModel
+> Task :capacitor-app:prepareLintJarForPublish
+> Task :capacitor-browser:createFullJarRelease
+> Task :capacitor-browser:extractProguardFiles
+> Task :capacitor-browser:generateReleaseLintModel
+> Task :capacitor-cordova-android-plugins:createFullJarRelease
+> Task :capacitor-cordova-android-plugins:extractProguardFiles
+> Task :capacitor-browser:prepareLintJarForPublish
+> Task :app:processReleaseResources
+> Task :capacitor-cordova-android-plugins:generateReleaseLintModel
+
+> Task :app:compileReleaseJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-cordova-android-plugins:prepareLintJarForPublish
+> Task :capacitor-push-notifications:createFullJarRelease
+> Task :capacitor-push-notifications:extractProguardFiles
+> Task :app:expandReleaseArtProfileWildcards
+> Task :capacitor-push-notifications:generateReleaseLintModel
+> Task :capacitor-push-notifications:prepareLintJarForPublish
+> Task :capacitor-app:checkReleaseAarMetadata
+> Task :app:generateReleaseLintVitalReportModel
+> Task :capacitor-app:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-app:extractDeepLinksForAarRelease
+> Task :capacitor-app:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-app:extractReleaseAnnotations
+> Task :capacitor-app:mergeReleaseConsumerProguardFiles
+> Task :capacitor-app:mergeReleaseJavaResource
+> Task :capacitor-browser:checkReleaseAarMetadata
+> Task :capacitor-app:syncReleaseLibJars
+> Task :capacitor-app:bundleReleaseLocalLintAar
+> Task :capacitor-browser:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-browser:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-browser:extractDeepLinksForAarRelease
+> Task :capacitor-browser:extractReleaseAnnotations
+> Task :capacitor-browser:mergeReleaseConsumerProguardFiles
+> Task :capacitor-browser:mergeReleaseJavaResource
+> Task :capacitor-push-notifications:checkReleaseAarMetadata
+> Task :capacitor-browser:syncReleaseLibJars
+> Task :capacitor-browser:bundleReleaseLocalLintAar
+> Task :capacitor-push-notifications:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-push-notifications:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-push-notifications:extractDeepLinksForAarRelease
+> Task :capacitor-push-notifications:extractReleaseAnnotations
+> Task :capacitor-push-notifications:mergeReleaseConsumerProguardFiles
+> Task :capacitor-push-notifications:mergeReleaseJavaResource
+> Task :capacitor-android:checkReleaseAarMetadata
+> Task :capacitor-push-notifications:syncReleaseLibJars
+> Task :capacitor-push-notifications:bundleReleaseLocalLintAar
+> Task :capacitor-android:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-android:extractDeepLinksForAarRelease
+> Task :capacitor-android:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-android:extractReleaseAnnotations
+> Task :capacitor-android:mergeReleaseConsumerProguardFiles
+> Task :capacitor-android:mergeReleaseJavaResource
+> Task :capacitor-cordova-android-plugins:checkReleaseAarMetadata
+> Task :capacitor-android:syncReleaseLibJars
+> Task :capacitor-android:bundleReleaseLocalLintAar
+> Task :capacitor-cordova-android-plugins:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-cordova-android-plugins:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-cordova-android-plugins:extractDeepLinksForAarRelease
+> Task :capacitor-cordova-android-plugins:extractReleaseAnnotations
+> Task :capacitor-cordova-android-plugins:mergeReleaseConsumerProguardFiles
+> Task :capacitor-cordova-android-plugins:mergeReleaseJavaResource
+> Task :capacitor-cordova-android-plugins:syncReleaseLibJars
+> Task :capacitor-cordova-android-plugins:bundleReleaseLocalLintAar
+> Task :capacitor-android:writeReleaseLintModelMetadata
+> Task :capacitor-app:writeReleaseLintModelMetadata
+> Task :capacitor-browser:writeReleaseLintModelMetadata
+> Task :capacitor-cordova-android-plugins:writeReleaseLintModelMetadata
+> Task :capacitor-push-notifications:writeReleaseLintModelMetadata
+> Task :capacitor-android:generateReleaseLintVitalModel
+> Task :capacitor-app:generateReleaseLintVitalModel
+> Task :capacitor-browser:generateReleaseLintVitalModel
+> Task :capacitor-cordova-android-plugins:generateReleaseLintVitalModel
+> Task :capacitor-push-notifications:generateReleaseLintVitalModel
+> Task :app:optimizeReleaseResources
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :capacitor-android:bundleReleaseAar
+> Task :capacitor-android:mapReleaseSourceSetPaths
+> Task :capacitor-android:mergeReleaseResources
+> Task :capacitor-android:verifyReleaseResources
+> Task :capacitor-android:assembleRelease
+> Task :capacitor-app:bundleReleaseAar
+> Task :capacitor-app:mapReleaseSourceSetPaths
+> Task :capacitor-app:mergeReleaseResources
+> Task :capacitor-app:verifyReleaseResources
+> Task :capacitor-app:assembleRelease
+> Task :capacitor-browser:bundleReleaseAar
+> Task :capacitor-browser:mapReleaseSourceSetPaths
+> Task :capacitor-browser:mergeReleaseResources
+> Task :capacitor-browser:verifyReleaseResources
+> Task :capacitor-browser:assembleRelease
+> Task :capacitor-cordova-android-plugins:bundleReleaseAar
+> Task :capacitor-cordova-android-plugins:mapReleaseSourceSetPaths
+> Task :capacitor-cordova-android-plugins:mergeReleaseResources
+> Task :capacitor-cordova-android-plugins:verifyReleaseResources
+> Task :capacitor-cordova-android-plugins:assembleRelease
+> Task :capacitor-push-notifications:bundleReleaseAar
+> Task :capacitor-app:lintVitalAnalyzeRelease
+> Task :capacitor-push-notifications:mapReleaseSourceSetPaths
+> Task :capacitor-push-notifications:mergeReleaseResources
+> Task :capacitor-browser:lintVitalAnalyzeRelease
+> Task :capacitor-push-notifications:verifyReleaseResources
+> Task :capacitor-push-notifications:assembleRelease
+> Task :capacitor-cordova-android-plugins:lintVitalAnalyzeRelease
+> Task :capacitor-android:lintVitalAnalyzeRelease
+> Task :capacitor-push-notifications:lintVitalAnalyzeRelease
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:l8DexDesugarLibRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+
+[Incubating] Problems report is available at: file:///home/runner/work/rwb-website/rwb-website/android-app/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 4m 1s
+249 actionable tasks: 249 executed
+total 51636
+drwxr-xr-x 3 runner runner     4096 Dec 22 16:40 .
+drwxr-xr-x 3 runner runner     4096 Dec 22 16:40 ..
+-rw-r--r-- 1 runner runner 52857509 Dec 22 16:40 app-release-unsigned.apk
+drwxr-xr-x 4 runner runner     4096 Dec 22 16:40 baselineProfiles
+-rw-r--r-- 1 runner runner      734 Dec 22 16:40 output-metadata.json
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :capacitor-android:preBuild UP-TO-DATE
+> Task :capacitor-android:preReleaseBuild UP-TO-DATE
+> Task :capacitor-app:preBuild UP-TO-DATE
+> Task :capacitor-app:preReleaseBuild UP-TO-DATE
+> Task :capacitor-browser:preBuild UP-TO-DATE
+> Task :capacitor-browser:preReleaseBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preReleaseBuild UP-TO-DATE
+> Task :capacitor-push-notifications:preBuild UP-TO-DATE
+> Task :capacitor-push-notifications:preReleaseBuild UP-TO-DATE
+> Task :app:buildReleasePreBundle
+[Incubating] Problems report is available at: file:///home/runner/work/rwb-website/rwb-website/android-app/android/build/reports/problems/problems-report.html
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+BUILD SUCCESSFUL in 22s
+## com.google.android.libraries.navigation.NavigationViewForAuto
+Compiled from "PG"
+public final class com.google.android.libraries.navigation.NavigationViewForAuto extends android.widget.FrameLayout {
+  public com.google.android.libraries.navigation.NavigationViewForAuto(android.content.Context);
+  public com.google.android.libraries.navigation.NavigationViewForAuto(android.content.Context, com.google.android.gms.maps.GoogleMapOptions);
+  public com.google.android.libraries.navigation.NavigationViewForAuto(android.content.Context, android.util.AttributeSet);
+  public com.google.android.libraries.navigation.NavigationViewForAuto(android.content.Context, android.util.AttributeSet, com.google.android.gms.maps.GoogleMapOptions);
+  public com.google.android.libraries.navigation.NavigationViewForAuto(android.content.Context, android.util.AttributeSet, int);
+  public com.google.android.libraries.navigation.NavigationViewForAuto(android.content.Context, android.util.AttributeSet, int, com.google.android.gms.maps.GoogleMapOptions);
+  public void onCreate(android.os.Bundle);
+  public void addView(android.view.View);
+  public void addView(android.view.View, int);
+  public void addView(android.view.View, android.view.ViewGroup$LayoutParams);
+  public void addView(android.view.View, int, int);
+  public void addView(android.view.View, int, android.view.ViewGroup$LayoutParams);
+  public void onStart();
+  public void onResume();
+  public void onPause();
+  public void onStop();
+  public void onDestroy();
+  public void onSaveInstanceState(android.os.Bundle);
+  public void onConfigurationChanged(android.content.res.Configuration);
+  public void onTrimMemory(int);
+  public void getMapAsync(com.google.android.gms.maps.OnMapReadyCallback);
+  final synchronized void a(com.google.android.libraries.navigation.internal.abi.c);
+  public final void b(android.view.View);
+  public final void c(android.view.View, int, android.view.ViewGroup$LayoutParams);
+  public final void d(android.view.View, int, int);
+  public final void e(android.view.View, android.view.ViewGroup$LayoutParams);
+  public final void f(android.view.View, int);
+  public final void g(android.view.View);
+}
+## com.google.android.libraries.navigation.Simulator
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Simulator {
+  public abstract void setUserLocation(com.google.android.gms.maps.model.LatLng);
+  public abstract void unsetUserLocation();
+  public abstract void simulateLocationsAlongExistingRoute();
+  public abstract void simulateLocationsAlongExistingRoute(com.google.android.libraries.navigation.SimulationOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> simulateLocationsAlongNewRoute(java.util.List<com.google.android.libraries.navigation.Waypoint>);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> simulateLocationsAlongNewRoute(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.RoutingOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> simulateLocationsAlongNewRoute(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.RoutingOptions, com.google.android.libraries.navigation.SimulationOptions);
+  public abstract void pause();
+  public abstract void resume();
+  public abstract void showDummyTrafficPrompt();
+  public abstract void hideDummyTrafficPrompt();
+}
+## com.google.android.libraries.navigation.SimulationOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.SimulationOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.SimulationOptions> CREATOR;
+  public com.google.android.libraries.navigation.SimulationOptions(float);
+  public com.google.android.libraries.navigation.SimulationOptions();
+  public com.google.android.libraries.navigation.SimulationOptions speedMultiplier(float);
+  public float getSpeedMultiplier();
+  public final void writeToParcel(android.os.Parcel, int);
+  static {};
+}
+## com.google.android.libraries.navigation.Navigator
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator {
+  public static final int MAX_TRANSACTION_ID_LENGTH = 64;
+  public static final int MAX_NUM_TRANSACTION_IDS = 100;
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestination(com.google.android.libraries.navigation.Waypoint);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestination(com.google.android.libraries.navigation.Waypoint, com.google.android.libraries.navigation.RoutingOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestination(com.google.android.libraries.navigation.Waypoint, com.google.android.libraries.navigation.RoutingOptions, com.google.android.libraries.navigation.DisplayOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.RoutingOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.RoutingOptions, com.google.android.libraries.navigation.DisplayOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.CustomRoutesOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.CustomRoutesOptions, com.google.android.libraries.navigation.DisplayOptions);
+  public abstract com.google.android.libraries.navigation.Waypoint continueToNextDestination();
+  public abstract void clearDestinations();
+  public abstract void startGuidance();
+  public abstract void stopGuidance();
+  public abstract boolean isGuidanceRunning();
+  public abstract void setAudioGuidance(int);
+  public abstract void setAudioGuidanceSettings(com.google.android.libraries.navigation.AudioGuidanceSettings);
+  public abstract void setHeadsUpNotificationEnabled(boolean);
+  public abstract void addArrivalListener(com.google.android.libraries.navigation.Navigator$ArrivalListener);
+  public abstract void removeArrivalListener(com.google.android.libraries.navigation.Navigator$ArrivalListener);
+  public abstract void addRouteChangedListener(com.google.android.libraries.navigation.Navigator$RouteChangedListener);
+  public abstract void removeRouteChangedListener(com.google.android.libraries.navigation.Navigator$RouteChangedListener);
+  public abstract void addRemainingTimeOrDistanceChangedListener(int, int, com.google.android.libraries.navigation.Navigator$RemainingTimeOrDistanceChangedListener);
+  public abstract void removeRemainingTimeOrDistanceChangedListener(com.google.android.libraries.navigation.Navigator$RemainingTimeOrDistanceChangedListener);
+  public abstract void addReroutingListener(com.google.android.libraries.navigation.Navigator$ReroutingListener);
+  public abstract void removeReroutingListener(com.google.android.libraries.navigation.Navigator$ReroutingListener);
+  public abstract void addTrafficUpdatedListener(com.google.android.libraries.navigation.Navigator$TrafficUpdatedListener);
+  public abstract void removeTrafficUpdatedListener(com.google.android.libraries.navigation.Navigator$TrafficUpdatedListener);
+  public abstract void addNavigationSessionListener(com.google.android.libraries.navigation.Navigator$NavigationSessionListener);
+  public abstract void removeNavigationSessionListener(com.google.android.libraries.navigation.Navigator$NavigationSessionListener);
+  public abstract void setLicensePlateRestrictionInfo(int, java.lang.String);
+  public abstract void clearLicensePlateRestrictionInfo();
+  public abstract java.util.List<com.google.android.gms.maps.model.LatLng> getTraveledRoute();
+  public abstract com.google.android.libraries.navigation.RouteSegment getCurrentRouteSegment();
+  public abstract java.util.List<com.google.android.libraries.navigation.RouteSegment> getRouteSegments();
+  public abstract com.google.android.libraries.navigation.TimeAndDistance getCurrentTimeAndDistance();
+  public abstract java.util.List<com.google.android.libraries.navigation.TimeAndDistance> getTimeAndDistanceList();
+  public abstract com.google.android.libraries.navigation.Simulator getSimulator();
+  public abstract void cleanup();
+  public abstract void setSpeedingListener(com.google.android.libraries.navigation.SpeedingListener);
+  public abstract void setSpeedAlertOptions(com.google.android.libraries.navigation.SpeedAlertOptions);
+  public abstract void setTransactionIds(java.util.List<java.lang.String>) throws com.google.android.libraries.navigation.NavigationTransactionRecorder$TransactionException;
+  public abstract void setTaskRemovedBehavior(int);
+  public abstract boolean registerServiceForNavUpdates(java.lang.String, java.lang.String, int);
+  public abstract boolean registerServiceForNavUpdates(java.lang.String, java.lang.String, com.google.android.libraries.navigation.NavigationUpdatesOptions);
+  public abstract boolean unregisterServiceForNavUpdates();
+  public abstract void a(android.content.Intent);
+}
+## com.google.android.libraries.navigation.Navigator
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.Navigator {
+  public static final int MAX_TRANSACTION_ID_LENGTH = 64;
+  public static final int MAX_NUM_TRANSACTION_IDS = 100;
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestination(com.google.android.libraries.navigation.Waypoint);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestination(com.google.android.libraries.navigation.Waypoint, com.google.android.libraries.navigation.RoutingOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestination(com.google.android.libraries.navigation.Waypoint, com.google.android.libraries.navigation.RoutingOptions, com.google.android.libraries.navigation.DisplayOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.RoutingOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.RoutingOptions, com.google.android.libraries.navigation.DisplayOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.CustomRoutesOptions);
+  public abstract com.google.android.libraries.navigation.ListenableResultFuture<com.google.android.libraries.navigation.Navigator$RouteStatus> setDestinations(java.util.List<com.google.android.libraries.navigation.Waypoint>, com.google.android.libraries.navigation.CustomRoutesOptions, com.google.android.libraries.navigation.DisplayOptions);
+  public abstract com.google.android.libraries.navigation.Waypoint continueToNextDestination();
+  public abstract void clearDestinations();
+  public abstract void startGuidance();
+  public abstract void stopGuidance();
+  public abstract boolean isGuidanceRunning();
+  public abstract void setAudioGuidance(int);
+  public abstract void setAudioGuidanceSettings(com.google.android.libraries.navigation.AudioGuidanceSettings);
+  public abstract void setHeadsUpNotificationEnabled(boolean);
+  public abstract void addArrivalListener(com.google.android.libraries.navigation.Navigator$ArrivalListener);
+  public abstract void removeArrivalListener(com.google.android.libraries.navigation.Navigator$ArrivalListener);
+  public abstract void addRouteChangedListener(com.google.android.libraries.navigation.Navigator$RouteChangedListener);
+  public abstract void removeRouteChangedListener(com.google.android.libraries.navigation.Navigator$RouteChangedListener);
+  public abstract void addRemainingTimeOrDistanceChangedListener(int, int, com.google.android.libraries.navigation.Navigator$RemainingTimeOrDistanceChangedListener);
+  public abstract void removeRemainingTimeOrDistanceChangedListener(com.google.android.libraries.navigation.Navigator$RemainingTimeOrDistanceChangedListener);
+  public abstract void addReroutingListener(com.google.android.libraries.navigation.Navigator$ReroutingListener);
+  public abstract void removeReroutingListener(com.google.android.libraries.navigation.Navigator$ReroutingListener);
+  public abstract void addTrafficUpdatedListener(com.google.android.libraries.navigation.Navigator$TrafficUpdatedListener);
+  public abstract void removeTrafficUpdatedListener(com.google.android.libraries.navigation.Navigator$TrafficUpdatedListener);
+  public abstract void addNavigationSessionListener(com.google.android.libraries.navigation.Navigator$NavigationSessionListener);
+  public abstract void removeNavigationSessionListener(com.google.android.libraries.navigation.Navigator$NavigationSessionListener);
+  public abstract void setLicensePlateRestrictionInfo(int, java.lang.String);
+  public abstract void clearLicensePlateRestrictionInfo();
+  public abstract java.util.List<com.google.android.gms.maps.model.LatLng> getTraveledRoute();
+  public abstract com.google.android.libraries.navigation.RouteSegment getCurrentRouteSegment();
+  public abstract java.util.List<com.google.android.libraries.navigation.RouteSegment> getRouteSegments();
+  public abstract com.google.android.libraries.navigation.TimeAndDistance getCurrentTimeAndDistance();
+  public abstract java.util.List<com.google.android.libraries.navigation.TimeAndDistance> getTimeAndDistanceList();
+  public abstract com.google.android.libraries.navigation.Simulator getSimulator();
+  public abstract void cleanup();
+  public abstract void setSpeedingListener(com.google.android.libraries.navigation.SpeedingListener);
+  public abstract void setSpeedAlertOptions(com.google.android.libraries.navigation.SpeedAlertOptions);
+  public abstract void setTransactionIds(java.util.List<java.lang.String>) throws com.google.android.libraries.navigation.NavigationTransactionRecorder$TransactionException;
+  public abstract void setTaskRemovedBehavior(int);
+  public abstract boolean registerServiceForNavUpdates(java.lang.String, java.lang.String, int);
+  public abstract boolean registerServiceForNavUpdates(java.lang.String, java.lang.String, com.google.android.libraries.navigation.NavigationUpdatesOptions);
+  public abstract boolean unregisterServiceForNavUpdates();
+  public abstract void a(android.content.Intent);
+}
+## com.google.android.libraries.navigation.RoutingOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.RoutingOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.RoutingOptions> CREATOR;
+  public int a;
+  public com.google.android.libraries.navigation.RoutingOptions targetDistancesMeters(java.util.List<java.lang.Integer>);
+  public com.google.android.libraries.navigation.RoutingOptions(java.util.List, int, int, boolean, boolean, boolean, long, int);
+  public com.google.android.libraries.navigation.RoutingOptions();
+  public com.google.android.libraries.navigation.RoutingOptions travelMode(int);
+  public com.google.android.libraries.navigation.RoutingOptions routingStrategy(int);
+  public com.google.android.libraries.navigation.RoutingOptions avoidTolls(boolean);
+  public com.google.android.libraries.navigation.RoutingOptions avoidFerries(boolean);
+  public com.google.android.libraries.navigation.RoutingOptions avoidHighways(boolean);
+  public com.google.android.libraries.navigation.RoutingOptions locationTimeoutMs(long);
+  public com.google.android.libraries.navigation.RoutingOptions alternateRoutesStrategy(com.google.android.libraries.navigation.AlternateRoutesStrategy);
+  public int getTravelMode();
+  public int getRoutingStrategy();
+  public java.util.List<java.lang.Integer> getTargetDistancesMeters();
+  public boolean getAvoidTolls();
+  public boolean getAvoidFerries();
+  public boolean getAvoidHighways();
+  public long getLocationTimeoutMs();
+  public com.google.android.libraries.navigation.AlternateRoutesStrategy getAlternateRoutesStrategy();
+  public final void writeToParcel(android.os.Parcel, int);
+  static {};
+}
+## com.google.android.libraries.navigation.RouteSegment
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.RouteSegment {
+  public abstract com.google.android.libraries.navigation.Waypoint getDestinationWaypoint();
+  public abstract com.google.android.gms.maps.model.LatLng getDestinationLatLng();
+  public abstract java.util.List<com.google.android.gms.maps.model.LatLng> getLatLngs();
+  public abstract com.google.android.libraries.navigation.NavigationTrafficData getTrafficData();
+}
+## com.google.android.libraries.navigation.ForceNightMode
+Compiled from "PG"
+public interface com.google.android.libraries.navigation.ForceNightMode extends java.lang.annotation.Annotation {
+  public static final int AUTO = 0;
+  public static final int FORCE_DAY = 1;
+  public static final int FORCE_NIGHT = 2;
+}
+## com.google.android.libraries.navigation.NavigationUpdatesOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.NavigationUpdatesOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.NavigationUpdatesOptions> CREATOR;
+  public final float a;
+  public com.google.android.libraries.navigation.NavigationUpdatesOptions(com.google.android.libraries.navigation.NavigationUpdatesOptions$Builder);
+  public com.google.android.libraries.navigation.NavigationUpdatesOptions(int, int, float);
+  public int numNextStepsToPreview();
+  public int generatedStepImagesType();
+  public android.util.DisplayMetrics displayMetrics();
+  public static com.google.android.libraries.navigation.NavigationUpdatesOptions$Builder builder();
+  public final void writeToParcel(android.os.Parcel, int);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  static {};
+}
+## com.google.android.libraries.navigation.NavigationUpdatesOptions
+Compiled from "PG"
+public class com.google.android.libraries.navigation.NavigationUpdatesOptions extends com.google.android.libraries.navigation.internal.nf.a {
+  public static final android.os.Parcelable$Creator<com.google.android.libraries.navigation.NavigationUpdatesOptions> CREATOR;
+  public final float a;
+  public com.google.android.libraries.navigation.NavigationUpdatesOptions(com.google.android.libraries.navigation.NavigationUpdatesOptions$Builder);
+  public com.google.android.libraries.navigation.NavigationUpdatesOptions(int, int, float);
+  public int numNextStepsToPreview();
+  public int generatedStepImagesType();
+  public android.util.DisplayMetrics displayMetrics();
+  public static com.google.android.libraries.navigation.NavigationUpdatesOptions$Builder builder();
+  public final void writeToParcel(android.os.Parcel, int);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  static {};
+}
+## com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo
+Compiled from "PG"
+public class com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo {
+  public int getManeuver();
+  public java.lang.String getFullRoadName();
+  public java.lang.String getSimpleRoadName();
+  public java.lang.String getFullInstructionText();
+  public java.lang.String getExitNumber();
+  public int getDrivingSide();
+  public java.lang.Integer getRoundaboutTurnNumber();
+  public java.lang.Integer getStepNumber();
+  public java.lang.Integer getDistanceFromPrevStepMeters();
+  public java.lang.Integer getTimeFromPrevStepSeconds();
+  public java.util.List<com.google.android.libraries.mapsplatform.turnbyturn.model.Lane> getLanes();
+  public android.graphics.Bitmap getManeuverBitmap();
+  public android.graphics.Bitmap getLanesBitmap();
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo(int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.util.List, android.graphics.Bitmap, android.graphics.Bitmap);
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo$Builder toBuilder();
+  public static com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo$Builder builder();
+}
+## com.google.android.libraries.mapsplatform.turnbyturn.model.Lane
+Compiled from "PG"
+public abstract class com.google.android.libraries.mapsplatform.turnbyturn.model.Lane {
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.Lane();
+  public abstract java.util.List<com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection> laneDirections();
+  public static com.google.android.libraries.mapsplatform.turnbyturn.model.Lane$Builder builder();
+}
+## com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection
+Compiled from "PG"
+public abstract class com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection {
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection();
+  public abstract java.lang.Boolean isRecommended();
+  public abstract int laneShape();
+  public static com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection$Builder builder();
+}
+## com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection
+Compiled from "PG"
+public abstract class com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection {
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection();
+  public abstract java.lang.Boolean isRecommended();
+  public abstract int laneShape();
+  public static com.google.android.libraries.mapsplatform.turnbyturn.model.LaneDirection$Builder builder();
+}
+## com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
+Compiled from "PG"
+public class com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo {
+  public int getNavState();
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo getCurrentStep();
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo[] getRemainingSteps();
+  public boolean getRouteChanged();
+  public java.lang.Integer getTimeToCurrentStepSeconds();
+  public java.lang.Integer getDistanceToCurrentStepMeters();
+  public java.lang.Integer getTimeToDestinationSeconds();
+  public java.lang.Integer getDistanceToDestinationMeters();
+  public java.lang.Integer getTimeToNextDestinationSeconds();
+  public java.lang.Integer getDistanceToNextDestinationMeters();
+  public java.lang.Integer getTimeToFinalDestinationSeconds();
+  public java.lang.Integer getDistanceToFinalDestinationMeters();
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo(int, com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo, com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo[], boolean, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.lang.Integer);
+  public static com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo$Builder builder();
+  public com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo$Builder toBuilder();
+}
+## com.google.android.gms.maps.GoogleMap
+Compiled from "PG"
+public final class com.google.android.gms.maps.GoogleMap {
+  public static final int MAP_TYPE_NONE = 0;
+  public static final int MAP_TYPE_NORMAL = 1;
+  public static final int MAP_TYPE_SATELLITE = 2;
+  public static final int MAP_TYPE_TERRAIN = 3;
+  public static final int MAP_TYPE_HYBRID = 4;
+  public static final java.lang.String DEMO_MAP_ID = "demo_map_id";
+  public final com.google.android.gms.maps.model.CameraPosition getCameraPosition();
+  public final float getMaxZoomLevel();
+  public final float getMinZoomLevel();
+  public final void moveCamera(com.google.android.gms.maps.CameraUpdate);
+  public final void animateCamera(com.google.android.gms.maps.CameraUpdate);
+  public final void animateCamera(com.google.android.gms.maps.CameraUpdate, com.google.android.gms.maps.GoogleMap$CancelableCallback);
+  public final void animateCamera(com.google.android.gms.maps.CameraUpdate, int, com.google.android.gms.maps.GoogleMap$CancelableCallback);
+  public final void stopAnimation();
+  public final com.google.android.gms.maps.model.Polyline addPolyline(com.google.android.gms.maps.model.PolylineOptions);
+  public final com.google.android.gms.maps.model.Polygon addPolygon(com.google.android.gms.maps.model.PolygonOptions);
+  public final com.google.android.gms.maps.model.Circle addCircle(com.google.android.gms.maps.model.CircleOptions);
+  public final com.google.android.gms.maps.model.Marker addMarker(com.google.android.gms.maps.model.MarkerOptions);
+  public final com.google.android.gms.maps.model.GroundOverlay addGroundOverlay(com.google.android.gms.maps.model.GroundOverlayOptions);
+  public final com.google.android.gms.maps.model.TileOverlay addTileOverlay(com.google.android.gms.maps.model.TileOverlayOptions);
+  public final void clear();
+  public com.google.android.gms.maps.model.IndoorBuilding getFocusedBuilding();
+  public final void setOnIndoorStateChangeListener(com.google.android.gms.maps.GoogleMap$OnIndoorStateChangeListener);
+  public final int getMapType();
+  public final void setMapType(int);
+  public int getMapColorScheme();
+  public void setMapColorScheme(int);
+  public final boolean isTrafficEnabled();
+  public final void setTrafficEnabled(boolean);
+  public final boolean isTransitEnabled();
+  public final void setTransitEnabled(boolean);
+  public final boolean isIndoorEnabled();
+  public final boolean setIndoorEnabled(boolean);
+  public final boolean isBuildingsEnabled();
+  public final void setBuildingsEnabled(boolean);
+  public final boolean isMyLocationEnabled();
+  public final void setMyLocationEnabled(boolean);
+  public final android.location.Location getMyLocation();
+  public final void setLocationSource(com.google.android.gms.maps.LocationSource);
+  public final com.google.android.gms.maps.UiSettings getUiSettings();
+  public final com.google.android.gms.maps.Projection getProjection();
+  public final void setOnCameraChangeListener(com.google.android.gms.maps.GoogleMap$OnCameraChangeListener);
+  public final void setOnCameraMoveStartedListener(com.google.android.gms.maps.GoogleMap$OnCameraMoveStartedListener);
+  public final void setOnCameraMoveListener(com.google.android.gms.maps.GoogleMap$OnCameraMoveListener);
+  public final void setOnCameraMoveCanceledListener(com.google.android.gms.maps.GoogleMap$OnCameraMoveCanceledListener);
+  public final void setOnCameraIdleListener(com.google.android.gms.maps.GoogleMap$OnCameraIdleListener);
+  public final void setOnMapClickListener(com.google.android.gms.maps.GoogleMap$OnMapClickListener);
+  public final void setOnMapLongClickListener(com.google.android.gms.maps.GoogleMap$OnMapLongClickListener);
+  public final void setOnMarkerClickListener(com.google.android.gms.maps.GoogleMap$OnMarkerClickListener);
+  public final void setOnMarkerDragListener(com.google.android.gms.maps.GoogleMap$OnMarkerDragListener);
+  public final void setOnInfoWindowClickListener(com.google.android.gms.maps.GoogleMap$OnInfoWindowClickListener);
+  public final void setOnInfoWindowLongClickListener(com.google.android.gms.maps.GoogleMap$OnInfoWindowLongClickListener);
+  public final void setOnInfoWindowCloseListener(com.google.android.gms.maps.GoogleMap$OnInfoWindowCloseListener);
+  public final void setInfoWindowAdapter(com.google.android.gms.maps.GoogleMap$InfoWindowAdapter);
+  public final void setOnMyLocationChangeListener(com.google.android.gms.maps.GoogleMap$OnMyLocationChangeListener);
+  public final void setOnMyLocationButtonClickListener(com.google.android.gms.maps.GoogleMap$OnMyLocationButtonClickListener);
+  public final void setOnMyLocationClickListener(com.google.android.gms.maps.GoogleMap$OnMyLocationClickListener);
+  public void setOnMapLoadedCallback(com.google.android.gms.maps.GoogleMap$OnMapLoadedCallback);
+  public final void setOnGroundOverlayClickListener(com.google.android.gms.maps.GoogleMap$OnGroundOverlayClickListener);
+  public final void setOnCircleClickListener(com.google.android.gms.maps.GoogleMap$OnCircleClickListener);
+  public final void setOnPolygonClickListener(com.google.android.gms.maps.GoogleMap$OnPolygonClickListener);
+  public final void setOnPolylineClickListener(com.google.android.gms.maps.GoogleMap$OnPolylineClickListener);
+  public final void snapshot(com.google.android.gms.maps.GoogleMap$SnapshotReadyCallback);
+  public final void snapshot(com.google.android.gms.maps.GoogleMap$SnapshotReadyCallback, android.graphics.Bitmap);
+  public final void setPadding(int, int, int, int);
+  public final void setContentDescription(java.lang.String);
+  public final void setOnPoiClickListener(com.google.android.gms.maps.GoogleMap$OnPoiClickListener);
+  public final void setOnFollowMyLocationCallback(com.google.android.gms.maps.GoogleMap$OnCameraFollowLocationCallback);
+  public void followMyLocation(int);
+  public void followMyLocation(int, com.google.android.gms.maps.model.FollowMyLocationOptions);
+  public boolean isCameraFollowingMyLocation();
+  public boolean setMapStyle(com.google.android.gms.maps.model.MapStyleOptions);
+  public void setMinZoomPreference(float);
+  public void setMaxZoomPreference(float);
+  public void resetMinMaxZoomPreference();
+  public void setLatLngBoundsForCameraTarget(com.google.android.gms.maps.model.LatLngBounds);
+  public com.google.android.gms.maps.model.MapCapabilities getMapCapabilities();
+  public void addOnMapCapabilitiesChangedListener(com.google.android.gms.maps.GoogleMap$OnMapCapabilitiesChangedListener);
+  public void removeOnMapCapabilitiesChangedListener(com.google.android.gms.maps.GoogleMap$OnMapCapabilitiesChangedListener);
+  public com.google.android.gms.maps.model.FeatureLayer getFeatureLayer(com.google.android.gms.maps.model.FeatureLayerOptions);
+  static {};
+  public com.google.android.gms.maps.GoogleMap(com.google.android.gms.maps.internal.n);
+}
+## com.google.android.gms.maps.GoogleMapOptions
+Compiled from "PG"
+public final class com.google.android.gms.maps.GoogleMapOptions extends com.google.android.libraries.navigation.internal.nf.a implements android.os.Parcelable {
+  public static final android.os.Parcelable$Creator<com.google.android.gms.maps.GoogleMapOptions> CREATOR;
+  public com.google.android.gms.maps.GoogleMapOptions();
+  public com.google.android.gms.maps.GoogleMapOptions(byte, byte, int, com.google.android.gms.maps.model.CameraPosition, byte, byte, byte, byte, byte, byte, byte, byte, byte, java.lang.Float, java.lang.Float, com.google.android.gms.maps.model.LatLngBounds, byte, java.lang.Integer, java.lang.String, byte, int);
+  public void writeToParcel(android.os.Parcel, int);
+  public com.google.android.gms.maps.GoogleMapOptions zOrderOnTop(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions useViewLifecycleInFragment(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions mapType(int);
+  public com.google.android.gms.maps.GoogleMapOptions mapColorScheme(int);
+  public com.google.android.gms.maps.GoogleMapOptions camera(com.google.android.gms.maps.model.CameraPosition);
+  public com.google.android.gms.maps.GoogleMapOptions zoomControlsEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions compassEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions scrollGesturesEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions zoomGesturesEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions tiltGesturesEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions rotateGesturesEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions scrollGesturesEnabledDuringRotateOrZoom(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions liteMode(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions mapToolbarEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions ambientEnabled(boolean);
+  public com.google.android.gms.maps.GoogleMapOptions minZoomPreference(float);
+  public com.google.android.gms.maps.GoogleMapOptions maxZoomPreference(float);
+  public com.google.android.gms.maps.GoogleMapOptions mapId(java.lang.String);
+  public com.google.android.gms.maps.GoogleMapOptions backgroundColor(java.lang.Integer);
+  public com.google.android.gms.maps.GoogleMapOptions latLngBoundsForCameraTarget(com.google.android.gms.maps.model.LatLngBounds);
+  public java.lang.Boolean getZOrderOnTop();
+  public java.lang.Boolean getUseViewLifecycleInFragment();
+  public int getMapType();
+  public int getMapColorScheme();
+  public com.google.android.gms.maps.model.CameraPosition getCamera();
+  public java.lang.Boolean getZoomControlsEnabled();
+  public java.lang.Boolean getCompassEnabled();
+  public java.lang.Boolean getScrollGesturesEnabled();
+  public java.lang.Boolean getZoomGesturesEnabled();
+  public java.lang.Boolean getTiltGesturesEnabled();
+  public java.lang.Boolean getRotateGesturesEnabled();
+  public java.lang.Boolean getScrollGesturesEnabledDuringRotateOrZoom();
+  public java.lang.Boolean getLiteMode();
+  public java.lang.Boolean getMapToolbarEnabled();
+  public java.lang.Boolean getAmbientEnabled();
+  public java.lang.Float getMinZoomPreference();
+  public java.lang.Float getMaxZoomPreference();
+  public com.google.android.gms.maps.model.LatLngBounds getLatLngBoundsForCameraTarget();
+  public java.lang.Integer getBackgroundColor();
+  public java.lang.String getMapId();
+  public static com.google.android.gms.maps.GoogleMapOptions createFromAttributes(android.content.Context, android.util.AttributeSet);
+  public java.lang.String toString();
+  static {};
+  public static com.google.android.gms.maps.model.LatLngBounds a(android.content.Context, android.util.AttributeSet);
+  public static com.google.android.gms.maps.model.CameraPosition b(android.content.Context, android.util.AttributeSet);
+}
+## com.google.android.gms.maps.model.MapColorScheme
+Compiled from "PG"
+public interface com.google.android.gms.maps.model.MapColorScheme extends java.lang.annotation.Annotation {
+  public static final int UNKNOWN = -1;
+  public static final int LIGHT = 0;
+  public static final int DARK = 1;
+  public static final int FOLLOW_SYSTEM = 2;
+}
+## androidx.car.app.SurfaceCallback
+Compiled from "SurfaceCallback.java"
+public interface androidx.car.app.SurfaceCallback {
+  public default void onSurfaceAvailable(androidx.car.app.SurfaceContainer);
+  public default void onVisibleAreaChanged(android.graphics.Rect);
+  public default void onStableAreaChanged(android.graphics.Rect);
+  public default void onSurfaceDestroyed(androidx.car.app.SurfaceContainer);
+  public default void onScroll(float, float);
+  public default void onFling(float, float);
+  public default void onScale(float, float, float);
+  public default void onClick(float, float);
+}
+## androidx.car.app.notification.CarAppExtender
+Compiled from "CarAppExtender.java"
+public final class androidx.car.app.notification.CarAppExtender implements androidx.core.app.NotificationCompat$Extender {
+  public androidx.car.app.notification.CarAppExtender(android.app.Notification);
+  androidx.car.app.notification.CarAppExtender(androidx.car.app.notification.CarAppExtender$Builder);
+  public androidx.core.app.NotificationCompat$Builder extend(androidx.core.app.NotificationCompat$Builder);
+  public android.app.Notification$Builder extend(android.app.Notification$Builder);
+  public static boolean isExtended(android.app.Notification);
+  public java.lang.CharSequence getContentTitle();
+  public java.lang.CharSequence getContentText();
+  public int getSmallIcon();
+  public android.graphics.Bitmap getLargeIcon();
+  public android.app.PendingIntent getContentIntent();
+  public android.app.PendingIntent getDeleteIntent();
+  public java.util.List<android.app.Notification$Action> getActions();
+  public int getImportance();
+  public androidx.car.app.model.CarColor getColor();
+  public java.lang.String getChannelId();
+}
+## androidx.car.app.notification.CarNotificationManager
+Compiled from "CarNotificationManager.java"
+public final class androidx.car.app.notification.CarNotificationManager {
+  public static androidx.car.app.notification.CarNotificationManager from(android.content.Context);
+  public void cancel(int);
+  public void cancel(java.lang.String, int);
+  public void cancelAll();
+  public void notify(int, androidx.core.app.NotificationCompat$Builder);
+  public void notify(java.lang.String, int, androidx.core.app.NotificationCompat$Builder);
+  public boolean areNotificationsEnabled();
+  public int getImportance();
+  public void createNotificationChannel(androidx.core.app.NotificationChannelCompat);
+  public void createNotificationChannelGroup(androidx.core.app.NotificationChannelGroupCompat);
+  public void createNotificationChannels(java.util.List<androidx.core.app.NotificationChannelCompat>);
+  public void createNotificationChannelGroups(java.util.List<androidx.core.app.NotificationChannelGroupCompat>);
+  public void deleteNotificationChannel(java.lang.String);
+  public void deleteNotificationChannelGroup(java.lang.String);
+  public void deleteUnlistedNotificationChannels(java.util.Collection<java.lang.String>);
+  public androidx.core.app.NotificationChannelCompat getNotificationChannel(java.lang.String);
+  public androidx.core.app.NotificationChannelCompat getNotificationChannel(java.lang.String, java.lang.String);
+  public androidx.core.app.NotificationChannelGroupCompat getNotificationChannelGroup(java.lang.String);
+  public java.util.List<androidx.core.app.NotificationChannelCompat> getNotificationChannels();
+  public java.util.List<androidx.core.app.NotificationChannelGroupCompat> getNotificationChannelGroups();
+  public static java.util.Set<java.lang.String> getEnabledListenerPackages(android.content.Context);
+  android.app.Notification updateForCar(androidx.core.app.NotificationCompat$Builder);
+  java.lang.Integer getColorInt(androidx.car.app.model.CarColor);
+}
+## androidx.car.app.navigation.model.Trip
+Compiled from "Trip.java"
+public final class androidx.car.app.navigation.model.Trip {
+  public boolean isLoading();
+  public java.util.List<androidx.car.app.navigation.model.Destination> getDestinations();
+  public java.util.List<androidx.car.app.navigation.model.Step> getSteps();
+  public java.util.List<androidx.car.app.navigation.model.TravelEstimate> getDestinationTravelEstimates();
+  public java.util.List<androidx.car.app.navigation.model.TravelEstimate> getStepTravelEstimates();
+  public androidx.car.app.model.CarText getCurrentRoad();
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  androidx.car.app.navigation.model.Trip(androidx.car.app.navigation.model.Trip$Builder);
+}
+## androidx.car.app.navigation.model.Step
+Compiled from "Step.java"
+public final class androidx.car.app.navigation.model.Step {
+  public androidx.car.app.navigation.model.Maneuver getManeuver();
+  public java.util.List<androidx.car.app.navigation.model.Lane> getLanes();
+  public androidx.car.app.model.CarIcon getLanesImage();
+  public androidx.car.app.model.CarText getCue();
+  public androidx.car.app.model.CarText getRoad();
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  androidx.car.app.navigation.model.Step(androidx.car.app.navigation.model.Maneuver, java.util.List<androidx.car.app.navigation.model.Lane>, androidx.car.app.model.CarIcon, androidx.car.app.model.CarText, androidx.car.app.model.CarText);
+}
+## androidx.car.app.navigation.model.LaneDirection
+Compiled from "LaneDirection.java"
+public final class androidx.car.app.navigation.model.LaneDirection {
+  public static final int SHAPE_UNKNOWN = 1;
+  public static final int SHAPE_STRAIGHT = 2;
+  public static final int SHAPE_SLIGHT_LEFT = 3;
+  public static final int SHAPE_SLIGHT_RIGHT = 4;
+  public static final int SHAPE_NORMAL_LEFT = 5;
+  public static final int SHAPE_NORMAL_RIGHT = 6;
+  public static final int SHAPE_SHARP_LEFT = 7;
+  public static final int SHAPE_SHARP_RIGHT = 8;
+  public static final int SHAPE_U_TURN_LEFT = 9;
+  public static final int SHAPE_U_TURN_RIGHT = 10;
+  public static androidx.car.app.navigation.model.LaneDirection create(int, boolean);
+  public int getShape();
+  public boolean isRecommended();
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+## androidx.car.app.navigation.NavigationManager
+Compiled from "NavigationManager.java"
+public class androidx.car.app.navigation.NavigationManager implements androidx.car.app.managers.Manager {
+  public void updateTrip(androidx.car.app.navigation.model.Trip);
+  public void setNavigationManagerCallback(androidx.car.app.navigation.NavigationManagerCallback);
+  public void setNavigationManagerCallback(java.util.concurrent.Executor, androidx.car.app.navigation.NavigationManagerCallback);
+  public void clearNavigationManagerCallback();
+  public void navigationStarted();
+  public void navigationEnded();
+  public static androidx.car.app.navigation.NavigationManager create(androidx.car.app.CarContext, androidx.car.app.HostDispatcher, androidx.lifecycle.Lifecycle);
+  public androidx.car.app.navigation.INavigationManager$Stub getIInterface();
+  public void onStopNavigation();
+  public void onAutoDriveEnabled();
+  protected androidx.car.app.navigation.NavigationManager(androidx.car.app.CarContext, androidx.car.app.HostDispatcher, androidx.lifecycle.Lifecycle);
+}
+      451  1980-01-01 00:00   com/google/android/gms/maps/model/MapColorScheme.class
+      825  1980-01-01 00:00   com/google/android/libraries/mapsplatform/turnbyturn/model/LaneDirection$LaneShape.class
+      288  1980-01-01 00:00   com/google/android/libraries/navigation/Navigator$RouteChangedListener.class
+DEX: 3 files, 12.6 MB uncompressed (Play alerts on R8 only from 10 MB)
+EDGE-TO-EDGE deprecated calls:
+  layoutInDisplayCutoutMode: 1 place(s)
+      androidx.activity.EdgeToEdgeApi28$$ExternalSyntheticApiModelOutline0.h
+  setNavigationBarColor: 4 place(s)
+      androidx.activity.EdgeToEdgeApi23.B
+      androidx.activity.EdgeToEdgeApi26.B
+      androidx.activity.EdgeToEdgeApi29.B
+      com.google.android.material.datepicker.MaterialDatePicker.B
+  setStatusBarColor: 4 place(s)
+      androidx.activity.EdgeToEdgeApi23.B
+      androidx.activity.EdgeToEdgeApi26.B
+      androidx.activity.EdgeToEdgeApi29.B
+      com.google.android.material.datepicker.MaterialDatePicker.B
+  (sanity: 544 calls to android.view.Window found in the DEX)
+  (sanity: 1324 styles read)
+EDGE-TO-EDGE theme attributes in resources: none
+R8: classes that kept their real name, by package (kept / all):
+    505 / 10144  com.google.android.libraries
+    108 /   181  androidx.car.app.model
+     56 /    69  androidx.credentials.playservices.controllers
+     44 /   139  com.google.android.apps
+     42 /   221  com.google.android.material
+     32 /    32  org.chromium.net.httpflags
+     31 /    56  androidx.car.app.navigation
+     25 /   618  com.google.android.gms
+     18 /    24  android.support.v4.media
+     15 /    25  androidx.car.app.hardware
+     14 /    20  androidx.car.app.media
+      8 /    14  androidx.car.app.messaging
+      6 /    16  androidx.car.app.serialization
+      6 /     9  androidx.car.app.suggestion
+      4 /     6  androidx.car.app.constraints
+      4 /   139  com.google.android.datatransport
+      4 /    50  com.google.firebase.messaging
+      3 /    34  androidx.appcompat.view.menu
+      3 /    16  androidx.car.app.utils
+      3 /     3  androidx.window.extensions.core
+      3 /    31  com.google.firebase.installations
+      3 /    54  org.chromium.net.impl
+      2 /     7  androidx.core.graphics.drawable
+      2 /   179  com.bumptech.glide.load
+      2 /     5  com.capacitorjs.plugins.browser
+      2 /    22  com.google.firebase.components
+      2 /     7  org.apache.cordova.engine
+      1 /     1  android.app.AppComponentFactory
+      1 /     1  android.graphics.ImageDecoder$OnHeaderDecodedListener
+      1 /     1  android.graphics.ImageDecoder$OnPartialImageListener
+  overall 1376 / 16356 classes keep their names
+AAB BUNDLE-METADATA/com.android.tools/r8.json :
+{
+ "options": {
+  "hasObfuscationDictionary": false,
+  "hasClassObfuscationDictionary": false,
+  "hasPackageObfuscationDictionary": false,
+  "keepAttributes": {
+   "isAnnotationDefaultKept": true,
+   "isEnclosingMethodKept": true,
+   "isExceptionsKept": false,
+   "isInnerClassesKept": true,
+   "isLocalVariableTableKept": false,
+   "isLocalVariableTypeTableKept": false,
+   "isMethodParametersKept": false,
+   "isPermittedSubclassesKept": false,
+   "isRuntimeInvisibleAnnotationsKept": true,
+   "isRuntimeInvisibleParameterAnnotationsKept": true,
+   "isRuntimeInvisibleTypeAnnotationsKept": true,
+   "isRuntimeVisibleAnnotationsKept": true,
+   "isRuntimeVisibleParameterAnnotationsKept": true,
+   "isRuntimeVisibleTypeAnnotationsKept": true,
+   "isSignatureKept": true,
+   "isSourceDebugExtensionKept": false,
+   "isSourceDirKept": false,
+   "isSourceFileKept": true,
+   "isStackMapTableKept": false
+  },
+  "isAccessModificationEnabled": true,
+  "isFlattenPackageHierarchyEnabled": false,
+  "isObfuscationEnabled": true,
+  "isOptimizationsEnabled": true,
+  "isProGuardCompatibilityModeEnabled": false,
+  "isProtoLiteOptimizationEnabled": false,
+  "isRepackageClassesEnabled": false,
+  "isShrinkingEnabled": true,
+  "apiModeling": {},
+  "libraryDesugaring": {
+   "identifier": "com.tools.android:desugar_jdk_libs_configuration_nio:2.1.5"
+  },
+  "minApiLevel": "24",
+  "isDebugModeEnabled": false
+ },
+ "baselineProfileRewriting": {},
+ "dexFiles": [
+  {
+   "checksum": "30ec32177de84ead3acb453e7bd6f60e8383b71e387e1fe24d5570f250cf3075",
+   "startup": false
+  },
+  {
+   "checksum": "5c9ad5e90cfe6b838539211775feb6350149ed512212aaae32487b33e1aaa048",
+   "startup": false
+  }
+ ],
+ "stats": {
+  "noObfuscationPercentage": 16.87,
+  "noOptimizationPercentage": 14.09,
+  "noShrinkingPercentage": 13.44
+ },
+ "version": "8.13.19"
+}
+--- package-wide keep rules in the final R8 setup:
+305:-keep class androidx.credentials.playservices.** { *; }
+333:-keep class androidx.car.app.** extends android.os.IInterface { *; }
+396:-keepclassmembers class com.google.android.apps.gmm.offline.** {
+399:-keepclassmembers class com.google.android.apps.gmm.location.navigation.** {
+402:-keepclassmembers class com.google.android.libraries.geo.navcore.** {
+405:-keepclassmembers class com.google.android.libraries.geo.mapcore.internal.label.jni.** {
+408:-keepclassmembers class com.google.android.libraries.geo.mapcore.geoxp.jni.** {
+411:-keepclassmembers class com.google.android.apps.navigation.ui.camera.** {
+430:-keepclassmembers class com.google.android.apps.gmm.** extends android.view.View {
+443:-keepclassmembers class com.google.android.libraries.geo.mapcore.** extends android.view.View {
+456:-keepclassmembers class com.google.android.libraries.geo.navcore.** extends android.view.View {
+461:-keepclassmembers class com.google.android.libraries.curvular.** extends android.view.View {
+476:-keep class android.arch.lifecycle.** { *; }
+477:-keep class androidx.lifecycle.** { *; }
+531:-keep public class android.support.v7.** extends android.support.v7.preference.Preference {
+575:-keep class androidx.car.app.** extends android.os.IInterface { *; }
+581:-keep class org.jni_zero.** { *; }
+598:-keep class org.chromium.net.httpflags.** { *; }
+2232:-keep @interface com.getcapacitor.annotation.** { *; }
+2466:-keep class android.support.v4.media.** implements android.os.Parcelable {
+2471:-keep class androidx.media.** implements android.os.Parcelable {
+2690:-keepclassmembers class ** {
+2796:-keepclassmembers class kotlinx.coroutines.** {
+2962:-keep public class android.support.**Parcelizer { *; }
+2963:-keep public class androidx.**Parcelizer { *; }
+16 KB check: OK   x86_64/libdatastore_shared_counter.so
+16 KB check: OK   x86_64/libgmm-jni.so
+16 KB check: all native libraries support 16 KB pages
+result: success run 35 commit f7da5df4bccd19b6fb370632732d6b2afff687f7
