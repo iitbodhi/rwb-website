@@ -13,7 +13,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
   <nav aria-label="Main">${rides}${crew}${app}${garage}${gear}${merch}</nav><a href="join/" class="btn join-link">Join RWB</a></header>`);
     document.querySelector('main').id = 'main';
     document.body.insertAdjacentHTML('beforeend', `
-<div class="tyre" style="--a:var(--mist);--b:var(--tar)" aria-hidden="true"></div>
 <footer class="ft">
   <p class="bye" lang="bn">দেখা হবে রাস্তায়</p><p class="bye-en">See you on the road.</p>
   <div class="ft-in">
@@ -24,15 +23,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
   <p class="fine">© ${new Date().getFullYear()} Ronin Warriors of Bengal. A riders’ community, not affiliated with TVS Motor Company.</p>
 </footer>
 <nav class="dock" aria-label="Quick menu">${rides}${crew}${app}${gear}<button type="button" id="more" aria-expanded="false" aria-controls="menu">Menu</button></nav>
-<dialog id="menu" aria-label="Menu"><div class="sign">${link('index.html', 'Home', 'home')}${rides}${crew}${app}${garage}${gear}${merch}<a href="join/" class="join-link">Join RWB</a></div><button type="button" class="btn" id="menu-x">Close menu</button></dialog>
+<dialog id="menu" aria-label="Menu"><div class="menu-in">${link('index.html', 'Home', 'home')}${rides}${crew}${app}${garage}${gear}${merch}<a href="join/" class="join-link">Join RWB</a></div><button type="button" class="btn" id="menu-x">Close menu</button></dialog>
 <dialog id="dialog" aria-label="Details"><button class="dialog-close" aria-label="Close">Close</button><div id="dialog-body"></div></dialog>`);
-    /* the footer's tyre starts from the colour of the page's last section */
-    const last = [...document.querySelectorAll('main > .field')].pop(), t = document.querySelector('.ft').previousElementSibling;
-    if (here !== 'home') t.style.setProperty('--a', last ? getComputedStyle(last).backgroundColor : '#fff'); else t.style.setProperty('--a', 'var(--night)');
-    /* every .tyre is a wheel that rolls across the page as you scroll, laying the next colour behind it */
-    const kn = Array.from({ length: 36 }, (_, i) => `<path d="M${i % 2 ? 48 : 52} 1.5h9l1.5 7h-11z" transform="rotate(${i * 10} 50 50)"/>`).join(''), sp = Array.from({ length: 9 }, (_, i) => `<path d="M47.6 44 46 20h3.4L50 43zM52.4 44 54 20h-3.4L50 43z" transform="rotate(${i * 40} 50 50)"/>`).join('');
-    const svg = `<svg viewBox="0 0 100 100"><g fill="#121315"><circle cx="50" cy="50" r="46"/>${kn}</g><circle cx="50" cy="50" r="33" fill="#2b2e34"/><circle cx="50" cy="50" r="31.5" fill="none" stroke="#d3a13b" stroke-width="3.4"/><g fill="#d3a13b">${sp}</g><circle cx="50" cy="50" r="16" fill="none" stroke="#aeb4ba" stroke-width="3" stroke-dasharray="4 1.6"/><circle cx="50" cy="50" r="7" fill="#121315"/><circle cx="50" cy="50" r="2.6" fill="#aeb4ba"/></svg>`;
-    document.querySelectorAll('.tyre').forEach(x => x.innerHTML = `<i></i><span>${svg}</span>`);
 })();
 
 $$('.join-link').forEach(a => a.href = CONFIG.JOIN_FORM_URL);
@@ -109,14 +101,10 @@ function loadMotomart(kind) {
 }
 const inr = n => '₹' + Number(n).toLocaleString('en-IN');
 
-/* Big words on the page roll in letter by letter on opening (.roll-in) */
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('.roll-in').forEach(h => { const t = h.textContent; h.setAttribute('aria-label', t); let k = 0;
-    h.innerHTML = t.split(' ').map(w => `<span class="wd" aria-hidden="true">${[...w].map(c => `<i style="--k:${k++}">${esc(c)}</i>`).join('')}</span>`).join(' '); });
-
 /* Members: the live count from the RWB App (rounded down to the nearest 10 with +, e.g. 605 → 600) */
 if ($('[data-members]')) fetch(CONFIG.APP_SUPABASE_URL + '/rest/v1/rpc/public_member_count', { method: 'POST', headers: { apikey: CONFIG.APP_SUPABASE_KEY, Authorization: 'Bearer ' + CONFIG.APP_SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' })
     .then(r => r.ok ? r.json() : Promise.reject()).then(n => { n = +n; if (!(n > 0)) return;
-        $$('[data-members]').forEach(e => e.textContent = (e.closest('.kmstone') ? Math.floor(n / 10) * 10 : n).toLocaleString('en-IN')); }).catch(() => {});
+        $$('[data-members]').forEach(e => e.textContent = (e.closest('.stats') ? Math.floor(n / 10) * 10 : n).toLocaleString('en-IN')); }).catch(() => {});
 
 /* always the newest RWB app build: a fresh ?v= at the moment of the tap, so no cache hands out an older copy */
 document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("a[href*=\"RWB-App.apk\"]"); if (a) a.href = a.href.split("?")[0] + "?v=" + Date.now(); }, true);

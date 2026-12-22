@@ -5,42 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The crew · Ronin Warriors of Bengal</title>
 <meta name="description" content="Meet the admins and co-ordinators who run Ronin Warriors of Bengal.">
-<meta name="theme-color" content="#ffc21a">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="The crew · Ronin Warriors of Bengal">
 <meta property="og:description" content="Meet the admins and co-ordinators who run Ronin Warriors of Bengal.">
 <meta property="og:image" content="https://roninwb.in/assets/logo.png">
 <link rel="icon" href="assets/favicon.png">
-<link rel="preload" href="assets/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <script>addEventListener('pagereveal',function(e){var a=window.navigation&&navigation.activation;if(e.viewTransition&&a&&a.from&&a.navigationType==='traverse'&&a.entry.index<a.from.index)e.viewTransition.types.add('back')})</script>
+<script type="module" src="js/stage.js"></script>
 </head>
 <body data-page="crew">
 <main>
-<section class="field yellow top-field">
-  <div class="wrap">
-    <h1 class="mega roll-in">Crew</h1>
-    <p class="lede"><span data-members>600</span> riders, one brotherhood born from the open road and the spirit of Bengal. Our heart beats with the TVS Ronin 225, and riders of other machines ride with us too. These fifteen keep it rolling.</p>
-  </div>
+<section class="head ">
+  <canvas id="stage" data-object="helmet" aria-hidden="true"></canvas>
+  <div class="wrap"><h1 class="mega">Crew</h1><div class="under"><p class="lede"><span data-members>605</span> riders, one brotherhood born from the open road and the spirit of Bengal. These fifteen keep it rolling.</p></div></div>
 </section>
-<section class="wheel" id="wheel" aria-label="Admins and co-ordinators">
-  <div class="wheel-stage">
-    <div class="wheel-jump" id="wheel-jump"><button type="button" data-to="admin" aria-pressed="true">Admins</button><button type="button" data-to="coordinator" aria-pressed="false">Co-ordinators</button></div>
-    <div class="wheel-hub" id="hub"></div>
-    <div class="wheel-text" id="wheel-text" aria-live="polite"></div>
-  </div>
-</section>
-<div class="tyre" style="--a:var(--yellow);--b:var(--white)" aria-hidden="true"></div>
-<section class="field white">
-  <div class="wrap"><h2 class="huge roll">What we’ve done together</h2></div>
-  <div class="stones">
-    <div class="kmstone"><b><span data-members>600</span>+</b><span>members</span></div>
-    <div class="kmstone"><b>200</b><span>rides done</span></div>
-    <div class="kmstone"><b>1 lakh</b><span>km ridden</span></div>
-    <div class="kmstone"><b>20+</b><span>service centres</span></div>
-    <div class="kmstone"><b>15</b><span>service camps</span></div>
-  </div>
-  <div class="wrap"><a class="btn join-link" href="join/">Join RWB</a></div>
-</section>
+<section class="wheel" id="wheel" aria-label="Admins and co-ordinators"><div class="wheel-stage">
+  <div class="wheel-jump" id="wheel-jump"><button type="button" data-to="admin" aria-pressed="true">Admins</button><button type="button" data-to="coordinator" aria-pressed="false">Co-ordinators</button></div>
+  <div class="wheel-hub" id="hub"></div><div class="wheel-text" id="wheel-text" aria-live="polite"></div>
+</div></section>
+<section class="sec topo"><div class="wrap"><h2 class="big">On the road since 2023</h2><dl class="stats"><div><dt>members</dt><dd><span data-members>600</span><i>+</i></dd></div><div><dt>rides done</dt><dd>200<i>+</i></dd></div><div><dt>kilometres ridden</dt><dd>1 lakh</dd></div><div><dt>service centres</dt><dd>20<i>+</i></dd></div><div><dt>service camps</dt><dd>15<i>+</i></dd></div></dl><a class="btn join-link" href="join/">Join RWB</a></div></section>
 </main>
 
 <script src="js/data.js"></script>

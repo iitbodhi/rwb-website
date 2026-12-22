@@ -5,32 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ronin Accessories · Ronin Warriors of Bengal</title>
 <meta name="description" content="Accessories for the TVS Ronin and riding gear picked by Ronin Warriors of Bengal, with prices.">
-<meta name="theme-color" content="#ffc21a">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="Ronin Accessories · Ronin Warriors of Bengal">
 <meta property="og:description" content="Accessories for the TVS Ronin and riding gear picked by Ronin Warriors of Bengal, with prices.">
 <meta property="og:image" content="https://roninwb.in/assets/logo.png">
 <link rel="icon" href="assets/favicon.png">
-<link rel="preload" href="assets/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <script>addEventListener('pagereveal',function(e){var a=window.navigation&&navigation.activation;if(e.viewTransition&&a&&a.from&&a.navigationType==='traverse'&&a.entry.index<a.from.index)e.viewTransition.types.add('back')})</script>
+<script type="module" src="js/stage.js"></script>
 </head>
 <body data-page="accessories">
 <main>
-<section class="field yellow top-field">
-  <div class="wrap">
-    <h1 class="mega long roll-in">Ronin Accessories</h1>
-    <p class="lede">Picked by our admins and coordinators. RWB doesn’t sell these: you buy straight from the store.</p>
-    <p class="fine" id="acc-used" hidden></p>
-  </div>
+<section class="head ">
+  <canvas id="stage" data-object="open" aria-hidden="true"></canvas>
+  <div class="wrap"><h1 class="mega">Gear</h1><div class="under"><p class="lede">Ronin accessories and riding gear picked by our admins and coordinators. You buy straight from the store.</p><p class="fine" id="acc-used" hidden></p></div></div>
 </section>
-<section class="field white shop">
-  <div class="shopbar"><div class="wrap">
-    <input class="search" id="acc-q" type="search" placeholder="Search helmets, tyres, crash guards" aria-label="Search accessories" autocomplete="off">
-    <label class="pick"><span>Type</span><select id="acc-cat"><option value="all">Everything</option></select></label>
-    <label class="pick"><span>Sort</span><select id="acc-sort"><option value="price-asc">Price, low to high</option><option value="price-desc">Price, high to low</option></select></label>
-  </div></div>
-  <div class="wrap"><p class="fine" id="acc-count" aria-live="polite"></p><div class="accs" id="acc-list"><p>Loading accessories</p></div><div id="acc-more"></div></div>
-</section>
+<section class="sec shop"><div class="shopbar"><div class="wrap">
+  <input class="search" id="acc-q" type="search" placeholder="Search helmets, tyres, crash guards" aria-label="Search accessories" autocomplete="off">
+  <label class="pick"><span>Type</span><select id="acc-cat"><option value="all">Everything</option></select></label>
+  <label class="pick"><span>Sort</span><select id="acc-sort"><option value="price-asc">Price, low to high</option><option value="price-desc">Price, high to low</option></select></label></div></div>
+  <div class="wrap"><p class="fine" id="acc-count" aria-live="polite"></p><div class="accs" id="acc-list"><p>Loading accessories</p></div><div id="acc-more"></div></div></section>
 </main>
 
 <script src="js/data.js"></script>

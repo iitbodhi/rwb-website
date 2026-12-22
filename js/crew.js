@@ -9,7 +9,7 @@
     function draw() {
         const g = goal(), near = Math.round(g), want = near + (g - near) * .8;   /* each rider rests a little at the top of the wheel */
         cur += (want - cur) * .2; if (Math.abs(want - cur) < .002) cur = want;
-        pics.forEach((p, i) => { const d = i - cur; p.style.visibility = Math.abs(d) > 2.6 ? 'hidden' : 'visible'; p.style.transform = `rotate(${(d * STEP).toFixed(2)}deg)`; p.style.zIndex = 20 - Math.round(Math.abs(d) * 2); });
+        pics.forEach((p, i) => { const d = i - cur; p.style.visibility = Math.abs(d) > 2.6 ? 'hidden' : 'visible'; p.style.transform = `rotate(${(d * STEP).toFixed(2)}deg)`; p.classList.toggle('on', i === near); p.style.zIndex = 20 - Math.round(Math.abs(d) * 2); });
         if (near !== on) { const w = WARRIORS[near], up = near > on; on = near;
             text.innerHTML = `<div class="${up ? 'up' : 'down'}"><h2>${esc(w.nickname || w.name)}</h2><p class="who"><b>${esc(w.name)}</b>, ${esc(w.roleLabel)}</p><p>${esc(w.desc)}</p><p class="ridesit">${esc(w.bike).replace(/\s+·\s+/g, '<br>').replace(/ — (?=\d)/g, ', ').replace(/ — /g, ', named ')}</p></div>`;
             $$('#wheel-jump button').forEach(b => b.setAttribute('aria-pressed', b.dataset.to === w.role)); }

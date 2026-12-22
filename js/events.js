@@ -57,8 +57,6 @@ function drawDist(events) {
     const next = events.filter(e => e.state !== 'past').slice(0, 4);
     if (!next.length) { box.innerHTML = '<p>The next ride is being planned. Follow us on Instagram to hear first.</p>'; return; }
     box.innerHTML = next.map(r => { const [n, w] = away(r); return `<a href="rides.html#ride-${esc(r.id || '')}"><b>${esc(evName(r.title))}</b><span class="num">${n}${w ? `<small>${w}</small>` : ''}</span><i>${esc(span(r))}</i></a>`; }).join('');
-    const line = $('#next-line');
-    if (line) { const r = next[0], [n, w] = away(r); line.textContent = `Next up: ${evName(r.title)}, ${r.state === 'live' ? 'today' : `in ${n} ${w}`}. Breakfast runs, Sunday Highs and long tours fill the rest.`; }
 }
 function slots(r) {
     const total = +(r.totalslots || 0), left = Math.max(0, total - +(r.filledslots || 0)); if (!total) return '';

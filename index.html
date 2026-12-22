@@ -4,98 +4,45 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ronin Warriors of Bengal</title>
-<meta name="description" content="Ronin Warriors of Bengal (RWB): a TVS Ronin riding family from Bengal. Ride with us from Mandarmani beach to Gurudongmar.">
-<meta name="theme-color" content="#6cc3da">
+<meta name="description" content="Ronin Warriors of Bengal (RWB): a TVS Ronin riding family from Bengal. 605 riders, rides from Mandarmani beach to Gurudongmar.">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="Ronin Warriors of Bengal">
-<meta property="og:description" content="Ronin Warriors of Bengal (RWB): a TVS Ronin riding family from Bengal. Ride with us from Mandarmani beach to Gurudongmar.">
+<meta property="og:description" content="Ronin Warriors of Bengal (RWB): a TVS Ronin riding family from Bengal. 605 riders, rides from Mandarmani beach to Gurudongmar.">
 <meta property="og:image" content="https://roninwb.in/assets/logo.png">
 <link rel="icon" href="assets/favicon.png">
-<link rel="preload" href="assets/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <script>addEventListener('pagereveal',function(e){var a=window.navigation&&navigation.activation;if(e.viewTransition&&a&&a.from&&a.navigationType==='traverse'&&a.entry.index<a.from.index)e.viewTransition.types.add('back')})</script>
 <script>(function(){var m={'#events':'rides.html','#gallery':'rides.html#gallery','#app':'rwb-app.html','#warriors':'crew.html','#about':'crew.html','#market':'merch.html'}[location.hash];if(m)location.replace(m)})()</script>
-<link rel="preload" href="assets/fonts/anek-bn.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/3d/helmet.bin" as="fetch" crossorigin>
+<script type="module" src="js/stage.js"></script>
 </head>
 <body data-page="home">
 <main>
-<section class="ride" id="ride" data-ink="dark" aria-label="Ride with RWB from the beach to Gurudongmar">
-  <div class="ride-stage">
-    <canvas aria-hidden="true"></canvas>
-    <div class="stops">
-    <article class="stop" data-place="Mandarmani" data-bn="মন্দারমণি" data-ft="0" data-ft-text="0 ft" data-ink="dark">
-      <h1>Ronin Warriors<br>of Bengal</h1>
-      <p>Bengal’s Ronin riding family. Scroll, and ride with us from the beach to 17,800 feet.</p>
-      
-    </article>
-    <article class="stop" data-place="Dankuni" data-bn="ডানকুনি" data-ft="30" data-ft-text="30 ft" data-ink="dark">
-      <h2>You won’t<br>ride alone</h2>
-      <p>It began in 2023 with a handful of riders. Today there are <span data-members>600</span> of us, and many rides still roll out from Dankuni toll.</p>
-      <a class="btn" href="crew.html">Meet the crew</a>
-    </article>
-    <article class="stop" data-place="Panagarh" data-bn="পানাগড়" data-ft="250" data-ft-text="250 ft" data-ink="dark">
-      <h2>Learn it in<br>the red dust</h2>
-      <p>We run off-road training in the Panagarh forest, and write our own guides for the days your Ronin needs a hand.</p>
-      <a class="btn" href="maintenance.html">Open the garage</a>
-    </article>
-    <article class="stop" data-place="Netarhat" data-bn="নেতারহাট" data-ft="3500" data-ft-text="3,500 ft" data-ink="light">
-      <h2>Weekends are<br>for this</h2>
-      <p><span id="next-line">Breakfast runs, Sunday Highs and three-day tours to places like Netarhat.</span></p>
-      <a class="btn" href="rides.html">See the rides</a>
-    </article>
-    <article class="stop" data-place="Lachen" data-bn="লাচেন" data-ft="9000" data-ft-text="9,000 ft" data-ink="light">
-      <h2>Everyone stays<br>on the map</h2>
-      <p>The RWB App shows every rider sharing their location, live. Hold SOS for two seconds and the team knows where you are.</p>
-      <a class="btn" href="rwb-app.html">See the RWB App</a>
-    </article>
-    <article class="stop" data-place="Gurudongmar" data-bn="গুরুদংমার" data-ft="17800" data-ft-text="17,800 ft" data-ink="dark">
-      <h2>There’s room<br>up here</h2>
-      <p>Every rider is welcome, with or without a Ronin. Fill in a short form and we’ll be in touch.</p>
-      <a class="btn join-link" href="join/">Join RWB</a>
-    </article>
-    </div>
-    <div class="stone" aria-hidden="true"><span class="pl"></span><span class="dig"></span><small>feet</small></div>
+<div class="film">
+  <div class="film-stage" aria-hidden="true"><canvas id="stage"></canvas>
+    <svg class="lines"><line id="l-shell"/><circle r="4"/><line id="l-visor"/><circle r="4"/><line id="l-liner"/><circle r="4"/><line id="l-hard"/><circle r="4"/></svg>
+    <div class="pins"><span class="pin" data-u=".035"><b>Mandarmani</b>0 ft</span><span class="pin" data-u=".27"><b>Panagarh</b>250 ft</span><span class="pin" data-u=".5"><b>Netarhat</b>3,500 ft</span><span class="pin" data-u=".76"><b>Lachen</b>9,000 ft</span><span class="pin top-pin" data-u=".985"><b>Gurudongmar</b>17,800 ft</span></div>
   </div>
-</section>
-
-<section class="field green" id="next">
-  <div class="wrap">
-    <div class="sign">
-      <h2>Next on the road</h2>
-      <div class="dist" id="dist" aria-live="polite"><p>Loading rides</p></div>
-    </div>
-    <a class="btn" href="rides.html">All rides and dates</a>
-  </div>
-</section>
-<div class="tyre" style="--a:var(--green);--b:var(--yellow)" aria-hidden="true"></div>
-<section class="field yellow">
-  <div class="wrap">
-    <h2 class="huge roll">On the road since 2023</h2>
-  </div>
-  <div class="stones">
-    <div class="kmstone"><b><span data-members>600</span>+</b><span>members</span></div>
-    <div class="kmstone"><b>200</b><span>rides done</span></div>
-    <div class="kmstone"><b>1 lakh</b><span>km ridden</span></div>
-    <div class="kmstone"><b>20+</b><span>service centres</span></div>
-    <div class="kmstone"><b>15</b><span>service camps</span></div>
-  </div>
-</section>
-<div class="tyre" style="--a:var(--yellow);--b:var(--tar)" aria-hidden="true"></div>
-<section class="field tar strip-sec" aria-label="Some of the RWB team">
-  <div class="wrap"><h2 class="huge roll">The people beside you</h2></div>
-  <a class="slide" href="crew.html" id="slide" aria-label="Meet the crew"></a>
-</section>
-<nav class="doors" aria-label="More from RWB">
-  <a class="door red" href="maintenance.html"><b>Garage</b><span>Service guides and fixes, written by our coordinators</span></a>
-  <a class="door white" href="accessories.html"><b>Gear</b><span>700+ helmets, jackets and Ronin parts picked by our team</span></a>
-  <a class="door sun" href="merch.html"><b>Merch</b><span>RWB stickers, keychains and the new hoodie</span></a>
-  <a class="door night" href="rwb-app.html"><b>App</b><span>Live Track, SOS, mileage and service, free for members</span></a>
-</nav>
+  <section class="act hero" id="home"><div id="grab"></div>
+    <h1><span class="l1">Ronin</span> <span class="l2">Warriors</span></h1>
+    <div class="say foot"><p><b>of Bengal.</b> A riding family since 2023, with the TVS Ronin at its heart and room for every rider.</p><a class="btn join-link" href="join/">Join RWB</a></div>
+  </section>
+  <section class="act" data-riders="605"><div class="say"><h2><span data-members>605</span> riders</h2><p>Every orange dot is one of us. Somewhere in Bengal, one of them is probably near you.</p><a class="btn" href="crew.html">Meet the crew</a></div></section>
+  <section class="act"><div class="say"><h2>One line</h2><p>We ride it together, from the beach at Mandarmani to Gurudongmar at 17,800 feet. The slowest rider sets the pace.</p></div></section>
+  <section class="act"><div class="say"><h2>Next climb</h2><div class="dist" id="dist" aria-live="polite"><p>Loading rides</p></div><a class="btn" href="rides.html">All rides</a></div></section>
+  <section class="act parts"><h2 class="sr">What is inside RWB</h2>
+    <a class="call" data-part="hard" href="accessories.html"><b>Gear</b>700+ picks by our team</a>
+    <a class="call" data-part="shell" href="crew.html"><b>Crew</b>15 who run it</a>
+    <a class="call" data-part="visor" href="rwb-app.html"><b>App</b>See every rider live</a>
+    <a class="call" data-part="liner" href="maintenance.html"><b>Garage</b>Guides and fixes</a>
+  </section>
+  <section class="act join" id="join"><h2 class="shout">Helmet<br>on?</h2><div class="say foot"><p>Every rider is welcome, with or without a Ronin. Fill in a short form and we’ll be in touch.</p><a class="btn join-link" href="join/">Join RWB</a></div></section>
+</div>
 </main>
 
 <script src="js/data.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/events.js"></script>
-<script src="js/ride.js"></script>
-<script src="js/home.js"></script>
 </body>
 </html>
