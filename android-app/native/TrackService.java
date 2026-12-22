@@ -53,8 +53,11 @@ import java.util.Locale;
  *   high-priority push message (RwbMessagingService → wake()), which also lets Android restart the service.
  *
  * Location
- * - Riding: GPS, a fix every 5 s, sent every 5 s when you've moved 20 m or more (smooth live map), and at least
- *   once a minute.
+ * - Riding: a GPS fix every 5 s. Battery (build 77, Bodhi 22 Dec 2026: Samsung wanted to put RWB in deep sleep): sending
+ *   each fix on its own kept the mobile radio and the processor awake for the whole ride. Now the fixes travel together:
+ *   every 10 s while somebody has the riders map open, every 30 s when nobody is looking (the server's answer says which:
+ *   "ok" / "idle", file 125). Every point is still sent, with its own time, so km, speed and the ride line are the same.
+ *   No signal: the points wait on the phone (up to 200) and go when it's back, so the ride line has no gap.
  * - Stopped for 3 minutes (tea break, parked): GPS OFF. Wi-Fi and mobile-network location every 60 s, sent once a
  *   minute; as soon as you move away (or speed up), GPS comes back on.
  * - A position older than 2 minutes is never sent as "now" (the map would show you somewhere you no longer are).
@@ -68,7 +71,12 @@ public class TrackService extends Service {
     static final int NOTIFICATION_ID = 7301;
     static volatile boolean running = false;
 
-    private static final long TICK = 10000L, FRESH = 120000L;
+    private static final long TICK = 20000L, FRESH = 120000L, LIVE = 10000L, QUIET = 30000L;
+    private static final int KEEP = 200;
+    private volatile boolean watched = true;              /* somebody has the riders map open (live until the server says otherwise) */
+    private final java.util.ArrayList<Location> pend = new java.util.ArrayList<>();   /* fixes not sent yet (the service's own thread) */
+    private Location queued;                              /* the last fix put in pend */
+    private long statAt = 0;
     private HandlerThread thread;
     private Handler handler;
     private PowerManager.WakeLock awake;
@@ -141,7 +149,7 @@ public class TrackService extends Service {
         if (!showNotification()) return START_NOT_STICKY;
         if (url == null || anon == null || key == null || until < System.currentTimeMillis()) { finish("time up"); return START_NOT_STICKY; }
         if (!running) { running = true; if (intent == null) log("restarted by Android"); begin(); }
-        else if (ACTION_WAKE.equals(action) && handler != null) handler.post(() -> { askFix("wake-up"); if (last != null && fresh(last)) send(last, "wake-up"); });
+        else if (ACTION_WAKE.equals(action) && handler != null) handler.post(() -> { askFix("wake-up"); if (last != null && fresh(last)) send("wake-up"); });
         return START_STICKY;
     }
 
@@ -196,7 +204,7 @@ public class TrackService extends Service {
         handler.post(() -> { request(true); askFix("start"); handler.postDelayed(tick, TICK); });
     }
 
-    /* riding: GPS every 5 s; stopped: no GPS, Wi-Fi / mobile-network location every 60 s */
+    /* riding: GPS every 5 s, handed over together every 10 / 30 s (the phone sleeps in between); stopped: no GPS, Wi-Fi / mobile-network location every 60 s */
     @SuppressLint("MissingPermission")
     private void request(boolean move) {
         moving = move; registered = true; registeredAt = System.currentTimeMillis();
@@ -206,7 +214,7 @@ public class TrackService extends Service {
             fused.removeLocationUpdates(fusedCb);
             LocationRequest req = new LocationRequest.Builder(move ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY, interval)
                 .setMinUpdateIntervalMillis(move ? 3000L : 30000L).setMinUpdateDistanceMeters(0f)
-                .setMaxUpdateDelayMillis(move ? 5000L : 90000L).setWaitForAccurateLocation(false).build();
+                .setMaxUpdateDelayMillis(move ? (watched ? LIVE : QUIET) : 90000L).setWaitForAccurateLocation(false).build();
             fused.requestLocationUpdates(req, fusedCb, thread.getLooper());
             stat("provider", move ? "riding" : "stopped");
         } catch (Throwable t) {   /* no Google Play services: the phone's GPS directly */
@@ -229,16 +237,16 @@ public class TrackService extends Service {
             CurrentLocationRequest r = new CurrentLocationRequest.Builder().setPriority(moving ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY)
                 .setMaxUpdateAgeMillis(15000L).setDurationMillis(25000L).build();
             fused.getCurrentLocation(r, null)
-                .addOnSuccessListener(l -> handler.post(() -> { asking = false; if (l != null) onFix(l, why); else log("no GPS fix (" + why + ")"); }))
+                .addOnSuccessListener(l -> handler.post(() -> { asking = false; if (l != null) { onFix(l, why); maybeSend(); } else log("no GPS fix (" + why + ")"); }))
                 .addOnFailureListener(e -> handler.post(() -> { asking = false; log("GPS failed: " + e.getMessage()); }));
         } catch (Throwable t) { asking = false; }
     }
 
     private final LocationCallback fusedCb = new LocationCallback() {
-        @Override public void onLocationResult(LocationResult r) { Location l = r.getLastLocation(); if (l != null) onFix(l, null); }
+        @Override public void onLocationResult(LocationResult r) { for (Location l : r.getLocations()) if (l != null) onFix(l, null); maybeSend(); }
     };
     private final LocationListener gpsCb = new LocationListener() {
-        @Override public void onLocationChanged(Location l) { onFix(l, null); }
+        @Override public void onLocationChanged(Location l) { onFix(l, null); maybeSend(); }
         @Override public void onProviderEnabled(String p) { log("location switched on"); }
         @Override public void onProviderDisabled(String p) { log("location switched OFF on the phone"); stat("error", "Location is switched off on the phone"); }
         @Override public void onStatusChanged(String p, int s, Bundle b) { }
@@ -252,8 +260,11 @@ public class TrackService extends Service {
         if (moving && last != null && "network".equals(l.getProvider()) && "gps".equals(last.getProvider()) && l.getTime() - last.getTime() < 60000L) return;
         if (!fresh(l)) { log("old fix ignored (" + (System.currentTimeMillis() - l.getTime()) / 1000 + " s)"); return; }
         last = l; lastFixAt = System.currentTimeMillis();
-        getSharedPreferences(STATS, 0).edit().putLong("fix", lastFixAt).putLong("acc", (long) l.getAccuracy())
-            .putString("lat", String.valueOf(l.getLatitude())).putString("lng", String.valueOf(l.getLongitude())).apply();
+        if (lastFixAt - statAt >= 9000L || why != null) {   /* not on every fix: each one rewrote a file on the phone */
+            statAt = lastFixAt;
+            getSharedPreferences(STATS, 0).edit().putLong("fix", lastFixAt).putLong("acc", (long) l.getAccuracy())
+                .putString("lat", String.valueOf(l.getLatitude())).putString("lng", String.valueOf(l.getLongitude())).apply();
+        }
         if (why != null) log("fix (" + why + ") ±" + Math.round(l.getAccuracy()) + " m");
         /* moving or stopped: 50 m from where you were in the last 3 minutes */
         float speed = l.hasSpeed() ? l.getSpeed() : 0f;
@@ -261,13 +272,21 @@ public class TrackService extends Service {
         if (anchor == null || anchor.distanceTo(l) > wobble || speed > 3f) { anchor = l; anchorAt = lastFixAt; }
         boolean move = lastFixAt - anchorAt < 180000L;
         if (move != moving) { log(move ? "moving again: GPS on" : "stopped (3 min): GPS off, Wi-Fi/mobile location every 60 s"); request(move); }
-        long gap = lastFixAt - sentAt;
-        float moved = sent == null ? Float.MAX_VALUE : sent.distanceTo(l);
-        boolean retry = failed && System.currentTimeMillis() - triedAt >= 20000L;
-        if (sent == null || retry || (!failed && ((moving && moved >= 20 && gap >= 5000L) || gap >= 60000L))) send(l, null);
+        /* a point for the ride line: 20 m+ from the last one */
+        if (moving && (queued == null || queued.distanceTo(l) >= 20)) {
+            pend.add(l); queued = l;
+            if (pend.size() > KEEP) { for (int i = pend.size() - 2; i > 0; i -= 2) pend.remove(i); }   /* a long time without signal: every second point */
+        }
+    }
+    private void maybeSend() {
+        Location l = last;
+        if (l == null) return;
+        long now = System.currentTimeMillis(), gap = now - sentAt;
+        boolean retry = failed && now - triedAt >= 30000L;
+        if (sent == null || retry || (!failed && ((!pend.isEmpty() && gap >= (watched ? LIVE : QUIET) - 2000L) || gap >= 60000L))) send(null);
     }
 
-    /* every 10 s: time limit, a fix if GPS went quiet, re-start GPS if it stays quiet, re-send after no signal */
+    /* every 20 s while the phone is awake: time limit, a fix if GPS went quiet, re-start GPS if it stays quiet, re-send after no signal */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             long now = System.currentTimeMillis();
@@ -276,43 +295,70 @@ public class TrackService extends Service {
                is told, like Stop on the notification) instead of showing riders an old position */
             if (!CarService.MapScreen.locationOn(TrackService.this)) { stopRemote("Location (GPS) was turned off"); return; }
             long quiet = now - lastFixAt;
-            if (quiet > (moving ? 40000L : 150000L)) askFix("GPS quiet " + quiet / 1000 + " s");
+            if (quiet > (moving ? 60000L : 150000L)) askFix("GPS quiet " + quiet / 1000 + " s");
             if (quiet > (moving ? 120000L : 300000L) && now - registeredAt > 120000L) { log("GPS quiet for 2 min: restarting GPS"); request(moving); }
-            if (last != null && fresh(last) && (failed ? now - triedAt >= 20000L : now - sentAt >= 60000L)) send(last, failed ? "retry" : "heartbeat");
+            if (last != null && fresh(last) && (failed ? now - triedAt >= 30000L : now - sentAt >= 60000L)) send(failed ? "retry" : "heartbeat");
             else if (last != null && !fresh(last) && now - sentAt >= 60000L) stat("error", "Waiting for GPS (no fresh position)");
             handler.postDelayed(this, moving ? TICK : 30000L);
         }
     };
 
-    private void send(Location l, String why) {
-        if (sending) return;
+    private boolean noBatch = false;   /* the server doesn't know track_ping_batch: one point at a time */
+    /** Everything that's waiting plus where you are now, in one go. */
+    private void send(String why) {
+        Location l = last;
+        if (sending || l == null) return;
         sending = true; triedAt = System.currentTimeMillis();
         try { if (awake != null) awake.acquire(30000L); } catch (Exception ignored) { }
+        final int n = pend.size();
         try {
             JSONObject o = new JSONObject();
-            o.put("p_key", key); o.put("p_lat", l.getLatitude()); o.put("p_lng", l.getLongitude());
-            o.put("p_acc", l.hasAccuracy() ? (double) Math.round(l.getAccuracy()) : JSONObject.NULL);
-            o.put("p_spd", l.hasSpeed() ? (double) l.getSpeed() : JSONObject.NULL);
-            o.put("p_hdg", l.hasBearing() ? (double) l.getBearing() : JSONObject.NULL);
-            String[] r = post("track_ping_key", o);
+            o.put("p_key", key);
+            String[] r = null;
+            if (!noBatch) {
+                org.json.JSONArray pts = new org.json.JSONArray();
+                for (int i = 0; i < n; i++) if (pend.get(i) != l) pts.put(point(pend.get(i)));
+                pts.put(point(l));
+                o.put("p_pts", pts);
+                r = post("track_ping_batch", o);
+                if ("404".equals(r[0])) { noBatch = true; r = null; o.remove("p_pts"); }
+            }
+            if (r == null) {
+                o.put("p_lat", l.getLatitude()); o.put("p_lng", l.getLongitude());
+                o.put("p_acc", l.hasAccuracy() ? (double) Math.round(l.getAccuracy()) : JSONObject.NULL);
+                o.put("p_spd", l.hasSpeed() ? (double) l.getSpeed() : JSONObject.NULL);
+                o.put("p_hdg", l.hasBearing() ? (double) l.getBearing() : JSONObject.NULL);
+                r = post("track_ping_key", o);
+            }
             int code = Integer.parseInt(r[0]);
             stat("code", code);
             if (code > 0 && code < 300) {
+                pend.subList(0, Math.min(n, pend.size())).clear();
                 sent = l; sentAt = System.currentTimeMillis();
-                if (failed) log("sent again after no signal");
+                if (failed) log("sent again after no signal" + (n > 1 ? " (" + n + " points)" : ""));
                 failed = false;
                 stat("sent", sentAt); stat("error", "");
                 if (why != null && !"heartbeat".equals(why)) log("sent (" + why + ")");
-                if (r[1].contains("stopped")) finish("stopped (from another phone, or time up)");
+                if (r[1].contains("stopped")) { finish("stopped (from another phone, or time up)"); return; }
+                boolean w = !r[1].contains("idle");
+                if (w != watched) { watched = w; if (moving) request(true); }
             } else {
                 if (!failed) log(code == 0 ? "no internet: " + r[1] : "server " + code + ": " + r[1]);
                 failed = true;
-                stat("error", code == 0 ? "No internet (retrying every 20 s)" : "server " + code + ": " + r[1]);
+                stat("error", code == 0 ? "No internet (retrying every 30 s)" : "server " + code + ": " + r[1]);
             }
         } catch (Exception e) {
             if (!failed) log("send error: " + e.getMessage());
-            failed = true; stat("error", "No internet (retrying every 20 s)");
+            failed = true; stat("error", "No internet (retrying every 30 s)");
         } finally { sending = false; try { if (awake != null && awake.isHeld()) awake.release(); } catch (Exception ignored) { } }
+    }
+    /** [seconds ago, lat, lng, accuracy, speed, heading]: "seconds ago" works even when the phone's clock is wrong */
+    private static org.json.JSONArray point(Location l) throws org.json.JSONException {
+        return new org.json.JSONArray().put(Math.max(0, (System.currentTimeMillis() - l.getTime()) / 1000))
+            .put(Math.round(l.getLatitude() * 1e6) / 1e6).put(Math.round(l.getLongitude() * 1e6) / 1e6)
+            .put(l.hasAccuracy() ? (Object) Math.round(l.getAccuracy()) : JSONObject.NULL)
+            .put(l.hasSpeed() ? (Object) (Math.round(l.getSpeed() * 10) / 10.0) : JSONObject.NULL)
+            .put(l.hasBearing() ? (Object) Math.round(l.getBearing()) : JSONObject.NULL);
     }
 
     /* POST to a Supabase function (connections are kept open and reused by Android) */

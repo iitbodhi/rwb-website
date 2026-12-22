@@ -464,6 +464,7 @@ public class CarService extends CarAppService {
         MapScreen(CarContext c) {
             super(c);
             live = this;
+            RwbNav.setNote(c);   /* before Google's view exists: its phone notification opens the directions */
             getLifecycle().addObserver(this);
             c.getCarService(AppManager.class).setSurfaceCallback(this);
             c.getCarService(NavigationManager.class).setNavigationManagerCallback(new NavigationManagerCallback() {
@@ -487,6 +488,7 @@ public class CarService extends CarAppService {
             RwbNav.autoDriveOff();
             dropNote();
             release();
+            RwbNav.restSoon();   /* bike screen gone, no trip: nothing of Google's navigation stays awake */
         }
 
         private void syncNavState() {
@@ -574,9 +576,9 @@ public class CarService extends CarAppService {
             CarContext c = getCarContext();
             CarApi.View v = CarApi.cache;
             StringBuilder b = new StringBuilder();
-            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(CarApi.riderCount(v)).append('|')
+            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(v != null).append('|')
              .append(v != null && v.fam).append('|').append(sharingNow()).append('|').append(RwbNav.active()).append('|').append(navStarted).append('|')
-             .append(RwbVoice.on(c)).append('|').append(lineId).append('|').append(lineAll);
+             .append(RwbVoice.on(c)).append('|').append(lineId).append('|').append(lineAll).append('|').append(!following);
             NavInfo i = RwbNav.info;
             if (RwbNav.active() && navStarted && i != null) {
                 StepInfo st = i.getCurrentStep();
@@ -611,14 +613,10 @@ public class CarService extends CarAppService {
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             CarApi.View v = CarApi.cache;
-            /* the count of riders sharing sits in the button's own text on the bike screen (Android Auto has no badges).
-               Dec 5 2026 (Bodhi): every button stays on screen (persistent), RWB orange, fewer touches. The ✕ to end
+            /* Dec 5 2026 (Bodhi): every button stays on screen (persistent), RWB orange, fewer touches. The ✕ to end
                directions is on Android Auto's own trip card (bottom left), so the top row stays short; Help also has
                "End directions". */
-            int nRiders = CarApi.riderCount(v);
-            ActionStrip.Builder strip = new ActionStrip.Builder()
-                .addAction(keep(c, new Action.Builder().setTitle(nRiders > 0 ? "Riders " + Math.min(nRiders, 99) : "Riders")
-                    .setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(() -> openRiders(c))).build());   /* riders list beside the map (Bodhi, 8 Dec 2026) */
+            ActionStrip.Builder strip = new ActionStrip.Builder();
             if (!RwbNav.active())
                 strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_search, ORANGE)).setOnClickListener(() -> getScreenManager().push(new SearchScreen(c)))).build());
             if (v != null && !v.fam) {
@@ -636,11 +634,17 @@ public class CarService extends CarAppService {
             /* Help (SOS, call the RWB team, 112) with the phone's call icon (Bodhi, 8 Dec 2026) */
             strip.addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_call, ORANGE)).setOnClickListener(() -> getScreenManager().push(new HelpScreen(c)))).build());
             /* map buttons like Google Maps: + and − stacked, then my location. The zoom you pick stays (Bodhi, 8 Dec 2026) */
+            /* Riders sits right above + (Bodhi, 22 Dec 2026), a picture without words, so the top row is short and the map
+               bigger. Android Auto allows 4 map buttons and one must be PAN (hidden on touch screens; without it dragging and
+               tapping riders stop working), so my location shares the place with Riders: it shows only while the map is
+               away from you (dragged, or looking at a rider), like Google Maps' Re-centre. */
+            boolean away = !following || lineId != 0 || lineAll;
             ActionStrip mapStrip = new ActionStrip.Builder()
                 .addAction(Action.PAN)
+                .addAction(away ? keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center, ORANGE)).setOnClickListener(this::follow)).build()
+                    : keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_riders, ORANGE)).setOnClickListener(() -> openRiders(c))).build())   /* the riders list beside the map (Bodhi, 8 Dec 2026) */
                 .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_in)).setOnClickListener(() -> zoomStep(1))).build())
                 .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_zoom_out)).setOnClickListener(() -> zoomStep(-1))).build())
-                .addAction(keep(c, new Action.Builder().setIcon(icon(c, R.drawable.rwb_car_center)).setOnClickListener(this::follow)).build())
                 .build();
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setMapActionStrip(mapStrip);
             /* the lineup's buttons when a rider is picked; if Android Auto refuses coloured buttons up there, plain ones,
@@ -853,6 +857,7 @@ public class CarService extends CarAppService {
                 RwbNav.mapNight(m, getCarContext().isDarkMode());
                 try { m.setTrafficEnabled(true); } catch (Throwable ignored) { }   /* live traffic colours on the roads, like Google Maps */
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
+                RouteWatch.show(this, m, density);   /* slow and jammed stretches on the route */
                 pins.clear(); pinLook.clear();
                 pad();
                 follow();
@@ -1135,7 +1140,8 @@ public class CarService extends CarAppService {
         private void calDone() { if (!calOk) { calOk = true; saveFrac(); } revealSoon(); }
         /* the camera is still gliding (Google's follow animation): measuring now would read a wrong place */
         private long camMovedAt;
-        private void freeCam() { if (following) { following = false; applyPad(); } }
+        private void freeCam() { if (following) { following = false; applyPad(); backH.removeCallbacks(stripRun); backH.postDelayed(stripRun, 250L); } }   /* the GPS button takes Riders' place */
+        private final Runnable stripRun = this::maybeInvalidate;
 
         /* ---------- the lineup on the bike screen (Bodhi, 7 Dec 2026) ----------
            The riders button on the map: tap = you and the nearest rider on screen with their name on a card ("Gourab ·
@@ -1370,6 +1376,7 @@ public class CarService extends CarAppService {
             if (box != null) box.setAlpha(1f);
             box = null;
             speedOff(); speed = null; chip = null; gpsPane = null; gpsWasOff = false;
+            RouteWatch.hide(this);
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }
             try { if (presentation != null) presentation.dismiss(); } catch (Throwable ignored) { }
@@ -1398,7 +1405,7 @@ public class CarService extends CarAppService {
             if (gmap == null) return;
             /* always the turn-by-turn look (tilted, heading up, Google's own auto-zoom that widens on fast/straight roads and
                closes in before turns), also before a trip starts (Bodhi, 3 Dec 2026) */
-            following = true; applyPad(); camFixAt = System.currentTimeMillis(); placeSpeed(); calibrateSoon();
+            following = true; backH.removeCallbacks(stripRun); backH.postDelayed(stripRun, 50L); applyPad(); camFixAt = System.currentTimeMillis(); placeSpeed(); calibrateSoon();
             float z = 0f;
             /* Bodhi, 9 Dec 2026 ("cramped map"): before a trip, Google's own follow zoom showed whole neighbourhoods with tiny
                roads; street level (17). On a trip: Google's auto zoom (wide on open roads, close before a turn) */
@@ -1892,10 +1899,18 @@ public class CarService extends CarAppService {
                         .setImage(icon(c, R.drawable.rwb_car_place, ORANGE)).setOnClickListener(() -> getScreenManager().push(new PreviewScreen(c, w))).build());
                     n++;
                 }
+                /* Home, Work and starred places (saved in the phone's search), then Recent */
+                JSONArray sv = NavPlaces.saved(c);
+                for (int i = 0; i < sv.length() && n < max - 1; i++) {
+                    final NavPlaces.Place p = NavPlaces.Place.from(sv.optJSONObject(i));
+                    if (p == null || !p.hasLL()) continue;
+                    l.addItem(savedRow(c, sv.optJSONObject(i), p, here));
+                    n++;
+                }
                 JSONArray rec = NavPlaces.recent(c);
                 for (int i = 0; i < rec.length() && n < max; i++) {
                     final NavPlaces.Place p = NavPlaces.Place.from(rec.optJSONObject(i));
-                    if (p == null || !p.hasLL() || (w != null && Math.abs(p.lat - w.lat) < 0.0005 && Math.abs(p.lng - w.lng) < 0.0005)) continue;
+                    if (p == null || !p.hasLL() || NavPlaces.isSaved(sv, p) || (w != null && Math.abs(p.lat - w.lat) < 0.0005 && Math.abs(p.lng - w.lng) < 0.0005)) continue;
                     l.addItem(new Row.Builder().setTitle(p.name).addText(withDistance(metres(here, p), p.addr != null ? p.addr : "Recent"))
                         .setImage(icon(c, R.drawable.rwb_car_recent)).setOnClickListener(() -> getScreenManager().push(new PreviewScreen(c, p))).build());
                     n++;
@@ -1903,8 +1918,23 @@ public class CarService extends CarAppService {
                 l.setNoItemsMessage(msg != null ? msg : "Type a place, or tap Nearby");
                 return t.setItemList(l.build()).build();
             }
-            l.setNoItemsMessage(msg != null ? msg : q.length() < 3 && !full ? "Keep typing…" : "No places found");
-            for (int i = 0; i < list.length() && i < max; i++) {
+            l.setNoItemsMessage(msg != null ? msg : asking || waitingFor ? "Searching…" : "No places found");
+            /* your own places first (they show at once, no internet needed), then Google's suggestions */
+            int m = 0; final String low = q.toLowerCase(java.util.Locale.ROOT);
+            JSONArray sv = NavPlaces.saved(c), rec = NavPlaces.recent(c);
+            if (!full) for (int pass = 0; pass < 2; pass++) {
+                JSONArray src = pass == 0 ? sv : rec;
+                for (int i = 0; i < src.length() && m < 2; i++) {
+                    final NavPlaces.Place p = NavPlaces.Place.from(src.optJSONObject(i));
+                    if (p == null || !p.hasLL() || (pass == 1 && NavPlaces.isSaved(sv, p))) continue;
+                    if (!NavPlaces.starts(p.name, low) && !(pass == 0 && src.optJSONObject(i).optString("kind").startsWith(low))) continue;
+                    if (pass == 0) l.addItem(savedRow(c, src.optJSONObject(i), p, here));
+                    else l.addItem(new Row.Builder().setTitle(p.name).addText(withDistance(metres(here, p), p.addr != null ? p.addr : "Recent"))
+                        .setImage(icon(c, R.drawable.rwb_car_recent)).setOnClickListener(() -> getScreenManager().push(new PreviewScreen(c, p))).build());
+                    m++;
+                }
+            }
+            for (int i = 0; i < list.length() && i + m < max; i++) {
                 JSONObject o = list.optJSONObject(i); if (o == null) continue;
                 l.addItem(placeRow(c, o, () -> open(o)));
             }
@@ -1914,9 +1944,18 @@ public class CarService extends CarAppService {
         @Override public void onSearchTextChanged(@NonNull String text) {
             q = text.trim(); full = false;
             if (later != null) h.removeCallbacks(later);
-            if (q.length() < 3) { list = new JSONArray(); msg = null; invalidate(); return; }
+            if (q.length() < 2) { list = new JSONArray(); msg = null; waitingFor = false; invalidate(); return; }
+            waitingFor = true; msg = null; invalidate();
             later = this::run;
-            h.postDelayed(later, 450);
+            h.postDelayed(later, 250);
+        }
+        private boolean waitingFor = false;   /* Google's answer is on its way */
+        private Row savedRow(CarContext c, JSONObject o, NavPlaces.Place p, Location here) {
+            String k = o.optString("kind", "star"), t = "home".equals(k) ? "Home" : "work".equals(k) ? "Work" : p.name;
+            String sub = "home".equals(k) || "work".equals(k) ? p.name : p.addr != null ? p.addr : "Saved";
+            return new Row.Builder().setTitle(t).addText(withDistance(metres(here, p), sub))
+                .setImage(icon(c, "home".equals(k) ? R.drawable.rwb_car_home : "work".equals(k) ? R.drawable.rwb_car_work : R.drawable.rwb_car_star, ORANGE))
+                .setOnClickListener(() -> getScreenManager().push(new PreviewScreen(c, p))).build();
         }
         @Override public void onSearchSubmitted(@NonNull String text) {
             q = text.trim();
@@ -1930,7 +1969,8 @@ public class CarService extends CarAppService {
             Location here = here(getCarContext());
             double la = here == null ? Double.NaN : here.getLatitude(), ln = here == null ? Double.NaN : here.getLongitude();
             NavPlaces.Done<JSONArray> got = (res, err) -> {
-                if (!asked.equals(q) || whole != full) return;
+                if (!asked.equals(q) || whole != full || "old".equals(err)) return;
+                waitingFor = false;
                 if ("limit".equals(err)) { token = null; run(); return; }   /* this pass is used up: ask for a new one */
                 msg = err == null ? null : "key".equals(err) ? "Search isn't available right now" : "net".equals(err) ? "No internet" : "Search isn't working right now";
                 list = res == null ? new JSONArray() : res;
@@ -1946,7 +1986,7 @@ public class CarService extends CarAppService {
             CarApi.searchPass(getCarContext(), o -> {
                 asking = false;
                 if (o.optBoolean("ok", false)) { token = UUID.randomUUID().toString(); msg = null; then.run(); return; }
-                msg = passWhy(o);
+                msg = passWhy(o); waitingFor = false;
                 list = new JSONArray();
                 invalidate();
             });

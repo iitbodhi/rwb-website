@@ -82,6 +82,12 @@ final class RwbVoice {
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     }
 
+    /** No trip and no map: give the phone's speech engine back (it was kept in memory for good). */
+    static void rest() {
+        try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable ignored) { }
+        tts = null; ready = false; release();
+    }
+
     /** New directions: forget what was said for the old route. */
     static void reset() { stepKey = null; saidFar = saidNear = saidNow = false; }
 

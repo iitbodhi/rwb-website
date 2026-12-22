@@ -211,6 +211,34 @@ final class NavPlaces {
         c.getSharedPreferences(RECENT, 0).edit().putString("list", out.toString()).apply();
     }
 
+    /* ---------- saved places (Bodhi, 22 Dec 2026): Home, Work and starred ----------
+       The web app owns the list (kept on this phone only, never on a server) and hands us a copy for the bike screen. */
+    private static final String SAVED = "rwb_nav_saved";
+    static JSONArray saved(Context c) {
+        try { return new JSONArray(c.getSharedPreferences(SAVED, 0).getString("list", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+    static void setSaved(Context c, JSONArray a) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; a != null && i < a.length() && out.length() < 30; i++) {
+            JSONObject o = a.optJSONObject(i); Place p = o == null ? null : Place.from(o);
+            if (p == null || !p.hasLL()) continue;
+            try { out.put(p.json(false).put("kind", o.optString("kind", "star"))); } catch (Exception ignored) { }
+        }
+        c.getSharedPreferences(SAVED, 0).edit().putString("list", out.toString()).apply();
+    }
+    static boolean isSaved(JSONArray sv, Place p) {
+        for (int i = 0; i < sv.length(); i++) {
+            JSONObject o = sv.optJSONObject(i); if (o == null) continue;
+            if (Math.abs(o.optDouble("lat", 99) - p.lat) < 0.0005 && Math.abs(o.optDouble("lng", 999) - p.lng) < 0.0005) return true;
+        }
+        return false;
+    }
+    /** any word of the name begins with what was typed */
+    static boolean starts(String name, String typed) {
+        String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        return n.startsWith(typed) || n.contains(" " + typed);
+    }
+
     /* ---------- Google calls (background thread; answers on the main thread) ---------- */
     private static final ExecutorService io = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -266,14 +294,19 @@ final class NavPlaces {
     static final JSONArray REGIONS = new JSONArray();
     static { for (String r : new String[] { "in", "np", "bt", "bd", "lk", "mm", "th", "la", "vn", "kh", "my", "sg", "id" }) REGIONS.put(r); }
 
+    private static final java.util.concurrent.atomic.AtomicInteger typed = new java.util.concurrent.atomic.AtomicInteger();
     /** Autocomplete: { list: [{ placeId, name, addr, m }] }. Errors: "key" (no key in this build), "limit" (pass used up), "net", "google:<code>". */
-    static void search(Context c, String q, String token, double lat, double lng, Done<JSONArray> done) {
+    static void search(Context c, String q, String token, double lat0, double lng0, Done<JSONArray> done) {
         final Context app = c.getApplicationContext();
+        final int mine = typed.incrementAndGet();
+        android.location.Location known = Double.isNaN(lat0) || Double.isNaN(lng0) ? CarService.here(app) : null;   /* suggestions near you, with distances, even before the page has a fix */
+        final double lat = known != null ? known.getLatitude() : lat0, lng = known != null ? known.getLongitude() : lng0;
         io.execute(() -> {
             JSONArray out = new JSONArray(); String err = null;
             try {
                 String k = key(app);
-                if (k == null) err = "key";
+                if (mine != typed.get()) err = "old";   /* more was typed meanwhile: don't queue behind (slow internet), don't use up the pass */
+                else if (k == null) err = "key";
                 else if (count(token) > MAX) err = "limit";
                 else {
                     JSONObject body = new JSONObject().put("input", q).put("languageCode", "en");

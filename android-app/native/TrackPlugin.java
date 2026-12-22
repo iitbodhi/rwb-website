@@ -247,6 +247,13 @@ public class TrackPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** Home, Work and starred places for the bike screen: { list: [{ kind: home|work|star, name, addr, lat, lng, placeId }] }. */
+    @PluginMethod
+    public void navSaved(PluginCall call) {
+        try { com.getcapacitor.JSArray a = call.getArray("list"); if (a != null) NavPlaces.setSaved(getContext(), new org.json.JSONArray(a.toString())); } catch (Exception ignored) { }
+        JSObject r = new JSObject(); r.put("list", NavPlaces.saved(getContext())); call.resolve(r);
+    }
+
     /** {} clears the waiting destination; { recent: i } removes one Recent place. */
     @PluginMethod
     public void navClear(PluginCall call) {

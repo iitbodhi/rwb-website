@@ -113,6 +113,7 @@ public class NavActivity extends AppCompatActivity {
         androidx.activity.EdgeToEdge.enable(this);   /* same full-screen look on every Android version; after super.onCreate (see MainActivity) */
         density = getResources().getDisplayMetrics().density;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        RwbNav.setNote(this);   /* before Google's view exists: its notification opens this screen */
         root = new FrameLayout(this);
         nav = new NavigationView(this);
         RwbNav.forceNight(nav, night());   /* follows the phone's dark mode, like the rest of this screen */
@@ -126,9 +127,12 @@ public class NavActivity extends AppCompatActivity {
         slimHeader();
         navOpt("setReportIncidentButtonEnabled", false);   /* Bodhi, 7 Dec 2026: its sheet's ✕ hid behind the RWB buttons */
         navOpt("setRecenterButtonEnabled", false);         /* our My location does it (two re-centre buttons looked untidy) */
+        alertsOn(true);
         RwbVoice.warm(getApplicationContext());
         nav.getMapAsync(m -> {
             gmap = m;
+            try { m.setTrafficEnabled(true); } catch (Throwable ignored) { }   /* live traffic colours on every road (was only on the bike screen) */
+            RouteWatch.show(this, m, density);
             pins.clear(); pinLook.clear();
             m.setOnMarkerClickListener(mk -> {   /* tap a rider on the map = up close on them (Bodhi, 20 Dec 2026) */
                 for (Map.Entry<Long, Marker> e : pins.entrySet()) if (e.getValue().equals(mk)) { pinTapped(e.getKey()); return true; }
@@ -495,8 +499,13 @@ public class NavActivity extends AppCompatActivity {
         navOpt("setSpeedometerEnabled", !pip);
         navOpt("setRecenterButtonEnabled", false);
         navOpt("setReportIncidentButtonEnabled", false);
-        navOpt("setTrafficPromptsEnabled", !pip);
-        navOpt("setSpeedLimitIconEnabled", !pip);
+        alertsOn(!pip);
+    }
+    /** Google's own alerts: accidents, police, road works and closures on the way, the cards behind them, the speed limit */
+    private void alertsOn(boolean on) {
+        navOpt("setTrafficPromptsEnabled", on);
+        navOpt("setTrafficIncidentCardsEnabled", on);
+        navOpt("setSpeedLimitIconEnabled", on);
     }
     /** Navigation SDK switches that may not exist in every version: called by name, skipped if missing */
     private void navOpt(String method, boolean on) {
@@ -879,6 +888,8 @@ public class NavActivity extends AppCompatActivity {
     @Override protected void onStop() { shown = false; h.removeCallbacks(tick); pauseNav(); nav.onStop(); super.onStop(); }
     @Override protected void onDestroy() {
         if (RwbNav.phone != null) RwbNav.phone = null;
+        RouteWatch.hide(this);
+        RwbNav.restSoon();
         h.removeCallbacksAndMessages(null);
         try { nav.onDestroy(); } catch (Throwable ignored) { }
         /* the small window was closed: directions keep going, the app has "Back to directions" */
