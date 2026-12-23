@@ -64,11 +64,20 @@ function netSim(api) {
 }
 
 /* Turn database errors into a sentence a rider can act on */
+const DB_FIELDS = { odometer: 'the odometer', installed_km: 'the odometer', odo_km: 'the odometer', next_due: 'the next service km', life_km: 'the expected life (km)', life_days: 'the months', litres: 'the litres', range_km: 'the DTE', trip_a: 'Trip A',
+    cost: 'the cost', amount: 'the amount', price: 'the price', phone: 'the phone number', notes: 'the notes (too long)', details: 'the details (too long)', description: 'the description (too long)', title: 'the title', product_name: 'the product name',
+    capacity: 'the number of slots', ends_at: 'the end time', map_url: 'the map link', call_link: 'the call link', link: 'the link', brand: 'the brand name (too long)', spec: 'the grade / size (too long)', reason: 'the reason (too long)' };
 function friendly(error) {
     if (!error) return null;
     const m = error.message || String(error);
     if (/Failed to fetch|NetworkError|network|Load failed/i.test(m)) return new Error('No internet connection. You\'re offline: try again once you\'re connected.');
     if (/JWT|session/i.test(m)) return new Error('Your sign-in has expired. Please sign in again.');
+    /* the database refused a value: say which box in plain words, never the raw text (23 Dec 2026) */
+    const c = m.match(/violates check constraint "([^"]+)"/);
+    if (c) { const f = Object.entries(DB_FIELDS).find(([k]) => c[1].includes(k)); return new Error(f ? `Please check ${f[1]}: that value can't be saved` : "One of the details can't be saved. Please check them and try again"); }
+    if (/out of range|field overflow|invalid input syntax/i.test(m)) return new Error('One of the numbers or dates isn\'t right. Please check and try again');
+    if (/violates not-null constraint/i.test(m)) return new Error('Something is missing. Please fill in all the boxes and try again');
+    if (/violates row-level security/i.test(m)) return new Error('Your account can\'t save this. Close the app, open it again and retry; if it stays, message an admin');
     return new Error(m.replace(/^.*?ERROR:\s*/, ''));
 }
 /* Track demo: moving riders glide on (loops every 10 minutes) */

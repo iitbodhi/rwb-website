@@ -74,6 +74,20 @@ function toast(msg, err = false, actionLabel = '', action = null) {
     if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = actionLabel; b.onclick = () => { t.hidden = true; action(); }; t.append(' ', b); }
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, err ? 5000 : action ? 4500 : 2600);
 }
+/* a box the browser refuses (empty, too high, paise where whole numbers go…) stops Save before our code runs, and the
+   Android app may not show the browser's own bubble: say which box and why, and jump to it (23 Dec 2026) */
+let invalidAt = 0;
+document.addEventListener('invalid', e => {
+    e.preventDefault();
+    if (Date.now() - invalidAt < 300) return;   /* one message per tap: the first box */
+    invalidAt = Date.now();
+    const el = e.target, l = el.closest('label')?.cloneNode(true); l?.querySelectorAll('input, select, textarea, small, .small, .req').forEach(x => x.remove());
+    const name = (l?.textContent.trim() || el.getAttribute('aria-label') || el.placeholder || '').replace(/\*/g, '').trim().replace(/\s+/g, ' ').slice(0, 50), v = el.validity;
+    const why = v.valueMissing ? 'please fill this in' : v.rangeOverflow && el.type === 'date' && el.max === todayISO() ? "the date can't be in the future"
+        : v.stepMismatch && (!el.step || el.step === '1') ? 'whole numbers only' : el.validationMessage;
+    toast(name ? `${name}: ${why}` : why[0].toUpperCase() + why.slice(1), true);
+    el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true });
+}, true);
 function openSheet(title, html, bind) {
     sheet.classList.remove('rs-on');   /* the full-screen place search (rideToSheet) sets it again */
     $('#sheet-title').textContent = title; $('#sheet-body').innerHTML = html;
@@ -1519,10 +1533,10 @@ function partSheet(p, odo, ride, fromHint = null, swap = null) {
             <label class="pt-other"${known ? ' hidden' : ''}>Brand name<input name="brand_other" maxlength="60" value="${known ? '' : esc(cur)}" placeholder="Type the brand and model"></label>`; })()}
         ${w?.task && !w.brands.length ? '' : `<label>${w ? 'Grade / size / type' : 'Model'}<input name="spec" maxlength="60" value="${esc(p.spec || '')}" placeholder="${w ? esc(w.spec || '') : 'Model or variant'}"></label>`}
         <div class="row2"><label>${w?.task ? 'Last done on' : 'Fitted on'}<input type="date" name="installed_on" value="${esc(p.installed_on || '')}" max="${todayISO()}"></label>
-            <label>At odometer (km)<input type="number" inputmode="numeric" name="installed_km" min="0" value="${p.installed_km ?? ''}" placeholder="${odo || ''}"></label></div>
-        <label>Cost (₹)<input type="number" inputmode="decimal" name="cost" min="0" value="${p.cost ?? ''}" placeholder="optional"></label>
-        ${w ? `<div class="row2"><label>${w.task ? 'Every (km)' : 'Expected life (km)'}<input type="number" inputmode="numeric" name="life_km" min="0" value="${p.life_km ?? ''}" placeholder="${w.km ?? ''}"></label>
-            <label>or months<input type="number" inputmode="numeric" name="life_m" min="0" value="${p.life_days ? Math.round(p.life_days / 30) : ''}" placeholder="${w.days ? Math.round(w.days / 30) : ''}"></label></div>
+            <label>At odometer (km)<input type="number" inputmode="numeric" name="installed_km" min="0" max="2000000" value="${p.installed_km ?? ''}" placeholder="${odo || ''}"></label></div>
+        <label>Cost (₹)<input type="number" inputmode="decimal" name="cost" min="0" max="10000000" step="0.01" value="${p.cost ?? ''}" placeholder="optional"></label>
+        ${w ? `<div class="row2"><label>${w.task ? 'Every (km)' : 'Expected life (km)'}<input type="number" inputmode="numeric" name="life_km" min="0" max="500000" value="${p.life_km ?? ''}" placeholder="${w.km ?? ''}"></label>
+            <label>or months<input type="number" inputmode="numeric" name="life_m" min="0" max="240" value="${p.life_days ? Math.round(p.life_days / 30) : ''}" placeholder="${w.days ? Math.round(w.days / 30) : ''}"></label></div>
             <p class="small muted" style="margin-top:-6px">${esc(w.src)}${w.km ? ` (${km(w.km)}${w.days ? ` or ${Math.round(w.days / 30)} months` : ''})` : w.days ? ` (${Math.round(w.days / 30)} months)` : ''}. Whichever comes first counts.</p>` : ''}
         <label>Notes<textarea name="notes" maxlength="1000" rows="2" placeholder="Where you bought it, warranty, anything useful">${esc(p.notes || '')}</textarea></label>
         <button class="btn block">${isNew ? 'Save' : 'Save changes'}</button>
@@ -2181,7 +2195,7 @@ function serviceForm(s = null) {
         ${scanBtn('Scan the service bill')}
         <div class="grid2">
             <label>Date<input type="date" name="service_date" required max="${todayISO()}" value="${esc(r.service_date)}"></label>
-            <label>Odometer (km)<input type="number" name="odometer_km" required min="0" inputmode="numeric" value="${esc(r.odometer_km ?? '')}"></label>
+            <label>Odometer (km)<input type="number" name="odometer_km" required min="0" max="2000000" inputmode="numeric" value="${esc(r.odometer_km ?? '')}"></label>
         </div>
         <div class="grid2">
             <label>Service type<select name="service_type">${Object.entries(SERVICE_TYPES).map(([k, v]) => `<option value="${k}"${k === r.service_type ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -2193,7 +2207,7 @@ function serviceForm(s = null) {
             <div class="row"><input id="other-item" placeholder="Something else? Type and add" class="grow"><button type="button" class="btn sm ghost" id="add-item">Add</button></div>
         </fieldset>
         <div class="svc-pp" id="svc-pp" hidden></div>
-        <label>Total cost (₹)<input type="number" name="cost" min="0" step="1" inputmode="numeric" value="${esc(r.cost ?? '')}"></label>
+        <label>Total cost (₹)<input type="number" name="cost" min="0" max="10000000" step="0.01" inputmode="decimal" value="${esc(r.cost ?? '')}"></label>
         <label>Notes<textarea name="notes" maxlength="2000" placeholder="Anything worth remembering">${esc(r.notes || '')}</textarea></label>
         <div>
             <p class="flabel" id="pick-text" style="margin-bottom:6px">${r.bill_path ? '🧾 Bill attached. Pick a new one to replace it' : 'Bill / invoice (optional)'}</p>${pickers('pick')}
@@ -3422,10 +3436,10 @@ function fuelForm(f = null, slot = 1, opt = {}) {
         ${bikes.length > 1 ? `<div class="chips bike-chips" id="ff-bikes">${bikes.map(x => `<button type="button" class="chip" data-slot="${x.slot}" aria-pressed="${x.slot === bike.slot}">${esc(x.name)}</button>`).join('')}</div>` : ''}
         <div class="grid2">
             <label>Litres filled<input type="number" name="litres" required min="0.1" max="99" step="0.01" inputmode="decimal" value="${esc(r.litres ?? '')}"></label>
-            <label>Amount paid (₹)<input type="number" name="amount" min="0" step="0.01" inputmode="decimal" value="${esc(r.amount ?? '')}"></label>
+            <label>Amount paid (₹)<input type="number" name="amount" min="0" max="1000000" step="0.01" inputmode="decimal" value="${esc(r.amount ?? '')}"></label>
         </div>
         <div class="grid2">
-            <label>Odometer (km)<input type="number" name="odometer_km" required min="0"${opt.before ? ` max="${Number(opt.before.odometer_km) - 1}" placeholder="Below ${esc(Number(opt.before.odometer_km).toLocaleString('en-IN'))}"` : ''} inputmode="numeric" value="${esc(r.odometer_km ?? '')}"></label>
+            <label>Odometer (km)<input type="number" name="odometer_km" required min="0"${opt.before ? ` max="${Number(opt.before.odometer_km) - 1}" placeholder="Below ${esc(Number(opt.before.odometer_km).toLocaleString('en-IN'))}"` : ' max="2000000"'} inputmode="numeric" value="${esc(r.odometer_km ?? '')}"></label>
             <label>Date<input type="date" name="fill_date" required max="${todayISO()}" value="${esc(r.fill_date)}"></label>
         </div>
         <div class="grid2 ff-opt">
@@ -3518,9 +3532,9 @@ function fuelForm(f = null, slot = 1, opt = {}) {
             e.preventDefault();
             const btn = btns.querySelector('button.btn.block');
             const rec = { id: f?.id, ...draftOf() }, prev = others(), spec = tankSpec(bike), cap = spec.size;
-            if (!f && prev.some(x => fuelKey(x) === fuelKey(rec))) { toast('This fill-up is already saved'); return; }
+            if (!f && prev.some(x => fuelKey(x) === fuelKey(rec))) { toast('This fill-up is already saved', true); return; }
             const c = check(rec);
-            if (rec.litres > (cap || 20) + 0.5) { toast(c.why); form.litres.focus(); return; }
+            if (rec.litres > (cap || 20) + 0.5) { toast(c.why, true); form.litres.focus(); return; }
             const later = prev.filter(x => x.fill_date < rec.fill_date).sort((a, b) => b.odometer_km - a.odometer_km)[0];
             if (later && rec.odometer_km < later.odometer_km && !await confirmBox(`The odometer (${km(rec.odometer_km)}) is lower than an earlier fill-up (${km(later.odometer_km)}). Save anyway?`)) return;
             /* Trip A and the odometer disagree: ask before saving */
