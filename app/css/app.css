@@ -3589,3 +3589,7 @@ dialog#sheet.rs-on #sheet-body{padding:0 0 calc(40px + max(env(safe-area-inset-b
 .tf.sos{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .tf.sos small{font-size:.56rem;font-weight:700;line-height:1}
 .tf.sos.on{outline:3px solid rgba(220,38,38,.4);outline-offset:2px}
+
+/* toast as a popover (above open sheets): undo the browser's own popover box */
+.toast[popover]{top:auto;right:auto;margin:0;border:0;overflow:visible;pointer-events:none}
+.toast[popover].has-act{pointer-events:auto}

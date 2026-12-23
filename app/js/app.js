@@ -68,6 +68,9 @@ const SERVICE_TYPES = { free: 'Free service', paid: 'Paid service', amc: 'AMC se
 let toastTimer;
 function toast(msg, err = false, actionLabel = '', action = null) {
     const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : '') + (action ? ' has-act' : ''); t.hidden = false;
+    /* an open sheet sits in the browser's top layer, above any z-index: without this the message was drawn behind it and
+       Save looked dead (23 Dec 2026). A popover opened now goes on top of the sheet. Old WebViews: as before. */
+    if (t.showPopover) { try { t.popover = 'manual'; if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { /* plain toast */ } }
     if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = actionLabel; b.onclick = () => { t.hidden = true; action(); }; t.append(' ', b); }
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, err ? 5000 : action ? 4500 : 2600);
 }
