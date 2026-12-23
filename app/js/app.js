@@ -1539,10 +1539,19 @@ function partSheet(p, odo, ride, fromHint = null, swap = null) {
                 ...(() => { if (!w) return { life_km: null, life_days: null }; const lk = num(d.life_km), lm = num(d.life_m);
                     return lk == null && lm == null ? (w.task ? { life_km: null, life_days: null } : { life_km: w.km, life_days: w.days }) : { life_km: lk, life_days: lm != null ? lm * 30 : null }; })() }; };
         const done = msg => { state.ride = null; closeSheet(); toast(msg); render(); };
-        f.onsubmit = e => { e.preventDefault(); const r = read(); if (r.installed_km != null && odo && r.installed_km > odo + 50) return toast(`That's more than your odometer (${km(odo)}). Update the odometer on Home first.`, true);
-            busy(e.submitter, async () => {
+        f.onsubmit = async e => { e.preventDefault(); const r = read(), btn = e.submitter;
+            /* fitted at more km than the app's odometer: that IS a newer reading, so the odometer moves up with it (Bodhi, 23 Dec 2026).
+               Only a jump over 5,000 km asks first (typo). Dated the fitted day, or today if there's a later reading (so Track km since then aren't added twice). */
+            const up = r.installed_km != null && r.installed_km > odo;
+            if (up && odo && r.installed_km > odo + 5000 && !await confirmBox(`Set your odometer to ${km(r.installed_km)}? It's ${km(odo)} in the app now.`)) return;
+            busy(btn, async () => {
+                if (up) {   /* first, so a failed save can be retried without adding the part twice */
+                    const last = latestOdo(state.services || [], state.fuel || [], true)?.d || '', on = r.installed_on || todayISO();
+                    const o = { odo_km: r.installed_km, odo_date: last > on ? todayISO() : on }, m = await api.updateMe(o);
+                    Object.assign(state.me, m || o); state.board = null; state.odoAuto = undefined;
+                }
                 if (swap) await api.saveRidePart({ id: swap.id, retired_on: fromHint.service_date, retired_km: fromHint.odometer_km });
-                await api.saveRidePart(r); done('Saved'); }); };
+                await api.saveRidePart(r); done(up ? `Saved. Odometer updated to ${km(r.installed_km)}` : 'Saved'); }); };
         f.querySelector('[data-x=replaced]')?.addEventListener('click', e => busy(e.target, async () => {
             await api.saveRidePart({ id: p.id, retired_on: todayISO(), retired_km: odo || null });
             await api.saveRidePart({ kind: p.kind, part: p.part, brand: p.brand, spec: p.spec, installed_on: todayISO(), installed_km: odo || null, life_km: p.life_km, life_days: p.life_days });
