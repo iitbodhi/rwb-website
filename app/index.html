@@ -138,5 +138,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b || b.datase
 <script src="../js/pdfview.js"></script>
 <script src="config.js"></script>
 <script type="module" src="js/app.js"></script>
+<script>/* Christmas look (js/xmas.js): turns itself off after Sunday 27 Dec 2026, midnight India time */
+if (Date.now() < Date.UTC(2026, 11, 27, 18, 30)) { const x = document.createElement('script'); x.src = 'js/xmas.js'; document.body.append(x); }</script>
 </body>
 </html>
