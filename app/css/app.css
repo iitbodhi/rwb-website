@@ -3593,3 +3593,6 @@ dialog#sheet.rs-on #sheet-body{padding:0 0 calc(40px + max(env(safe-area-inset-b
 /* toast as a popover (above open sheets): undo the browser's own popover box */
 .toast[popover]{top:auto;right:auto;margin:0;border:0;overflow:visible;pointer-events:none}
 .toast[popover].has-act{pointer-events:auto}
+
+/* sheets: everything in the body (photo tags, share button, maps) scrolls under the title bar, whatever its z-index (24 Dec 2026) */
+#sheet-body{isolation:isolate}
