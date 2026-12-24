@@ -677,6 +677,14 @@ function joinCheck(d, mode, ownPhone) {
 }
 
 const G_ICON = '<svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+/* Google Play's reviewer signs in here with a username + password (file 126); it opens only the review account */
+function reviewSheet() {
+    openSheet('Reviewer sign-in', `<form id="rvf"><label><span>Username</span><input name="user" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" required></label>
+        <label><span>Password</span><input name="pass" type="password" autocomplete="off" maxlength="60" required></label>
+        <button class="btn block">Sign in</button></form>`);
+    const f = document.getElementById('rvf');
+    f.onsubmit = e => { e.preventDefault(); busy(f.querySelector('.btn'), async () => { await api.reviewSignIn(f.elements.user.value.trim(), f.elements.pass.value.trim()); closeSheet(); }); };
+}
 function viewSignIn() {
     tabbar.hidden = true;
     app.innerHTML = `${demoBar()}<section class="signin">
@@ -686,10 +694,11 @@ function viewSignIn() {
         <p class="small muted">Already a member? Continue with the Google account you use for RWB.</p>`
         : `<div><h1>RWB App</h1><p class="lead">For members of Ronin Warriors of Bengal. Sign in with the Google account you use for RWB.</p></div>
         <button class="btn gbtn block" data-act="google">${G_ICON} Continue with Google</button>
-        <p class="small muted">New to RWB? Tap <b>Continue with Google</b>, then <b>Join RWB</b>. Every rider is welcome.</p>`}
+        <p class="small muted">New to RWB? Tap <b>Continue with Google</b>, then <b>Join RWB</b>. Every rider is welcome.</p>
+        <button class="link-btn si-review" data-act="review">Reviewer sign-in</button>`}
         ${(() => { try { const e = localStorage.getItem('rwb-gsheet-err'); return e ? `<p class="small muted" style="opacity:.6;font-size:11px;word-break:break-all">Google sheet: ${esc(e)}</p>` : ''; } catch { return ''; } })()}
     </section>`;
-    actions = { google: b => busy(b, () => api.signIn()) };
+    actions = { google: b => busy(b, () => api.signIn()), review: reviewSheet };
 }
 
 /* =================== The join form, exactly as the RWB Google Form =================== */

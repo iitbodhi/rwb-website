@@ -58,7 +58,7 @@ export async function createApi() {
 }
 function netSim(api) {
     const wrap = o => { for (const k of Object.keys(o)) { const f = o[k];
-        if (typeof f === 'function' && !['session', 'signIn', 'signOut', 'onAuthChange', 'resetDemo', 'photoUrl', 'thumbUrl'].includes(k)) o[k] = async (...a) => { if (!navigator.onLine) throw new Error('No internet connection. You\'re offline: try again once you\'re connected.'); return f.apply(o, a); };
+        if (typeof f === 'function' && !['session', 'signIn', 'reviewSignIn', 'signOut', 'onAuthChange', 'resetDemo', 'photoUrl', 'thumbUrl'].includes(k)) o[k] = async (...a) => { if (!navigator.onLine) throw new Error('No internet connection. You\'re offline: try again once you\'re connected.'); return f.apply(o, a); };
         else if (f && typeof f === 'object' && k === 'admin') wrap(f); } };
     wrap(api); return api;
 }
@@ -175,6 +175,16 @@ async function supabaseApi(url, key) {
             }
             const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
             if (error) throw friendly(error);
+        },
+        /* Google Play's reviewer only (file 126, review-login function): username + password, no Google phone approval */
+        async reviewSignIn(user, pass) {
+            const r = await fetch(url + '/functions/v1/review-login', { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ user, pass }) })
+                .catch(() => { throw new Error('No internet connection. Please try again.'); });
+            const b = await r.json().catch(() => ({}));
+            if (r.status === 401) throw new Error('Wrong username or password');
+            if (!r.ok || !b.token_hash) throw new Error('Couldn\'t sign in. Please try again in a minute.');
+            const { error } = await sb.auth.verifyOtp({ token_hash: b.token_hash, type: 'magiclink' });
+            if (error) throw new Error('Couldn\'t sign in. Please try again in a minute.');
         },
         async finishNativeSignIn(url) {
             const u = new URL(url.replace('in.roninwb.twa://', 'https://x/')), code = u.searchParams.get('code');
@@ -809,6 +819,7 @@ function demoApi() {
         session: async () => db.signedIn ? { email: 'demo@example.com', name: 'Demo Rider' } : null,
         onAuthChange: fn => authFns.push(fn),
         async signIn() { db.signedIn = true; save(); authFns.forEach(f => f('SIGNED_IN')); },
+        async reviewSignIn(user, pass) { if (!user || !pass) throw new Error('Wrong username or password'); return this.signIn(); },
         async signOut() { db.signedIn = false; save(); authFns.forEach(f => f('SIGNED_OUT')); },
         resetDemo() { db = seed(); db.signedIn = true; save(); },
 
