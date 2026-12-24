@@ -1,10 +1,11 @@
 /* RWB New Year 2027 (Dec 25 2026, Bodhi): follows js/xmas.js. app/index.html loads it from 28 Dec 2026 until 3 Jan 2027 (midnight, India time), then it's off by itself.
    28-31 Dec: an odometer countdown card on top of Home and a rider with a 2027 flag crossing the bottom (tap him: wheelie + confetti).
-   Midnight (1 Jan 00:00 IST): with the app open, a full-screen 10-9-8… and fireworks over Howrah Bridge; anyone opening Home later sees the fireworks once.
+   Midnight (1 Jan 00:00 IST): with the app open, a full-screen 10-9-8… and fireworks over Howrah Bridge; anyone who missed it gets
+   their own 5-4-3-2-1 and fireworks the first time they're on Home in 2027. It stays until they tap Ride into 2027 (or Back); leaving the app before that = it plays again next time.
    1-3 Jan: the card says Happy New Year 2027 (tap = the show again). The midnight notification comes from the database (supabase/127-new-year.sql), not from here.
    Pictures: tools/xmas/newyear3d.py (Blender) → app/img/ny-*.webp, on GitHub Pages: no Supabase.
    Battery rules kept: nothing runs while hidden; the rider only passes while the app is being used (not html.calm); the drums stop rolling (they just change) when calm,
-   scrolling, on html.lite and with reduced motion; the show closes itself after 25 s untouched. Preview another moment: localStorage['rwb-ny-test'] = milliseconds to add to the clock. */
+   scrolling, on html.lite and with reduced motion; the show's fireworks rest after 25 s untouched (any tap wakes them). Preview another moment: localStorage['rwb-ny-test'] = milliseconds to add to the clock. */
 (() => {
     const T0 = Date.UTC(2026, 11, 31, 18, 30), END = Date.UTC(2027, 0, 3, 18, 30), SEEN = 'rwb-ny-2027';
     let shift = 0; try { shift = Number(localStorage.getItem('rwb-ny-test')) || 0; } catch { /* ignore */ }
@@ -197,8 +198,8 @@ dialog.ny-show.out{opacity:0;transition:opacity .45s ease}
     /* =================== the midnight show =================== */
     let S = null;
     const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
-    function show(count) {
-        if (S) return; const dlg = document.createElement('dialog'); dlg.className = 'cfm ny-show'; dlg.setAttribute('aria-label', 'Happy New Year 2027');   /* .cfm: the phone's Back button closes it, like the app's own cards */
+    function show(count) {   /* true = the real last 10 seconds, 'late' = missed it: a short one of their own, false = straight to the fireworks (the card) */
+        if (S) return; const goal = count === 'late' ? now() + 5400 : T0, done = () => { if (S?.boom || !S) try { localStorage.setItem(SEEN, '1'); } catch { /* ignore */ } }; const dlg = document.createElement('dialog'); dlg.className = 'cfm ny-show'; dlg.setAttribute('aria-label', 'Happy New Year 2027');   /* .cfm: the phone's Back button closes it, like the app's own cards */
         const who = body.dataset.route === 'home' ? (app.querySelector('header.top h1')?.textContent || '').replace(/^Hi,\s*/i, '').trim().slice(0, 20) : '';
         dlg.innerHTML = `<canvas class="ny-stars"></canvas><canvas class="ny-sky"></canvas><img class="ny-scene" src="img/ny-night.webp" alt=""><canvas class="ny-glow"></canvas>${count ? '<div class="ny-num" aria-live="assertive"></div>' : ''}<div class="ny-say"><span class="g"><img src="img/ny-gold.webp" alt="2027"><i></i></span><h2>Happy<br>New Year!</h2><p></p></div><button type="button" class="ny-go">Ride into 2027</button>`;
         dlg.querySelector('.ny-say p').textContent = who && who !== 'Demo' ? `Ride safe, ${who}` : 'Ride safe, Warriors'; body.append(dlg); dlg.showModal();
@@ -207,24 +208,24 @@ dialog.ny-show.out{opacity:0;transition:opacity .45s ease}
             const s = $('.ny-stars'), x = s.getContext('2d'); s.width = w; s.height = h; for (let i = 0; i < w * h / 2600; i++) { x.globalAlpha = rnd(.2, .95); x.fillStyle = '#fff'; x.beginPath(); x.arc(rnd(0, w), rnd(0, h * .62), rnd(.3, 1.15), 0, 7); x.fill(); } };
         fit(); addEventListener('resize', fit);
         S = { dlg, t: 0, next: 0, boom: false, alive: performance.now(), n: null };
-        const end = () => { if (!S || S.dlg !== dlg) return; S = null; removeEventListener('resize', fit); dlg.classList.add('out'); setTimeout(() => { if (dlg.open) dlg.close(); dlg.remove(); place(); sync(); }, still ? 0 : 430); };
-        dlg.addEventListener('close', () => { if (S?.dlg === dlg) { S = null; removeEventListener('resize', fit); dlg.remove(); place(); sync(); } }); S.end = end;
+        const end = () => { if (!S || S.dlg !== dlg) return; done(); S = null; removeEventListener('resize', fit); dlg.classList.add('out'); setTimeout(() => { if (dlg.open) dlg.close(); dlg.remove(); place(); sync(); }, still ? 0 : 430); };
+        dlg.addEventListener('close', () => { if (S?.dlg === dlg) { S.boom = true; done(); S = null; removeEventListener('resize', fit); dlg.remove(); place(); sync(); } }); S.end = end;
         $('.ny-go').addEventListener('click', e => { e.stopPropagation(); end(); });
-        dlg.addEventListener('pointerdown', e => { if (S) S.alive = performance.now(); if (e.target.closest('button') || !S?.boom || still) return; F.launch(e.clientX, Math.min(e.clientY, h * .6), undefined, rnd(.9, 1.3)); });   /* tap the sky: a firework goes there */
+        dlg.addEventListener('pointerdown', e => { if (S) { S.alive = performance.now(); if (S.rest) { S.rest = false; last = S.alive; requestAnimationFrame(f); } } if (e.target.closest('button') || !S?.boom || still) return; F.launch(e.clientX, Math.min(e.clientY, h * .6), undefined, rnd(.9, 1.3)); });   /* tap the sky: a firework goes there */
         const say = () => { dlg.classList.add('said'); const b = $('.ny-say'); b.style.opacity = 1; if (still) return;
             $('.ny-say .g').animate([{ transform: 'scale(.2) translateY(180px) rotate(-6deg)', opacity: 0, filter: 'brightness(4)' }, { transform: 'scale(1.09)', opacity: 1, filter: 'brightness(1.5)', offset: .62 }, { transform: 'scale(1)', opacity: 1, filter: 'brightness(1)' }], { duration: 1150, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' });
             [['h2', 520], ['p', 900]].forEach(([q, d]) => $('.ny-say ' + q).animate([{ transform: 'translateY(26px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, delay: d, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' })); };
-        const boom = () => { S.boom = true; S.t = 0; S.next = .35; try { localStorage.setItem(SEEN, '1'); } catch { /* ignore */ } const n = $('.ny-num'); if (n) n.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.9)', opacity: 0 }], { duration: 380, easing: 'ease-in', fill: 'forwards' }); say(); if (!still) [[.5, .26, 1.5, 'willow'], [.2, .36, 1.05, 'peony'], [.8, .34, 1.05, 'double']].forEach(([a, b, k, kind]) => F.burst(w * a, h * b, kind, k)); };
+        const boom = () => { S.boom = true; S.t = 0; S.next = .35; const n = $('.ny-num'); if (n) n.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.9)', opacity: 0 }], { duration: 380, easing: 'ease-in', fill: 'forwards' }); say(); if (!still) [[.5, .26, 1.5, 'willow'], [.2, .36, 1.05, 'peony'], [.8, .34, 1.05, 'double']].forEach(([a, b, k, kind]) => F.burst(w * a, h * b, kind, k)); };
         if (!count) boom();
         let last = performance.now();
         const f = t => {
             if (!S || S.dlg !== dlg) return; const dt = Math.min(.04, (t - last) / 1000); last = t;
             if (!document.hidden) {
-                if (!S.boom) { const left = Math.ceil((T0 - now()) / 1000); if (left <= 0) boom(); else if (left !== S.n) { S.n = left; const n = $('.ny-num'); roll(n, String(left), still, 460); if (!still) n.animate([{ boxShadow: '0 0 0 7px #14110f,0 0 0 9px rgba(255,255,255,.5),0 0 150px rgba(255,150,60,1)' }, { boxShadow: '0 0 0 7px #14110f,0 0 0 9px rgba(255,255,255,.16),0 0 90px rgba(255,120,40,.55)' }], { duration: 900 }); } } else {
-                    S.t += dt; if (!still && S.t > S.next) {   /* a big opening, waves, then a slow evening */
+                if (!S.boom) { const left = Math.ceil((goal - now()) / 1000); if (left <= 0) boom(); else if (left !== S.n) { S.n = left; const n = $('.ny-num'); roll(n, String(left), still, 460); if (!still) n.animate([{ boxShadow: '0 0 0 7px #14110f,0 0 0 9px rgba(255,255,255,.5),0 0 150px rgba(255,150,60,1)' }, { boxShadow: '0 0 0 7px #14110f,0 0 0 9px rgba(255,255,255,.16),0 0 90px rgba(255,120,40,.55)' }], { duration: 900 }); } } else {
+                    S.t += dt; if (!still && t - S.alive < 25000 && S.t > S.next) {   /* a big opening, waves, then a slow evening */
                         const busyT = S.t < 9, k = lite() ? 1.8 : 1; S.next = S.t + (busyT ? rnd(.16, .5) : rnd(.8, 1.9)) * k; const n = busyT && Math.random() < .3 ? 3 : 1;
                         for (let i = 0; i < n; i++) F.launch(w * rnd(.08, .92), h * rnd(.07, .47), undefined, rnd(.65, 1.25)); }
-                    if (t - S.alive > 25000) return end();
+                    if (t - S.alive > 29500 && !F.live()) { S.rest = true; return; }   /* left alone: the picture and the button stay, nothing is drawn */
                 }
                 if (!still) {
                     F.step(dt); gx.globalCompositeOperation = 'source-over'; gx.clearRect(0, 0, g.width, g.height); const q = 1 / 4;   /* the river mirrors the sky; the riders catch the flashes */
@@ -246,7 +247,7 @@ dialog.ny-show.out{opacity:0;transition:opacity .45s ease}
     }
     function clock() {
         clearTimeout(tick); if (document.hidden) return; const t = now(), left = T0 - t;
-        if (!S && allowed() && !busy() && started) { if (left <= 0 && t < END && !seen() && body.dataset.route === 'home') show(false); else if (left > 0 && left <= 10400) show(true); }
+        if (!S && allowed() && !busy() && started) { if (left <= 0 && t < END && !seen() && body.dataset.route === 'home') show('late'); else if (left > 0 && left <= 10400) show(true); }
         if (card?.isConnected) { if (left <= 0 !== card.classList.contains('on')) place(); else if (left > 0) drums(); }
         const need = left > 0 && (card?.isConnected || left < 12000); if (need) tick = setTimeout(clock, (left % 1000 || 1000) + 5); else if (left > 0) tick = setTimeout(clock, Math.min(left - 10400, 36e5)); else if (!seen()) tick = setTimeout(clock, 2000);
     }
