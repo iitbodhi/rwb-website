@@ -405,6 +405,9 @@ async function supabaseApi(url, key) {
             const b = await r.json().catch(() => ({ error: 'Couldn\'t read that photo. Please try again or type the details.' }));
             if (b.error) throw new Error(b.error); return b;
         },
+        /* the Santa surprise (file 128) */
+        santaHit: async () => must(await sb.rpc('santa_hit')), santaOpen: async () => must(await sb.rpc('santa_open')),
+        santaMine: async () => must(await sb.rpc('santa_mine')) || [], santaClaim: async id => must(await sb.rpc('santa_claim', { p_id: id })),
         async rideName() { const r = await sb.from('ride_profile').select('name').maybeSingle(); return r.error ? null : r.data?.name || ''; },
         saveRideName: async name => must(await sb.from('ride_profile').upsert({ name, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })),
         fuel: async () => must(await sb.from('fuel_logs').select('*').order('odometer_km', { ascending: true }).order('fill_date', { ascending: true })),
@@ -647,6 +650,7 @@ async function supabaseApi(url, key) {
             incomplete: async () => must(await sb.rpc('admin_incomplete')),
             setCheck: async (id, check, value) => must(await sb.rpc('admin_set_request_check', { p_id: id, p_check: check, p_value: value })),
             setSetting: async (key, value) => must(await sb.rpc('admin_set_setting', { p_key: key, p_value: value || '' })),
+            santa: async () => must(await sb.rpc('admin_santa')), santaGiven: async (id, yes) => must(await sb.rpc('admin_santa_given', { p_id: id, p_yes: yes })),
             waTodo: async () => must(await sb.rpc('admin_wa_todo')) || [],
             waTodoAdd: async (member, action) => must(await sb.rpc('admin_wa_todo_add', { p_member: member, p_action: action })),
             waTodoDone: async member => must(await sb.rpc('admin_wa_todo_done', { p_member: member })),
@@ -871,6 +875,10 @@ function demoApi() {
         async scanPhoto(kind) { await new Promise(r => setTimeout(r, 900));
             return { fields: kind === 'service' ? { what: 'service_bill', date: new Date().toISOString().slice(0, 10), odometer_km: 8400, service_center: 'Demo TVS Service', total_cost: 1450, items: ['Engine oil change', 'Oil filter', 'Wash & polish'], parts: [{ item: 'Engine oil change', brand: 'TVS TRU4 Semi Synthetic', spec: '10W-30' }] }
                 : kind === 'odo' ? { what: 'dashboard', odometer_km: 8400, trip_a_km: 211.6, dte_km: 40 } : { what: 'fuel_bill', litres: 6.2, amount: 703.27, date: new Date().toISOString().slice(0, 10) } }; },
+        /* Santa surprise demo: localStorage rwb-demo-santa = fuel | cap | keychain (what the next fall gives) */
+        santaHit: () => wait({ next: !!localStorage.getItem('rwb-demo-santa') }),
+        santaOpen() { const p = localStorage.getItem('rwb-demo-santa'); if (!p) return wait(null); const w = { id: nid(), prize: p, label: { fuel: '₹100 fuel', cap: 'RWB Cap', keychain: 'RWB Keychain' }[p], code: 'RWB-7K4PXM', won_at: new Date().toISOString() }; db.santa = [w, ...(db.santa || [])]; save(); return wait(w); },
+        santaMine: () => wait(db.santa || []), async santaClaim(id) { const w = (db.santa || []).find(x => x.id === id); if (w) w.claimed_at = new Date().toISOString(); save(); },
         rideName: () => wait(db.rideName || ''),
         async saveRideName(n) { db.rideName = n; save(); },
         vrnInfo: v => { const m = db.members.find(m => (!m.status || m.status === 'active') && (nk(m.vrn) === nk(v) || (m.member_bikes || []).some(b => nk(b.vrn) === nk(v))));
@@ -1181,6 +1189,8 @@ function demoApi() {
             async reject(id, reason = '', spam = false) { Object.assign(db.requests.find(x => x.id === id), { status: 'rejected', reject_reason: reason || null, spam: !!spam, decided_at: new Date().toISOString(), decided_by: me().nickname || me().full_name.split(' ')[0] }); save(); return 'rejected'; },
             changes: () => wait((db.changes || []).filter(c => c.status === 'pending')),
             async setSetting(k, v) { db.groupLink = v || null; save(); return v || ''; },
+            santa: () => wait({ stock: [['₹100 fuel', 3], ['RWB Cap', 5], ['RWB Keychain', 15]].map(([label, total]) => ({ label, total, left: total - (db.santa || []).filter(w => w.label === label).length })), wins: (db.santa || []).map(w => ({ ...w, name: db.members[0].full_name, phone: db.members[0].phone, member_id: db.members[0].id })) }),
+            async santaGiven(id, yes) { const w = (db.santa || []).find(x => x.id === id); w.given_at = yes ? new Date().toISOString() : null; w.given_by = yes ? 'Demo' : null; save(); },
             waTodo: () => wait((db.waTodo || []).map(t => { const m = db.members.find(x => x.id === t.member_id) || {}; return { ...t, full_name: m.full_name, phone: m.phone, status: m.status }; })),
             async waTodoAdd(member, action) { db.waTodo = (db.waTodo || []).filter(t => t.member_id !== member); db.waTodo.push({ id: Date.now(), member_id: member, action, added_by: 'Demo', created_at: new Date().toISOString() }); save(); },
             async waTodoDone(member) { db.waTodo = (db.waTodo || []).filter(t => t.member_id !== member); save(); },

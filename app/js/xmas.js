@@ -19,6 +19,12 @@
 #xmas>canvas{position:absolute;left:0;width:100%;display:block}
 #xmas .xm-santa{position:absolute;left:0;top:0}
 #xmas .xm-santa canvas{display:block;width:100%;height:100%}
+#pookie-fab{transition:opacity .3s}
+.xm-egg #pookie-fab{opacity:0!important;pointer-events:none}   /* Pookie steps aside for the show */
+#xmas .xm-say{position:absolute;left:0;right:0;top:16%;padding:44px 12px 40px;text-align:center;color:#fff;background:radial-gradient(closest-side,rgba(16,8,32,.96),rgba(16,8,32,.86) 58%,rgba(16,8,32,0))}
+#xmas .xm-say img{display:block;width:min(84vw,430px);height:auto;margin:0 auto 10px;filter:drop-shadow(0 8px 18px rgba(255,140,30,.5))}
+#xmas .xm-say b{display:block;font:800 min(2.1rem,8.2vw)/1 var(--display);text-transform:uppercase;letter-spacing:.02em}
+#xmas .xm-say span{display:block;margin-top:9px;font:600 1.02rem/1.3 var(--body);color:#ffe2c4}
 #xmas .xm-hit{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .xm-hat{position:absolute;left:-15px;top:-21px;width:46px;height:auto;transform:rotate(-14deg);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(60,10,0,.35))}`;
     document.head.append(css);
@@ -131,6 +137,42 @@
     addEventListener('pointermove', e => { if (!run) return; const t = performance.now(), d = Math.max(8, t - finger.t) / 1000; finger.vx = clamp((e.clientX - finger.x) / d, -900, 900); finger.vy = clamp((e.clientY - finger.y) / d, -900, 900); finger.x = e.clientX; finger.y = e.clientY; finger.t = t; }, { passive: true });
     addEventListener('scroll', () => { scrollAt = performance.now(); }, { passive: true, capture: true });
 
+    /* ---- the secret: a snowball that hits Santa on his bike can knock him off (he's fine), and he may drop a real gift. The database decides both
+       (supabase/128-santa-prizes.sql, through window.RWBSanta in app.js): a hit answers "the next one topples him" about 1 time in 25, more often for
+       active riders; only then are the pictures fetched. ---- */
+    let egg = null, gifts = [], sure = false, lucky = false; try { sure = localStorage.getItem('rwb-xmas-egg') === '1'; lucky = localStorage.getItem('rwb-xmas-next') === '1'; } catch { /* ignore */ }   /* rwb-xmas-egg = 1: always falls (to test; no gift) */
+    const setLucky = v => { lucky = v; try { v ? localStorage.setItem('rwb-xmas-next', '1') : localStorage.removeItem('rwb-xmas-next'); } catch { /* ignore */ } if (v) eggPics(); };
+    const tellHit = () => window.RWBSanta?.hit().then(r => { if (r?.next) setLucky(true); }).catch(() => { /* offline: just a hit */ });
+    const showWin = w => setTimeout(() => { if (allowed() && !sheet?.open) window.RWBSanta?.show(w); }, 250);   /* anywhere else it waits in the bell */
+    const EP = {}, eggPics = () => { ['fall', 'gifts', 'hoho'].forEach(k => { if (!EP[k]) { EP[k] = new Image(); EP[k].src = `img/xmas-${k}.webp`; } }); return ['fall', 'gifts', 'hoho'].every(k => EP[k].complete && EP[k].naturalWidth); };
+    function topple(s) {
+        const t = s.an.currentTime || 0, k = s.back ? 1 - t / s.ms : t / s.ms, x0 = -s.w - 10 + k * s.span, w = 266, h = 148, dir = s.back ? -1 : 1, bx = x0 + s.w * (s.back ? .52 : .48), at0 = bx - w * (s.back ? .574 : .426), lim = s.back ? 62 - w * .22 : W - 62 - w * .78, to = s.back ? Math.max(at0 - 46, lim) : Math.min(at0 + 46, lim); if ((to - at0) * dir < -14) return false;   /* no room left to fall into */
+        s.an.onfinish = null; s.an.cancel(); s.el.remove(); santas = santas.filter(o => o !== s);
+        const el = document.createElement('div'), c = document.createElement('canvas'), q = Math.min(1, w * Math.min(3, devicePixelRatio || 1) / 432); c.width = 432 * q; c.height = 241 * q; if (s.back) c.style.transform = 'scaleX(-1)';
+        el.className = 'xm-santa'; el.style.cssText = `width:${w}px;height:${h}px;top:${H - 10.8 - 148}px`; el.append(c); box.insertBefore(el, pile);
+        el.animate([{ transform: `translate3d(${at0}px,0,0)` }, { transform: `translate3d(${to}px,0,0)` }], { duration: 1250, easing: 'cubic-bezier(.15,.65,.4,1)', fill: 'both' });
+        egg = { el, c, x: c.getContext('2d'), t: 0, f: -1, dir, land: to + w * (s.back ? .22 : .78), rain: 0, said: false, w }; root.classList.add('xm-egg');
+        if (lucky) { const e = egg; setLucky(false); window.RWBSanta?.open().then(w => { if (!w) return; e.win = w; if (egg !== e) showWin(w); }).catch(() => setLucky(true)); }   /* no internet: he falls again next time */
+        return true;
+    }
+    function eggFrame(dt) {
+        const e = egg; e.t += dt; let f = Math.floor(e.t * 18); if (f > 65) f = 52 + (f - 52) % 14;
+        if (f !== e.f) { if (e.f < 24 && f >= 24) { puff(e.land, H - 34, 60, 260, 0, -160); drop(e.land, 420, 14); } if (e.f < 11 && f >= 11) puff(e.land - e.dir * 90, H - 16, 26, 170, e.dir * 60, -90); e.f = f; e.x.clearRect(0, 0, e.c.width, e.c.height); e.x.drawImage(EP.fall, f % 8 * 432, (f >> 3) * 241, 432, 241, 0, 0, e.c.width, e.c.height); }
+        if (e.t > 2.5 && !e.said) { e.said = true; e.say = document.createElement('div'); e.say.className = 'xm-say'; e.say.innerHTML = '<img src="img/xmas-hoho.webp" alt=""><b>You toppled Santa!</b><span></span>';
+            const who = body.dataset.route === 'home' ? (document.querySelector('#app header.top h1')?.textContent || '').replace(/^Hi,\s*/i, '').trim().slice(0, 20) : ''; e.say.lastChild.textContent = `He's fine. Merry Christmas${who && who !== 'Demo' ? ', ' + who : ''}!`; box.append(e.say);
+            e.say.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'both' }); e.say.firstChild.animate([{ transform: 'scale(.2) rotate(-12deg)' }, { transform: 'scale(1.14) rotate(3deg)', offset: .6 }, { transform: 'scale(1) rotate(-3deg)' }], { duration: 750, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' });
+            [1, 2].forEach(i => e.say.children[i].animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 300 + i * 160, easing: 'ease-out', fill: 'both' })); for (let i = 0; i < 5; i++) puff(W * rnd(.15, .85), H * rnd(.22, .42), 9, 150, 0, -30, true); }
+        if (e.t > 2.5 && e.t < 6.2) { e.rain += dt; while (e.rain > .075) { e.rain -= .075; if (gifts.length < 46) gifts.push({ x: rnd(14, W - 14), y: -30, vx: rnd(-26, 26), vy: rnd(60, 190), a: rnd(-3, 3), va: rnd(-4, 4), s: rnd(20, 34), k: Math.random() * 4 | 0, n: 0 }); } }
+        if (e.win && e.say && !e.told) { e.told = true; e.say.lastChild.textContent = 'He dropped a gift for you!'; }
+        const end = e.win ? 6.4 : 9.4; if (e.t > end && !e.bye) { e.bye = true; [e.say, e.el].forEach(o => o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, fill: 'forwards' })); puff(e.land, H - 40, 50, 200, 0, -80); gifts.forEach(g => puff(g.x, g.y, 3, 110, 0, -50, true)); gifts = []; }
+        if (e.t > end + .5) eggEnd();
+    }
+    const eggEnd = () => { if (egg) { root.classList.remove('xm-egg');   /* only when it's on: touching the class wakes sync() again */ egg.el.remove(); egg.say?.remove(); const w = egg.win; egg = null; if (w) showWin(w); } gifts = []; };
+    function giftRain(dt) {   /* presents fall, bounce once or twice and sit in the snow */
+        gifts.forEach(g => { if (!g.sit) { g.vy += 900 * dt; g.x += g.vx * dt; g.y += g.vy * dt; g.a += g.va * dt; const fl = H - at(g.x) - g.s * .36; if (g.y > fl && g.vy > 0) { g.y = fl; if (g.n++ < 2 && g.vy > 130) { g.vy *= -.36; g.va *= -.5; puff(g.x, fl + g.s * .4, 3, 60, 0, -40); } else { g.sit = true; g.a *= .15; } } }
+            sx.globalAlpha = 1; sx.save(); sx.translate(g.x, g.y); sx.rotate(g.a); sx.drawImage(EP.gifts, g.k * 80, 0, 80, 80, -g.s / 2, -g.s / 2, g.s, g.s); sx.restore(); });
+    }
+
     /* ---- Santa ---- */
     const KIND = {
         sleigh: { src: 'img/xmas-sleigh.webp', w: 464, h: 209, show: () => Math.min(270, W * .66) },
@@ -146,6 +188,7 @@
         const kf = Array.from({ length: P + 1 }, (_, i) => { const t = i / P, k = back ? 1 - t : t, dy = ride ? 0 : -46 * Math.sin(Math.PI * t) + 7 * Math.sin(t * 12);
             return { transform: `translate3d(${(-w - 10 + k * span).toFixed(1)}px,${(y + dy).toFixed(1)}px,0) rotate(${ride ? 0 : ((back ? 1 : -1) * 6 * Math.cos(Math.PI * t)).toFixed(1)}deg)`, easing: 'linear' }; });
         const s = { el, x: c.getContext('2d'), c, K, ride, back, w, h, f: -1, an: el.animate(kf, { duration: ms, fill: 'both' }), ms, dust: 0, span };
+        if (ride && (sure || lucky)) eggPics();
         s.an.onfinish = () => { el.remove(); santas = santas.filter(o => o !== s); }; santas.push(s); return true;
     }
     function santaFrame(s, dt) {
@@ -165,7 +208,7 @@
     const step = now => {
         if (!run) return;
         if (!allowed() || sheet?.open) { run = false; return; }
-        const play = ball || thrown.length || powder.length || splats.length, dt = Math.min(.05, (now - last) / 1000); last = now;
+        const play = ball || egg || thrown.length || powder.length || splats.length, dt = Math.min(.05, (now - last) / 1000); last = now;
         if (play || now - scrollAt > 160) {
             const spawn = awake() && (!lite() || now < liteTill), max = lite() ? 18 : 60;
             clock += dt; const wind = 16 * Math.sin(clock * .23) + 9 * Math.sin(clock * .61 + 2);
@@ -198,15 +241,15 @@
             thrown = thrown.filter(b => {
                 b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx / b.r * dt * .5;
                 for (const s of santas) { if (s.hit) continue; const r = s.el.getBoundingClientRect(); if (b.x > r.left + r.width * .12 && b.x < r.right - r.width * .12 && b.y > r.top + r.height * .1 && b.y < r.bottom) {
-                    s.hit = true; puff(b.x, b.y, 34, 220); s.c.animate([0, -9, 7, -4, 0].map(a => ({ transform: `${s.back ? 'scaleX(-1) ' : ''}rotate(${a}deg)` })), { duration: 620, easing: 'ease-out' }); return false; } }
+                    s.hit = true; puff(b.x, b.y, 34, 220); const mid = r.left + r.width / 2; if (s.ride && (sure || lucky) && !egg && mid > 40 && mid < W - 40 && eggPics() && topple(s)) return false; if (s.ride && !lucky && !sure) tellHit(); s.c.animate([0, -9, 7, -4, 0].map(a => ({ transform: `${s.back ? 'scaleX(-1) ' : ''}rotate(${a}deg)` })), { duration: 620, easing: 'ease-out' }); return false; } }
                 if (b.x < b.r || b.x > W - b.r || b.y < b.r) { splat(clamp(b.x, 4, W - 4), Math.max(4, b.y), b.r); return false; }
                 if (b.y > H - at(b.x) - b.r * .4) { puff(b.x, H - at(b.x) - 4, 18, 150, b.vx * .15, -90); drop(b.x, b.vol * .85, clamp(b.r * .9, 5, 16)); return false; }
                 paintBall(b); return true;
             });
-            sx.globalAlpha = 1; santas.forEach(s => santaFrame(s, dt));
+            sx.globalAlpha = 1; santas.forEach(s => santaFrame(s, dt)); if (egg) eggFrame(dt); if (gifts.length) giftRain(dt);
             if (bumpy) slump();
             if (dirty) drawPile();
-            if (spawn && !still && now - lastSanta > SANTA_GAP && !santas.length && santa()) lastSanta = lite() ? 1e12 : now;
+            if (spawn && !still && now - lastSanta > SANTA_GAP && !santas.length && !egg && santa()) lastSanta = lite() ? 1e12 : now;
             if (!spawn && !flakes.length && !play && !santas.length && !bumpy) { run = false; return; }   /* everything has come to rest */
         }
         if (play) requestAnimationFrame(step); else setTimeout(() => requestAnimationFrame(step), 20);   /* ~30 pictures a second; full speed only while you play */
@@ -217,7 +260,7 @@
     let was = false;
     function sync() {
         const ok = allowed(); if (box.hidden === ok) box.hidden = !ok;
-        if (!ok) { was = false; santas.forEach(s => { s.an.onfinish = null; s.an.cancel(); s.el.remove(); }); santas = []; ball = null; thrown = []; powder = []; splats = []; return; }
+        if (!ok) { was = false; santas.forEach(s => { s.an.onfinish = null; s.an.cancel(); s.el.remove(); }); santas = []; eggEnd(); ball = null; thrown = []; powder = []; splats = []; return; }
         if (!was) { was = true; size(); }
         if (!awake() || (lite() && performance.now() > liteTill)) return;
         need('sleigh'); need('bike'); go();

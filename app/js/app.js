@@ -390,7 +390,25 @@ function mileageStats(allLogs, b = mainBike()) {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { calendar: viewCalendar, docs: viewDocs, home: viewHome, service: viewService, mileage: viewMileage, motomart: viewMotoMart, guides: viewGuides, gallery: viewGallery, me: viewMe, admin: viewAdmin, news: viewNews, chat: viewChat, teach: viewTeach, ride: viewRide, crew: viewCrew, members: viewMembers, events: viewEvents, terms: viewTerms, track: viewTrack, parts: viewParts };
+const ROUTES = { calendar: viewCalendar, docs: viewDocs, home: viewHome, service: viewService, mileage: viewMileage, motomart: viewMotoMart, guides: viewGuides, gallery: viewGallery, me: viewMe, admin: viewAdmin, news: viewNews, chat: viewChat, teach: viewTeach, ride: viewRide, crew: viewCrew, members: viewMembers, events: viewEvents, terms: viewTerms, track: viewTrack, parts: viewParts, 'my-prizes': viewPrizes };
+/* the Santa surprise, Christmas 2026 (file 128): gifts dropped by a toppled Santa. xmas.js calls window.RWBSanta; the bell opens #my-prizes */
+const PRIZE_POS = { fuel: 0, cap: 50, keychain: 100 };
+const prizeCard = w => `<div class="pz"><span class="pz-pic" style="background-position:${PRIZE_POS[w.prize] ?? 0}% 0" role="img" aria-label="${esc(w.label)}"></span>
+    <b class="pz-name">${esc(w.label)}</b><span class="pz-to">${esc(state.me?.full_name || '')}</span><span class="pz-code">${esc(w.code)}</span></div>
+    ${w.given ? '<p class="pz-done">Received ✓</p>' : `<button class="btn wa block" data-pz="${w.id}">Claim now</button><p class="small muted pz-how">Choose the RWB group, then tap Send.</p>`}`;
+function prizeSheet(wins, fresh) {
+    openSheet(fresh ? 'You won a gift!' : 'My gifts', wins.length ? wins.map(prizeCard).join('') : '<div class="card empty"><b>No gifts yet</b></div>', body => {
+        if (fresh) body.querySelector('.pz')?.classList.add('new');
+        body.querySelectorAll('[data-pz]').forEach(b => { b.onclick = () => { const w = wins.find(x => String(x.id) === b.dataset.pz); api.santaClaim(w.id).catch(() => { /* only a note for the admins */ });
+            openWA(waShare(`🎅💥 I toppled Santa on the RWB App and won *${w.label}*! 🎁\n\nWinner: *${realFirst(state.me)}*\nPrize code: *${w.code}*\n\nMerry Christmas, Warriors! 🎄`)); }; });
+    });
+}
+window.RWBSanta = { hit: () => isFam() || !state.me ? Promise.resolve(null) : api.santaHit(), open: () => api.santaOpen(), show: w => prizeSheet([w], true) };
+async function viewPrizes() {
+    history.replaceState(history.state, '', '#home'); document.body.dataset.route = 'home';
+    const wins = await api.santaMine().catch(e => { toast(e.message, true); return null; });
+    await viewHome(); if (wins) prizeSheet(wins);
+}
 /* roninwb.in/app/#terms: Me screen with the Terms & Conditions open, ready to agree */
 function viewTerms() {
     history.replaceState(history.state, '', '#me'); document.body.dataset.route = 'me';
@@ -1662,10 +1680,10 @@ const linkifyNews = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" t
 /* tapping a notification always opens it in full first (Bodhi, Nov 29 2026: long ones were cut off, and some screens, like an email
    change, don't show the details anywhere else); "Open" then goes to its screen */
 function newsSheet(n) {
-    const go = n.url && n.url.startsWith('#') && !/^#(news|home)?$/.test(n.url);
+    const go = n.url && n.url.startsWith('#') && !/^#(news|home)?$/.test(n.url), pz = n.url === '#my-prizes';
     openSheet(n.title, `<p class="small muted" style="margin-bottom:12px"><span class="inl-ico">${KIND_ICON[n.kind] || ICON.mega}</span> ${timeAgo(n.created_at)}${n.audience === 'admins' ? ' · admins only' : n.audience === 'moderators' ? ' · team only' : ''}</p>
         <div class="news-full">${n.body ? linkifyNews(n.body) : '<span class="muted">No details.</span>'}</div>
-        ${go ? '<button class="btn primary block" data-x="go" style="margin-top:16px">Open</button>' : ''}<button class="btn ghost block" data-x="share" style="margin-top:${go ? 10 : 16}px">Share on WhatsApp</button>`, body => {
+        ${go ? '<button class="btn primary block" data-x="go" style="margin-top:16px">' + (pz ? 'Claim my gift' : 'Open') + '</button>' : ''}<button class="btn ghost block"${pz ? ' hidden' : ''} data-x="share" style="margin-top:${go ? 10 : 16}px">Share on WhatsApp</button>`, body => {
         const g = body.querySelector('[data-x=go]'); if (g) g.onclick = () => { closeSheet(); location.hash = n.url; };
         body.querySelector('[data-x=share]').onclick = () => openWA(waShare(`📣 *${n.title}*${n.body ? '\n\n' + n.body : ''}\n\n– RWB App: ${getLink()}`));
     });
@@ -4773,7 +4791,8 @@ async function viewAdmin() {
             <button role="tab" aria-selected="${tab === 'whatsapp'}" data-act="tab" data-tab="whatsapp">WhatsApp<span id="wa-count"></span></button>
             <button role="tab" aria-selected="${tab === 'reports'}" data-act="tab" data-tab="reports">Reports<span id="rep-count"></span></button>
             <button role="tab" aria-selected="${tab === 'dupes'}" data-act="tab" data-tab="dupes">Duplicates<span id="dupe-count"></span></button>
-            <button role="tab" aria-selected="${tab === 'guides'}" data-act="tab" data-tab="guides">Guides</button></div>
+            <button role="tab" aria-selected="${tab === 'guides'}" data-act="tab" data-tab="guides">Guides</button>
+            <button role="tab" aria-selected="${tab === 'prizes'}" data-act="tab" data-tab="prizes">Prizes</button></div>
         <div id="admin-body">${SKEL(4)}</div>`;
     actions = { tab: el => { state.adminTab = el.dataset.tab; viewAdmin(); }, mfilter: el => { state.adminTab = 'members'; state.memberFilter = el.dataset.f; state.adminSearch = ''; viewAdmin(); } };
     load.listings(true).then(ls => { const n = ls.filter(l => l.status === 'pending').length; const c = $('#mm-count'); if (c && n) c.textContent = ` (${n})`; }).catch(() => {});
@@ -4790,7 +4809,7 @@ async function viewAdmin() {
     });
     api.admin.pookiePending?.().then(n => { pookieBadge(n); const c = $('#ai-count'); if (c && n) c.textContent = ` (${n})`; }).catch(() => {});
     api.admin.reports?.().then(rs => { const n = (rs || []).filter(r => r.status === 'open').length; const c = $('#rep-count'); if (c && n) c.textContent = ` (${n})`; }).catch(() => {});
-    try { await (({ requests: adminRequests, motomart: adminMotoMart, dupes: adminDupes, members: adminMembers, whatsapp: adminWhatsApp, bdays: adminBdays, reports: adminReports, ai: adminAI, guides: adminGuides })[tab] || adminRequests)(); }
+    try { await (({ requests: adminRequests, motomart: adminMotoMart, dupes: adminDupes, members: adminMembers, whatsapp: adminWhatsApp, bdays: adminBdays, reports: adminReports, ai: adminAI, guides: adminGuides, prizes: adminPrizes })[tab] || adminRequests)(); }
     catch (e) { $('#admin-body').innerHTML = `<div class="card empty"><b>Could not load</b>${esc(e.message)}</div>`; }
 }
 /* Coordinators' panel (setup file 65): MotoMart posts, Teach Pookie answers and reports. They check other people's
@@ -5188,6 +5207,16 @@ function waGroupSheet(m, action, opts = {}) {
 }
 /* run in WhatsApp Web's console (Ctrl+Shift+J) with the group open: copies every member's number (Bodhi tested it, Nov 27 2026) */
 const WA_COPY_CODE = "(()=>{try{const C=require('WAWebCollections');let L=null;try{L=require('WAWebApiContact')}catch(e){}const ch=C.Chat.getActive(),g=ch&&(ch.groupMetadata||C.GroupMetadata.get(ch.id));if(!g)return console.log('Open the RWB group first');const out=[];let nameOnly=0;g.participants.getModelsArray().forEach(p=>{let id=p.id;if(id.server==='lid'&&L&&L.getPhoneNumber){const pn=L.getPhoneNumber(id);if(pn)id=pn}if(id.server==='lid'){const c=C.Contact.get(p.id);out.push('~ '+((c&&(c.name||c.pushname))||'unknown'));nameOnly++}else out.push('+'+id.user)});copy(out.join('\\n'));console.log('Copied '+out.length+' members ('+nameOnly+' without a number)')}catch(e){console.log('Did not work: '+e.message)}})()";
+/* Santa's gifts (file 128): what's left, who won, and the code to check against the WhatsApp message */
+async function adminPrizes() {
+    const d = await api.admin.santa();
+    $('#admin-body').innerHTML = `<div class="stats">${d.stock.map(s => `<div class="stat"><b>${s.left}/${s.total}</b><span>${esc(s.label)} left</span></div>`).join('')}</div>
+        <h2 class="group-title">Winners (${d.wins.length})</h2><div class="list">${d.wins.map(w => `<div class="card row" style="gap:10px;align-items:center"><div class="grow" style="min-width:0"><div class="who">${esc(w.name)}</div>
+            <div class="meta"><b>${esc(w.label)}</b></div><div class="meta" style="white-space:nowrap">${esc(w.code)}</div><div class="meta">${timeAgo(w.won_at)}${w.given_at ? ` · given by ${esc(w.given_by || 'admin')}` : w.claimed_at ? ' · tapped Claim' : ' · not claimed yet'}</div></div>
+            <a class="btn sm wa" href="${waTo(w.phone, `Hi ${firstOf(w.name)}! 🎅 Congratulations on winning ${w.label} (code ${w.code}).`)}" target="_blank" rel="noopener">WhatsApp</a>
+            <button class="btn sm ${w.given_at ? 'ghost' : ''}" data-act="pz-given" data-id="${w.id}" data-yes="${w.given_at ? '' : 1}">${w.given_at ? 'Undo' : 'Given'}</button></div>`).join('') || '<div class="card empty"><b>Nobody has won yet</b></div>'}</div>`;
+    actions['pz-given'] = b => busy(b, async () => { await api.admin.santaGiven(Number(b.dataset.id), !!b.dataset.yes); await adminPrizes(); });
+}
 async function adminWhatsApp() {
     state.adminMembers ??= await api.admin.members();
     const all = state.adminMembers;
