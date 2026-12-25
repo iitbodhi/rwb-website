@@ -140,8 +140,8 @@
     addEventListener('scroll', () => { scrollAt = performance.now(); }, { passive: true, capture: true });
 
     /* ---- the secret: a snowball that hits Santa on his bike can knock him off (he's fine), and he may drop a real gift. The database decides both
-       (supabase/128-santa-prizes.sql, through window.RWBSanta in app.js): a hit answers "the next one topples him" about 1 time in 25, more often for
-       active riders; only then are the pictures fetched. ---- */
+       (supabase/128-santa-prizes.sql, through window.RWBSanta in app.js): a hit answers "the next one topples him" about 1 time in 60, more often for
+       active riders; only then are the pictures fetched. Every real fall gives a gift (file 129). ---- */
     let egg = null, gifts = [], sure = false, lucky = false; try { sure = localStorage.getItem('rwb-xmas-egg') === '1'; lucky = localStorage.getItem('rwb-xmas-next') === '1'; } catch { /* ignore */ }   /* rwb-xmas-egg = 1: always falls (to test; no gift) */
     const setLucky = v => { lucky = v; try { v ? localStorage.setItem('rwb-xmas-next', '1') : localStorage.removeItem('rwb-xmas-next'); } catch { /* ignore */ } if (v) eggPics(); };
     const tellHit = () => window.RWBSanta?.hit().then(r => { if (r?.next) setLucky(true); }).catch(() => { /* offline: just a hit */ });
@@ -154,7 +154,7 @@
         el.className = 'xm-santa'; el.style.cssText = `width:${w}px;height:${h}px;top:${H - 10.8 - 148}px`; el.append(c); box.insertBefore(el, pile);
         el.animate([{ transform: `translate3d(${at0}px,0,0)` }, { transform: `translate3d(${to}px,0,0)` }], { duration: 1250, easing: 'cubic-bezier(.15,.65,.4,1)', fill: 'both' });
         egg = { el, c, x: c.getContext('2d'), t: 0, f: -1, dir, land: to + w * (s.back ? .22 : .78), rain: 0, said: false, w }; root.classList.add('xm-egg');
-        if (lucky) { const e = egg; setLucky(false); window.RWBSanta?.open().then(w => { if (!w) return; e.win = w; if (egg !== e) showWin(w); }).catch(() => setLucky(true)); }   /* no internet: he falls again next time */
+        if (lucky) { const e = egg; setLucky(false); const ask = n => window.RWBSanta?.open().then(w => { if (!w) return; e.win = w; if (egg !== e) showWin(w); }).catch(() => { if (n) setTimeout(() => ask(n - 1), 3000); else setLucky(true); }); ask(4); }   /* weak signal: asks again (the database gives the same gift), at worst he falls again next time */
         return true;
     }
     function eggFrame(dt) {
@@ -246,7 +246,7 @@
             thrown = thrown.filter(b => {
                 b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx / b.r * dt * .5;
                 for (const s of santas) { if (s.hit) continue; const r = s.el.getBoundingClientRect(); if (b.x > r.left + r.width * .12 && b.x < r.right - r.width * .12 && b.y > r.top + r.height * .1 && b.y < r.bottom) {
-                    s.hit = true; puff(b.x, b.y, 34, 220); const mid = r.left + r.width / 2; if (s.ride && (sure || lucky) && !egg && mid > 40 && mid < W - 40 && eggPics() && topple(s)) return false; if (s.ride && !lucky && !sure) tellHit(); if (!still) s.c.animate([0, -9, 7, -4, 0].map(a => ({ transform: `${s.back ? 'scaleX(-1) ' : ''}rotate(${a}deg)` })), { duration: 620, easing: 'ease-out' }); return false; } }
+                    s.hit = true; puff(b.x, b.y, 34, 220); const mid = r.left + r.width / 2; if (s.ride && (sure || (lucky && navigator.onLine)) && !egg && mid > 40 && mid < W - 40 && eggPics() && topple(s)) return false; if (s.ride && !lucky && !sure) tellHit(); if (!still) s.c.animate([0, -9, 7, -4, 0].map(a => ({ transform: `${s.back ? 'scaleX(-1) ' : ''}rotate(${a}deg)` })), { duration: 620, easing: 'ease-out' }); return false; } }
                 if (b.x < b.r || b.x > W - b.r || b.y < b.r) { splat(clamp(b.x, 4, W - 4), Math.max(4, b.y), b.r); return false; }
                 if (b.y > H - at(b.x) - b.r * .4) { puff(b.x, H - at(b.x) - 4, 18, 150, b.vx * .15, -90); drop(b.x, b.vol * .85, clamp(b.r * .9, 5, 16)); return false; }
                 paintBall(b); return true;
