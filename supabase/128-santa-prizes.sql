@@ -42,7 +42,7 @@ begin
   insert into private.santa_state (member_id) values (me.id) on conflict do nothing;
   select * into s from private.santa_state where member_id = me.id for update;
   if s.lucky then return json_build_object('next', true); end if;
-  if s.last_hit > now() - interval '15 seconds' or (s.day = d and s.hits >= 40) then return json_build_object('next', false); end if;   -- Santa rides past every ~40 s
+  if s.last_hit > now() - interval '6 seconds' or (s.day = d and s.hits >= 40) then return json_build_object('next', false); end if;   -- Santa rides past every ~15 s
   base := coalesce((select value::numeric from private.config where key = 'santa_topple'), .04);
   luck := random() < base * private.santa_mult(me.id);
   update private.santa_state set lucky = luck, last_hit = now(), day = d, hits = case when day = d then hits + 1 else 1 end where member_id = me.id;

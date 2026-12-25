@@ -2,14 +2,16 @@
    (touch the pile and drag = a snowball that grows as it rolls and clears the snow; let go = throw it; it bursts on the edges, the ground or Santa).
    Santa on a bike and a sleigh with galloping reindeer are 16-frame pictures rendered in Blender by tools/xmas (app/img/xmas-*.webp, on GitHub
    Pages: no Supabase). Turns itself off: app/index.html only loads this file until its end date. To remove: this file, the pictures, that line, the sw.js entry.
-   Battery rules kept: rests once html.calm is on (~10 s untouched), while hidden, with a sheet open and on the screens in OFF; holds still during a
-   real scroll; html.lite phones get a few flakes for 8 s per open and one Santa (the pile still answers a touch); reduced motion = settled snow only. */
+   Battery rules kept: the snow rests once html.calm is on (~10 s untouched); Santa keeps passing every SANTA_GAP for WAIT after the last touch (riders
+   wait for him: gifts), asleep between rides, then rests too. All rests while hidden, with a sheet open and on the screens in OFF; holds still during a
+   real scroll. html.lite phones: a few flakes for 8 s per open, Santa on his bike as often as everyone (no track in the pile: redrawing it is the
+   costly part). Reduced motion: no falling snow or sleigh, just the bike passing, so nobody is shut out of the gifts. */
 (() => {
     const root = document.documentElement, body = document.body, bar = document.getElementById('tabbar'), sheet = document.getElementById('sheet');
     if (!bar || document.getElementById('xmas')) return;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const OFF = ['track', 'chat', 'gate', 'admin'];   /* the map (riding), typing and team work stay clean */
-    const SANTA_GAP = 20000, STEP = 3, PH = 60, G = 1500, rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const SANTA_GAP = 15000, WAIT = 90000, STEP = 3, PH = 60, G = 1500, rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const lite = () => root.classList.contains('lite');
     const dark = () => { const t = root.dataset.theme; return t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches); };
 
@@ -59,7 +61,7 @@
         const r = bar.getBoundingClientRect(), w = innerWidth, h = Math.round(r.top);
         if (!r.height || h < 200 || (w === W && h === H)) return;
         const keep = hgt.length && w === W;
-        W = w; H = h; D = Math.min(1.5, devicePixelRatio || 1); box.style.height = H + 'px';
+        W = w; H = h; D = lite() ? 1 : Math.min(1.5, devicePixelRatio || 1); box.style.height = H + 'px';
         snow.width = W * D; snow.height = H * D; snow.style.height = H + 'px';
         const d = Math.min(2, devicePixelRatio || 1);
         pile.width = W * d; pile.height = PH * d; pile.style.height = PH + 'px'; pile.style.top = (H - PH) + 'px'; px.setTransform(d, 0, 0, d, 0, 0);
@@ -120,7 +122,7 @@
     /* ---- playing with the snow ---- */
     const where = e => ({ x: e.clientX, y: e.clientY });
     hit.addEventListener('pointerdown', e => {
-        const p = where(e); if (ball || still) return; e.preventDefault(); try { hit.setPointerCapture(e.pointerId); } catch { /* fine */ }
+        const p = where(e); if (ball) return; e.preventDefault(); try { hit.setPointerCapture(e.pointerId); } catch { /* fine */ }
         ball = { id: e.pointerId, x: p.x, y: p.y, tx: p.x, ty: p.y, r: 4, vol: 60, rot: 0, hist: [[performance.now(), p.x, p.y]] }; scoop(p.x, 14); go();
     });
     function scoop(x, w) {   /* takes the snow under the ball into it; what doesn't fit is pushed aside */
@@ -162,7 +164,7 @@
             const who = body.dataset.route === 'home' ? (document.querySelector('#app header.top h1')?.textContent || '').replace(/^Hi,\s*/i, '').trim().slice(0, 20) : ''; e.say.lastChild.textContent = `He's fine. Merry Christmas${who && who !== 'Demo' ? ', ' + who : ''}!`; box.append(e.say);
             e.say.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'both' }); e.say.firstChild.animate([{ transform: 'scale(.2) rotate(-12deg)' }, { transform: 'scale(1.14) rotate(3deg)', offset: .6 }, { transform: 'scale(1) rotate(-3deg)' }], { duration: 750, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' });
             [1, 2].forEach(i => e.say.children[i].animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 300 + i * 160, easing: 'ease-out', fill: 'both' })); for (let i = 0; i < 5; i++) puff(W * rnd(.15, .85), H * rnd(.22, .42), 9, 150, 0, -30, true); }
-        if (e.t > 2.5 && e.t < 6.2) { e.rain += dt; while (e.rain > .075) { e.rain -= .075; if (gifts.length < 46) gifts.push({ x: rnd(14, W - 14), y: -30, vx: rnd(-26, 26), vy: rnd(60, 190), a: rnd(-3, 3), va: rnd(-4, 4), s: rnd(20, 34), k: Math.random() * 4 | 0, n: 0 }); } }
+        if (e.t > 2.5 && e.t < 6.2) { e.rain += dt; while (e.rain > .075) { e.rain -= .075; if (gifts.length < (lite() ? 22 : 46)) gifts.push({ x: rnd(14, W - 14), y: -30, vx: rnd(-26, 26), vy: rnd(60, 190), a: rnd(-3, 3), va: rnd(-4, 4), s: rnd(20, 34), k: Math.random() * 4 | 0, n: 0 }); } }
         if (e.win && e.say && !e.told) { e.told = true; e.say.lastChild.textContent = 'He dropped a gift for you!'; }
         const end = e.win ? 6.4 : 9.4; if (e.t > end && !e.bye) { e.bye = true; [e.say, e.el].forEach(o => o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, fill: 'forwards' })); puff(e.land, H - 40, 50, 200, 0, -80); gifts.forEach(g => puff(g.x, g.y, 3, 110, 0, -50, true)); gifts = []; }
         if (e.t > end + .5) eggEnd();
@@ -180,8 +182,8 @@
     };
     const need = k => { const K = KIND[k]; if (!K.img) { K.img = new Image(); K.img.onload = () => { K.ok = true; }; K.img.src = K.src; } return K.ok; };
     function santa() {
-        const kind = nth % 2 ? 'bike' : 'sleigh', K = KIND[kind]; if (!need(kind)) return false;
-        const back = nth % 4 > 1, w = K.show(), h = w * K.h / K.w, el = document.createElement('div'), c = document.createElement('canvas'), q = Math.min(1, w * Math.min(3, devicePixelRatio || 1) / K.w); nth++;
+        const only = lite() || still, kind = !only && nth % 3 === 2 && need('sleigh') ? 'sleigh' : 'bike', K = KIND[kind]; if (!need(kind)) return false;   /* the bike first: only hits on the bike can win */
+        const back = only ? nth % 2 > 0 : nth % 3 === 1 || nth % 6 === 5, w = K.show(), h = w * K.h / K.w, el = document.createElement('div'), c = document.createElement('canvas'), q = Math.min(1, w * Math.min(3, devicePixelRatio || 1) / K.w); nth++;
         c.width = K.w * q; c.height = K.h * q; el.className = 'xm-santa'; el.style.cssText = `width:${w}px;height:${h}px`; el.append(c); if (back) c.style.transform = 'scaleX(-1)';
         box.insertBefore(el, pile);   /* behind the pile: the wheels run through the snow */
         const ride = kind === 'bike', y = ride ? H - h - 5 : 74 + rnd(0, H * .16), P = 24, span = W + w + 20, ms = ride ? span / 73 * 1000 : 9000;
@@ -198,19 +200,22 @@
         const k = s.back ? 1 - t / s.ms : t / s.ms, x = -s.w - 10 + k * s.span, dir = s.back ? -1 : 1;
         if (s.ride) { const rear = x + s.w * (s.back ? .77 : .23), front = x + s.w * (s.back ? .21 : .79);
             if (rear > 0 && rear < W && at(rear) > 3) { puff(rear - dir * 10, H - at(rear) * .7, 3, 45, -dir * 70, -80); }
-            [rear, front].forEach(q => { const i = Math.round(q / STEP); if (hgt[i] > 7) { hgt[i] -= .5; dirty = true; } });   /* he leaves a track */
+            [rear, front].forEach(q => { const i = Math.round(q / STEP); if (hgt[i] > 7 && !lite()) { hgt[i] -= .5; dirty = true; } });   /* he leaves a track */
         } else { const r = s.el.getBoundingClientRect(); puff(s.back ? r.right - 12 : r.left + 12, r.top + r.height * .85, 2, 26, -dir * 30, 6, true); }
     }
 
     /* ---- one step ---- */
     const allowed = () => !document.hidden && !bar.hidden && !body.classList.contains('blocked') && !OFF.includes(body.dataset.route) && !!body.dataset.route;
     const awake = () => !root.classList.contains('calm') && !sheet?.open;
+    let touched = performance.now(), timer = 0; ['pointerdown', 'keydown', 'scroll'].forEach(k => addEventListener(k, () => { touched = performance.now(); if (!run) arm(); }, { passive: true, capture: true }));
+    const waiting = () => !sheet?.open && performance.now() - touched < WAIT;   /* someone is here, maybe just watching for Santa */
+    const arm = () => { clearTimeout(timer); timer = 0; if (allowed() && waiting()) timer = setTimeout(() => { timer = 0; if (allowed() && waiting()) go(); }, Math.max(700, lastSanta + SANTA_GAP - performance.now() + 30)); };
     const step = now => {
         if (!run) return;
         if (!allowed() || sheet?.open) { run = false; return; }
         const play = ball || egg || thrown.length || powder.length || splats.length, dt = Math.min(.05, (now - last) / 1000); last = now;
         if (play || now - scrollAt > 160) {
-            const spawn = awake() && (!lite() || now < liteTill), max = lite() ? 18 : 60;
+            const spawn = !still && awake() && (!lite() || now < liteTill), max = lite() ? 18 : 60;
             clock += dt; const wind = 16 * Math.sin(clock * .23) + 9 * Math.sin(clock * .61 + 2);
             if (spawn) { owed += dt * max / 11; while (owed >= 1) { owed--; if (flakes.length < max) add(); } }
             fade = spawn ? Math.min(1, fade + dt * 2) : Math.max(0, fade - dt / 2);   /* resting: what's still in the air melts away in 2 s */
@@ -241,7 +246,7 @@
             thrown = thrown.filter(b => {
                 b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx / b.r * dt * .5;
                 for (const s of santas) { if (s.hit) continue; const r = s.el.getBoundingClientRect(); if (b.x > r.left + r.width * .12 && b.x < r.right - r.width * .12 && b.y > r.top + r.height * .1 && b.y < r.bottom) {
-                    s.hit = true; puff(b.x, b.y, 34, 220); const mid = r.left + r.width / 2; if (s.ride && (sure || lucky) && !egg && mid > 40 && mid < W - 40 && eggPics() && topple(s)) return false; if (s.ride && !lucky && !sure) tellHit(); s.c.animate([0, -9, 7, -4, 0].map(a => ({ transform: `${s.back ? 'scaleX(-1) ' : ''}rotate(${a}deg)` })), { duration: 620, easing: 'ease-out' }); return false; } }
+                    s.hit = true; puff(b.x, b.y, 34, 220); const mid = r.left + r.width / 2; if (s.ride && (sure || lucky) && !egg && mid > 40 && mid < W - 40 && eggPics() && topple(s)) return false; if (s.ride && !lucky && !sure) tellHit(); if (!still) s.c.animate([0, -9, 7, -4, 0].map(a => ({ transform: `${s.back ? 'scaleX(-1) ' : ''}rotate(${a}deg)` })), { duration: 620, easing: 'ease-out' }); return false; } }
                 if (b.x < b.r || b.x > W - b.r || b.y < b.r) { splat(clamp(b.x, 4, W - 4), Math.max(4, b.y), b.r); return false; }
                 if (b.y > H - at(b.x) - b.r * .4) { puff(b.x, H - at(b.x) - 4, 18, 150, b.vx * .15, -90); drop(b.x, b.vol * .85, clamp(b.r * .9, 5, 16)); return false; }
                 paintBall(b); return true;
@@ -249,21 +254,22 @@
             sx.globalAlpha = 1; santas.forEach(s => santaFrame(s, dt)); if (egg) eggFrame(dt); if (gifts.length) giftRain(dt);
             if (bumpy) slump();
             if (dirty) drawPile();
-            if (spawn && !still && now - lastSanta > SANTA_GAP && !santas.length && !egg && santa()) lastSanta = lite() ? 1e12 : now;
-            if (!spawn && !flakes.length && !play && !santas.length && !bumpy) { run = false; return; }   /* everything has come to rest */
+            if (waiting() && now - lastSanta > SANTA_GAP && !santas.length && !egg && santa()) lastSanta = now;
+            if (!spawn && !flakes.length && !play && !santas.length && !egg && !bumpy) { run = false; arm(); return; }   /* everything has come to rest */
         }
         if (play) requestAnimationFrame(step); else setTimeout(() => requestAnimationFrame(step), 20);   /* ~30 pictures a second; full speed only while you play */
     };
-    const go = () => { if (run || still || !W || !allowed()) return; run = true; last = performance.now(); requestAnimationFrame(step); };
+    const go = () => { if (run || !W || !allowed()) return; run = true; last = performance.now(); requestAnimationFrame(step); };
 
     /* ---- woken only by changes (screen, sheet, calm, theme, app back in front): no timers of its own ---- */
     let was = false;
     function sync() {
         const ok = allowed(); if (box.hidden === ok) box.hidden = !ok;
-        if (!ok) { was = false; santas.forEach(s => { s.an.onfinish = null; s.an.cancel(); s.el.remove(); }); santas = []; eggEnd(); ball = null; thrown = []; powder = []; splats = []; return; }
-        if (!was) { was = true; size(); }
-        if (!awake() || (lite() && performance.now() > liteTill)) return;
-        need('sleigh'); need('bike'); go();
+        if (!ok) { was = false; clearTimeout(timer); timer = 0; santas.forEach(s => { s.an.onfinish = null; s.an.cancel(); s.el.remove(); }); santas = []; eggEnd(); ball = null; thrown = []; powder = []; splats = []; return; }
+        if (!was) { was = true; size(); touched = performance.now(); lastSanta = Math.min(lastSanta, touched - SANTA_GAP + 3000); }   /* back on a screen with snow: he comes in ~3 s */
+        need('bike'); if (!lite() && !still) need('sleigh');
+        if (still || !awake() || (lite() && performance.now() > liteTill)) { if (!run && !timer) arm(); return; }
+        go();
     }
     const mo = new MutationObserver(sync);
     mo.observe(root, { attributes: true, attributeFilter: ['class'] });
