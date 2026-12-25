@@ -5211,10 +5211,20 @@ const WA_COPY_CODE = "(()=>{try{const C=require('WAWebCollections');let L=null;t
 async function adminPrizes() {
     const d = await api.admin.santa();
     $('#admin-body').innerHTML = `<div class="stats">${d.stock.map(s => `<div class="stat"><b>${s.left}/${s.total}</b><span>${esc(s.label)} left</span></div>`).join('')}</div>
-        <h2 class="group-title">Winners (${d.wins.length})</h2><div class="list">${d.wins.map(w => `<div class="card row" style="gap:10px;align-items:center"><div class="grow" style="min-width:0"><div class="who">${esc(w.name)}</div>
+        <div style="display:flex;align-items:center;gap:10px;margin:18px 0 12px"><h2 class="group-title" style="margin:0;flex:1;width:auto">Winners (${d.wins.length})</h2>${d.wins.length ? '<button class="btn sm wa" data-act="pz-share">Share list</button>' : ''}</div><div class="list">${d.wins.map(w => `<div class="card row" style="gap:10px;align-items:center"><div class="grow" style="min-width:0"><div class="who">${esc(w.name)}</div>
             <div class="meta"><b>${esc(w.label)}</b></div><div class="meta" style="white-space:nowrap">${esc(w.code)}</div><div class="meta">${timeAgo(w.won_at)}${w.given_at ? ` · given by ${esc(w.given_by || 'admin')}` : w.claimed_at ? ' · tapped Claim' : ' · not claimed yet'}</div></div>
             <a class="btn sm wa" href="${waTo(w.phone, `Hi ${firstOf(w.name)}! 🎅 Congratulations on winning ${w.label} (code ${w.code}).`)}" target="_blank" rel="noopener">WhatsApp</a>
             <button class="btn sm ${w.given_at ? 'ghost' : ''}" data-act="pz-given" data-id="${w.id}" data-yes="${w.given_at ? '' : 1}">${w.given_at ? 'Undo' : 'Given'}</button></div>`).join('') || '<div class="card empty"><b>Nobody has won yet</b></div>'}</div>`;
+    /* the winners for the group: real first names, told apart like the other lists (never the codes: they prove a claim) */
+    actions['pz-share'] = b => busy(b, async () => {
+        state.adminMembers ??= await api.admin.members();
+        const all = state.adminMembers.filter(m => m.status !== 'removed' && m.status !== 'left'), won = d.wins.filter(w => !all.some(m => m.id === w.member_id)).map(w => ({ id: w.member_id, full_name: w.name }));
+        const name = new Map(groupLabels([...all, ...won]).map(r => [r.m.id, r.label])), n = d.wins.length, left = d.stock.filter(s => s.left);
+        const icon = l => /fuel/i.test(l) ? '⛽' : /cap/i.test(l) ? '🧢' : '🔑';
+        const lists = d.stock.map(s => { const w = d.wins.filter(x => x.label === s.label).reverse(); return w.length ? `${icon(s.label)} *${s.label}*\n${w.map(x => `• ${name.get(x.member_id) || firstOf(x.name)}`).join('\n')}` : ''; }).filter(Boolean).join('\n\n');
+        const open = Date.now() < Date.UTC(2026, 11, 27, 18, 30);
+        openWA(waShare(`🎅🎁 *Santa's gift winners* (${n})\n\n${lists}\n\nCongratulations, Warriors! 🎉${open && left.length ? `\n\n*Still to win:* ${left.map(s => `${s.left} × ${s.label}`).join(', ')}\nTopple Santa on the RWB App till Sunday, 27 December, midnight.\n${getLink()}` : ''}`));
+    });
     actions['pz-given'] = b => busy(b, async () => { await api.admin.santaGiven(Number(b.dataset.id), !!b.dataset.yes); await adminPrizes(); });
 }
 async function adminWhatsApp() {
