@@ -49,7 +49,7 @@ export const savedSet = (k, v) => kvSet('keep|' + k, v).catch(() => {});
 
 /* ---- what can be read offline (the saved copy) ---- */
 const READS = ['linkAccount', 'settings', 'myPrefill', 'myChanges', 'me', 'birthdays', 'directory', 'rwbAdmins', 'joinHelpAdmins', 'famMe', 'myFam',
-    'gpsBoard', 'pookieBoard', 'odoAuto', 'warriorPeriod', 'myBikes', 'leaderboard', 'boards', 'centres', 'services', 'events', 'eventCounts', 'myRsvps', 'eventPeople', 'expenses',
+    'gpsBoard', 'pookieBoard', 'odoAuto', 'warriorPeriod', 'myBikes', 'leaderboard', 'boards', 'centres', 'services', 'events', 'eventCounts', 'myRsvps', 'eventPeople', 'expenses', 'expensePeople', 'attendance',
     'docs', 'myReminders', 'rideParts', 'rideName', 'fuel', 'myId', 'listings', 'homeListings', 'news', 'guideItems', 'guideCats', 'chatNotes', 'adminFamList', 'joinForm'];
 const ADMIN_READS = ['stats', 'members', 'appCopies', 'sheetSyncStatus', 'joinList', 'requests', 'changes', 'incomplete', 'dupes', 'reports', 'teachQueue', 'pookiePending', 'pookieKnowledge'];
 
@@ -67,6 +67,7 @@ const QUEUE = {
     deleteRidePart: { list: 'rideParts', del: a => a[0] },
     saveRideName: { value: 'rideName', set: a => a[0] },
     rsvp: { list: 'myRsvps', upsert: a => ({ event_id: a[0], status: a[1], guests: a[2] || 0 }), key: 'event_id' },
+    saveExpense: { list: 'expenses', save: a => a[0], only: (rec, args) => rec.event_id === args[0] },   /* `ref` keeps a resend from being entered twice */
     updateMe: { patch: 'me', with: a => a[0] },
     updateMyAnswers: { patch: 'me', with: a => ({ form_answers: { ...(a[0] || {}) } }), deep: 'form_answers' },
     syncReminders: { latestOnly: true }
@@ -92,7 +93,7 @@ export function withOffline(api) {
         for (const op of box) {
             const q = QUEUE[op.fn]; if (!q) continue;
             if (q.list === name && Array.isArray(out)) {
-                if (q.save) { const rec = q.save(op.args); const i = out.findIndex(x => x.id === rec.id); out = i >= 0 ? out.map((x, j) => j === i ? { ...x, ...rec } : x) : [...out, { ...rec }]; if (q.sort) out = [...out].sort(q.sort); }
+                if (q.save) { const rec = q.save(op.args); if (q.only && !q.only(rec, args)) continue; const i = out.findIndex(x => x.id === rec.id); out = i >= 0 ? out.map((x, j) => j === i ? { ...x, ...rec } : x) : [...out, { ...rec }]; if (q.sort) out = [...out].sort(q.sort); }
                 else if (q.del) { const id = q.del(op.args); out = out.filter(x => x.id !== id); }
                 else if (q.upsert) { const rec = q.upsert(op.args); const i = out.findIndex(x => x[q.key] === rec[q.key]); out = i >= 0 ? out.map((x, j) => j === i ? { ...x, ...rec } : x) : [...out, rec]; }
             } else if (q.value === name) out = q.set(op.args);

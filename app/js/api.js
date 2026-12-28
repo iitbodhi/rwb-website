@@ -65,7 +65,7 @@ function netSim(api) {
 
 /* Turn database errors into a sentence a rider can act on */
 const DB_FIELDS = { odometer: 'the odometer', installed_km: 'the odometer', odo_km: 'the odometer', next_due: 'the next service km', life_km: 'the expected life (km)', life_days: 'the months', litres: 'the litres', range_km: 'the DTE', trip_a: 'Trip A',
-    cost: 'the cost', amount: 'the amount', price: 'the price', phone: 'the phone number', notes: 'the notes (too long)', details: 'the details (too long)', description: 'the description (too long)', title: 'the title', product_name: 'the product name',
+    cost: 'the cost', note: 'the note (too long)', amount: 'the amount', price: 'the price', phone: 'the phone number', notes: 'the notes (too long)', details: 'the details (too long)', description: 'the description (too long)', title: 'the title', product_name: 'the product name',
     capacity: 'the number of slots', ends_at: 'the end time', map_url: 'the map link', call_link: 'the call link', link: 'the link', brand: 'the brand name (too long)', spec: 'the grade / size (too long)', reason: 'the reason (too long)' };
 function friendly(error) {
     if (!error) return null;
@@ -330,6 +330,8 @@ async function supabaseApi(url, key) {
         levelContact: async () => must(await sb.rpc('level_contact')),
         attendance: async id => must(await sb.rpc('event_attendance', { p_event: id })) || [],
         attendSet: async (id, memberId, on) => must(await sb.rpc('event_attend_set', { p_event: id, p_member: memberId, p_on: !!on })),
+        /* every tick at once (file 130) → the fresh list */
+        attendSave: async (id, on, off) => must(await sb.rpc('event_attend_save', { p_event: id, p_on: on, p_off: off })) || [],
         needAttendance: async () => (must(await sb.rpc('events_need_attendance')) || []).map(x => typeof x === 'object' ? Object.values(x)[0] : x),
         /* Going only (file 86): any other answer means "not going" and removes the RSVP */
         async rsvp(eventId, status, guests = 0) {
@@ -357,12 +359,18 @@ async function supabaseApi(url, key) {
         /* group ride plan (file 117): admins and coordinators; null removes it. → the saved plan */
         eventRidePlan: async (id, plan) => must(await sb.rpc('event_ride_plan', { p_event: id, p_plan: plan })),
         expenses: async id => must(await sb.from('event_expenses').select('*').eq('event_id', id).order('created_at')),
+        /* people in the expenses who are no longer on the Going list (file 130) */
+        expensePeople: async id => must(await sb.rpc('event_expense_people', { p_event: id })) || [],
         async saveExpense(rec) {
-            const { id, created_by, created_at, ...row } = rec;
-            return id ? must(await sb.from('event_expenses').update(row).eq('id', id).select().single())
-                      : must(await sb.from('event_expenses').insert(row).select().single());
+            const { id, created_by, created_at, changed_at, changed_by, deleted_at, deleted_by, ...row } = rec;
+            if (id) return must(await sb.from('event_expenses').update(row).eq('id', id).select().single());
+            const r = await sb.from('event_expenses').insert(row).select().single();
+            /* the first try did arrive, only its answer got lost: that's the saved one, not a second copy */
+            if (r.error && row.ref && /expense_ref_saved|event_expenses_ref/.test(r.error.message || '')) return must(await sb.from('event_expenses').select('*').eq('ref', row.ref).single());
+            return must(r);
         },
-        deleteExpense: async id => must(await sb.from('event_expenses').delete().eq('id', id)),
+        deleteExpense: async id => must(await sb.from('event_expenses').update({ deleted_at: new Date().toISOString() }).eq('id', id).select().single()),
+        restoreExpense: async id => must(await sb.from('event_expenses').update({ deleted_at: null }).eq('id', id).select().single()),
 
         /* ---- My documents (private) ---- */
         docs: async () => must(await sb.from('documents').select('*').order('created_at')),
@@ -1039,10 +1047,11 @@ function demoApi() {
             const ids = [...new Set([...going.map(m => m.id), ...att])];
             return wait(ids.map(mid => { const m = db.members.find(x => x.id === mid) || {}; return { member_id: mid, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url || null, warrior_level: m.warrior_level || (TEAM.includes(m.role) ? 4 : 1), going: going.some(g => g.id === mid), attended: att.includes(mid) }; })); },
         attendSet(id, memberId, on) { db.attendance ||= []; db.attendance = db.attendance.filter(a => !(a.event_id === id && a.member_id === memberId)); const m = db.members.find(x => x.id === memberId);
-            if (on) { db.attendance.push({ event_id: id, member_id: memberId, at: new Date().toISOString() }); let lv = m.warrior_level || 1;
+            if (on) { db.attendance.push({ event_id: id, member_id: memberId, at: new Date().toISOString() }); let lv = demoLv(m);
                 while (lv < 4 && db.attendance.filter(a => a.member_id === memberId && (!m.level_since || a.at >= m.level_since)).length >= [5, 15, 25][lv - 1]) { lv++; m.level_since = new Date(Date.now() + 1).toISOString(); } m.warrior_level = lv; }
             save(); return wait(m.warrior_level || 1); },
-        needAttendance: () => wait(db.events.filter(e => e.status === 'live' && new Date(e.ends_at || new Date(new Date(e.starts_at).getTime() + 6 * 36e5)) < new Date() && (db.rsvps || []).some(r => r.event_id === e.id && r.status === 'going') && !(db.attendance || []).some(a => a.event_id === e.id)).map(e => e.id)),
+        async attendSave(id, on, off) { for (const m of off) await this.attendSet(id, m, false); for (const m of on) await this.attendSet(id, m, true); return this.attendance(id); },
+        needAttendance: () => wait(db.events.filter(e => e.status === 'live' && new Date(e.starts_at) <= new Date() && (db.rsvps || []).some(r => r.event_id === e.id && r.status === 'going') && !(db.attendance || []).some(a => a.event_id === e.id)).map(e => e.id)),
         async eventCover(eventId, file) { const e = db.events.find(x => x.id === eventId); e.cover_url = file ? await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); }) : null; save(); return wait(e.cover_url); },
         async rsvp(eventId, status, guests = 0) { db.rsvps ||= []; const e = db.events.find(x => x.id === eventId); if (status !== 'going') { db.rsvps = db.rsvps.filter(x => !(x.event_id === eventId && x.user_id === 'me')); save(); return wait({ status: null, guests: 0 }); } if (!e.allow_guests) guests = 0; if (e.capacity && (db.rsvps.filter(x => x.event_id === eventId && x.status === 'going' && x.user_id !== 'me').reduce((a, x) => a + 1 + (x.guests || 0), 0) + 1 + guests) > e.capacity) throw new Error('Sorry, this event is full.'); const r = db.rsvps.find(x => x.event_id === eventId && x.user_id === 'me'); if (r) Object.assign(r, { status, guests, set_by: null }); else db.rsvps.push({ event_id: eventId, user_id: 'me', status, guests }); save(); return wait({ status, guests }); },
         async saveEvent(rec) { let row; if (rec.id) { row = db.events.find(e => e.id === rec.id); Object.assign(row, rec); } else { row = { status: 'live', ...rec, id: nid(), created_by: 'me' }; db.events.push(row); } save(); return wait(row); },
@@ -1051,8 +1060,11 @@ function demoApi() {
             if (plan && !plan.dest) throw new Error('Pick where the ride goes'); if (plan && (plan.stops || []).length > 8) throw new Error('Up to 8 stops');
             e.ride_plan = plan ? { dest: plan.dest, ...(plan.link ? { link: plan.link } : {}), ...(plan.route ? { route: plan.route } : {}), by: 'Bodhi', at: new Date().toISOString() } : null; save(); return wait(e.ride_plan); },
         expenses: id => wait((db.expenses || []).filter(x => x.event_id === id)),
-        async saveExpense(rec) { db.expenses ||= []; if (rec.id) Object.assign(db.expenses.find(x => x.id === rec.id), rec); else db.expenses.push({ ...rec, id: nid(), created_by: 'me', created_at: new Date().toISOString() }); save(); return wait(rec); },
-        async deleteExpense(id) { db.expenses = db.expenses.filter(x => x.id !== id); save(); },
+        expensePeople: () => wait([]),
+        async saveExpense(rec) { db.expenses ||= []; const now = new Date().toISOString(); let x = rec.id ? db.expenses.find(y => y.id === rec.id) : null;
+            if (x) { const m = y => JSON.stringify([y.amount, y.paid_by, y.split, y.payers || null]), was = m(x); Object.assign(x, rec); if (m(x) !== was) x.changed_at = now; } else db.expenses.push(x = { ...rec, id: nid(), created_by: 'me', created_at: now, changed_at: now }); save(); return wait(x); },
+        async deleteExpense(id) { const x = db.expenses.find(y => y.id === id); x.deleted_at = x.changed_at = new Date().toISOString(); save(); return wait(x); },
+        async restoreExpense(id) { const x = db.expenses.find(y => y.id === id); x.deleted_at = null; x.changed_at = new Date().toISOString(); save(); return wait(x); },
 
         myReminders: () => wait(demoRem().filter(r => r.source === 'custom')),
         async saveReminder(rec) { db.reminders ||= []; if (rec.id) Object.assign(db.reminders.find(r => r.id === rec.id), rec); else db.reminders.push(rec = { ...rec, id: nid(), source: 'custom' }); save(); return wait(rec); },

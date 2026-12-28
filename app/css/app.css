@@ -3612,3 +3612,26 @@ dialog#sheet.rs-on #sheet-body{padding:0 0 calc(40px + max(env(safe-area-inset-b
 @keyframes pz-in{from{transform:translateY(-120px) rotate(-25deg) scale(.4);opacity:0}}
 .pz-how{text-align:center;margin:8px 0 18px}.pz-done{text-align:center;font-weight:700;color:#1f9d55;margin-bottom:18px}
 @media (prefers-reduced-motion:reduce){.pz.new .pz-pic{animation:none}}
+
+/* ---------- Expenses like Splitwise + attendance Save (28 Dec 2026) ---------- */
+.att-head{display:flex;justify-content:space-between;align-items:center;margin:0 4px 8px}
+.sheet-save{position:sticky;bottom:0;margin-top:14px;padding:10px 0 4px;background:linear-gradient(transparent,var(--card-solid,var(--card)) 14px)}
+.att-wait{color:var(--orange)!important;font-weight:600}
+.exp-row .num{text-align:right}
+.exp-eff{display:block;font:500 .72rem/1.3 var(--body)}
+.exp-mine{display:grid;gap:6px;margin:0 0 14px;padding:10px 12px;border-radius:12px;background:var(--paper-2);font-size:.92rem}
+.exp-mine span{display:flex;gap:5px;align-items:baseline}.exp-mine .num{margin-left:auto}
+.exp-dead{margin-top:10px}.exp-dead .exp-row{opacity:.6}
+.exp-note{margin:0 0 12px;overflow-wrap:anywhere}
+.split-row > label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;margin:0;cursor:pointer;font-weight:500}
+.split-row > label input{width:20px;height:20px;min-height:0;accent-color:var(--orange);flex:none}
+.split-row.off{opacity:.5}
+.split-row .split-in{width:92px;height:40px;min-height:0;padding:6px 10px;text-align:right;flex:none;margin:0}
+.split-row .split-in[hidden]{display:none}
+.split-list .split-row .num{white-space:nowrap}
+.split-seg{margin:6px 0 8px}
+.split-left{min-height:1.3em;margin:4px 4px 12px;font-size:.9rem;font-weight:600;color:var(--ok);text-align:right}
+.split-left.bad{color:var(--bad)}
+.pay-who{font-size:1.1rem;margin-bottom:14px}
+.group > .xfer .grow{display:block}
+.split-seg.seg.scroll button{padding:8px 7px;font-size:.8rem;flex:1 1 auto}

@@ -1,5 +1,6 @@
 /* RWB App — screens and interactions */
 import { createApi } from './api.js';
+import { paise, alive, sharesOf, paidOf, balancesOf, settlePlan, buildSplit } from './split.js';
 import { registerPlugin as capRegister } from '../vendor/capacitor/core.js';   /* Capacitor 7.6.9 (MIT): the Android app's plugins */
 
 /* settings from config.js and the website's js/data.js (top-level consts, read by name) */
@@ -2555,7 +2556,7 @@ async function viewEvents() {
         ${list.length ? `<div class="list">${list.map(e => eventCard(e, d)).join('')}</div>`
             : `<div class="card empty"><b>${tab === 'up' ? 'No upcoming events' : 'No past events yet'}</b>${tab === 'up' ? (isMod() ? 'Create a ride or meet-up and every member gets a notification.' : 'Rides and meet-ups posted by the RWB team show up here.') : ''}</div>`}`;
     actions = { evt: el => location.hash = '#events/' + el.dataset.id, 'evt-new': () => eventForm(), 'evt-tab': el => { state.evtTab = el.dataset.t; viewEvents(); } };
-    if (isMod() && !isFam() && !state.needAttAt) { state.needAttAt = Date.now(); api.needAttendance?.().then(ids => { const was = JSON.stringify(state.needAtt || []); state.needAtt = ids || []; if (stillHere(n) && JSON.stringify(state.needAtt) !== was) viewEvents(); }).catch(() => { state.needAtt = []; }); }
+    if (isMod() && !isFam() && Date.now() - (state.needAttAt || 0) > 60e3) { state.needAttAt = Date.now(); api.needAttendance?.().then(ids => { const was = JSON.stringify(state.needAtt || []); state.needAtt = ids || []; if (stillHere(n) && JSON.stringify(state.needAtt) !== was) viewEvents(); }).catch(() => { state.needAtt ||= []; }); }
 }
 function faceStack(faces = [], more = 0) {
     return `<span class="faces">${faces.map(f => face(f, 'avatar xs')).join('')}${more > 0 ? `<span class="avatar xs more">+${more}</span>` : ''}</span>`;
@@ -2567,7 +2568,7 @@ const evtCover = (e, cls = '') => e.cover_url
 function eventCard(e, d) {
     const c = d.counts[e.id] || { going: 0, guests: 0, faces: [] }, me = d.mine[e.id], fam = isFam();
     const n = c.going + c.guests, past = evtPast(e), off = e.status === 'cancelled';
-    const need = isMod() && past && !off && (state.needAtt || []).includes(e.id);
+    const need = isMod() && new Date(e.starts_at) <= new Date() && !off && (state.needAtt || []).includes(e.id);
     return `<button class="card tap evt-card v2 rl${rlOf(e)}${off ? ' cancelled' : ''}${past ? ' past' : ''}" data-act="evt" data-id="${e.id}">
         ${evtCover(e, 'sm')}
         <span class="evt-cbody">
@@ -2577,6 +2578,7 @@ function eventCard(e, d) {
         </span></button>`;
 }
 state.evPeople = {};
+let evStartT = 0;
 async function eventPage(e) {
     const n = navN, d = state.evd, me = d.mine[e.id], mod = isMod(), myUid = state.myId ??= await api.myId(), fam = isFam();
     /* who's going: shown from the last visit straight away, then refreshed */
@@ -2617,14 +2619,15 @@ async function eventPage(e) {
         </section>
         ${e.description ? `<section class="section"><h2>About</h2><div class="card evt-about"><p class="evt-desc clamp" id="evt-desc">${linkify(e.description)}</p><button class="link-btn evt-more" id="evt-more" hidden>Show more</button></div></section>` : ''}
         ${ridePlanSec(e)}${rideLive(e)}
+        ${mod && !fam && live && started ? `<section class="section"><div class="evt-whohead"><h2>Attendance</h2><button class="btn sm" id="att-btn" data-act="att">Mark attendance</button></div><div class="card"><p class="small muted" id="att-sum" data-id="${e.id}">…</p></div></section>` : ''}
         <section class="section"><div class="evt-whohead"><h2>${past ? 'Who went' : "Who's going"}${cached && headcount ? ` <span class="muted">${headcount}</span>` : ''}</h2>${team ? `<span class="btns">${going.length ? '<button class="btn sm ghost" data-act="evt-copy">Share list</button>' : ''}<button class="btn sm" data-act="evt-add">＋ Add rider</button></span>` : ''}</div>
             <div class="card">${!cached ? SKEL(2) : going.length ? `<div class="evt-plist">${going.map(row).join('')}</div>${guests ? `<p class="small muted" style="margin-top:10px">${going.length} rider${going.length === 1 ? '' : 's'} + ${guests} guest${guests === 1 ? '' : 's'}</p>` : ''}` : `<p class="muted small">${past ? 'Nobody was on the list.' : fam ? 'Nobody yet.' : 'Nobody yet. Be the first!'}</p>`}</div></section>
-        ${mod && !fam && live && started ? `<section class="section"><div class="evt-whohead"><h2>Attendance</h2><button class="btn sm" data-act="att">${(state.needAtt || []).includes(e.id) ? 'Mark attendance' : 'Edit'}</button></div><div class="card"><p class="small muted" id="att-sum">…</p></div></section>` : ''}
         ${fam ? '' : `<section class="section" id="exp-sec"><h2>Expenses</h2><div id="exp-body">${me || mod ? SKEL(2) : `<div class="card empty"><b>Split costs with the group</b>Join the event to see and add shared expenses.</div>`}</div></section>`}
         ${mod ? `<section class="section"><h2>Organiser</h2><div class="btns">${live ? '<button class="btn ghost" data-act="evt-edit">Edit</button><button class="btn ghost" data-act="evt-cancel">Cancel event</button>' : ''}<button class="btn danger" data-act="evt-del">Delete</button></div></section>` : ''}`;
     actions = {
         rsvp: b => busy(b, async () => { const go = b.dataset.s === 'going';
-            if (!go && !await confirmBox(`Not going to “${e.title}” anymore?`)) return;
+            const owe = go ? 0 : balancesOf(alive(state.evExp[e.id] || [])).get(myUid) || 0;
+            if (!go && !await confirmBox(`Not going to “${e.title}” anymore?${owe ? ` You still ${owe < 0 ? 'owe' : 'get back'} ${rsP(owe)} in its expenses.` : ''}`)) return;
             await api.rsvp(e.id, go ? 'going' : 'no', 0); delete state.evPeople[e.id]; await loadEvents(true); toast(go ? "You're going 🏍️ Everyone can see you joined." : "You're off the list"); render(); }),
         'evt-share': b => { if (b.disabled) return; b.disabled = true; shareEvent(e, headcount).catch(er => toast(er.message || 'Could not share', true)).finally(() => { b.disabled = false; }); },
         'evt-edit': () => eventForm(e),
@@ -2641,8 +2644,11 @@ async function eventPage(e) {
     };
     const g = $('#evt-guest'); if (g) g.onchange = () => busy(null, async () => { try { await api.rsvp(e.id, 'going', g.checked ? 1 : 0); } catch (er) { g.checked = false; throw er; } delete state.evPeople[e.id]; await loadEvents(true); toast(g.checked ? 'Guest added' : 'Guest removed'); render(); });
     if (!fam && cached && (me || mod)) drawExpenses(e, going, myUid);
+    else if (!fam && cached && started) api.expenses(e.id).then(x => { if (stillHere(n) && x?.length) { state.evExp[e.id] = x; drawExpenses(e, going, myUid); } }).catch(() => {});   /* left the list but still part of the costs */
     planFromLink(e);
-    const attSum = $('#att-sum'); if (attSum) api.attendance(e.id).then(r => { if (!stillHere(n)) return; const a = r.filter(x => x.attended).length, g = r.filter(x => x.going).length; attSum.textContent = a ? `${a} attended${g ? ` · ${g} were going` : ''}` : `Not marked yet${g ? ` · ${g} were going` : ''}`; }).catch(() => { attSum.textContent = ''; });
+    if ($('#att-sum')) { attPaint(e.id); api.attendance(e.id).then(r => { state.evAtt[e.id] = r; if (stillHere(n)) attPaint(e.id); }).catch(() => {}); }
+    /* Attendance (and "You're going") change by themselves when the ride starts, also while the page is open */
+    clearTimeout(evStartT); const till = new Date(e.starts_at) - Date.now(); if (live && till > 0 && till < 864e5) evStartT = setTimeout(() => { if (stillHere(n) && !sheet.open) render(); }, till + 500);
     const dsc = $('#evt-desc'), more = $('#evt-more');   /* About: 3 lines, Show more / Show less */
     if (dsc && more) { if (dsc.scrollHeight > dsc.clientHeight + 4) { more.hidden = false; more.onclick = () => { const open = dsc.classList.toggle('clamp'); more.textContent = open ? 'Show more' : 'Show less'; }; } else dsc.classList.remove('clamp'); }
 }
@@ -2735,28 +2741,61 @@ async function evtTeamSaved(e, msg) {
     if (location.hash === '#events/' + e.id) render();
 }
 /* search members (name, nickname, bike number or last 4+ digits of the phone) */
-/* the RWB team: who came on this ride (each marked ride counts towards the rider's Warrior Level, file 100) */
-function attendanceSheet(e, list = null) {
-    openSheet('Attendance', `<p class="small muted" style="margin:-4px 0 10px">${esc(e.title)} · ${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</p><div id="att-list">${list ? '' : SKEL(4)}</div>
+/* the RWB team: who came on this ride (each marked ride counts towards the rider's Warrior Level, file 109). Open from the
+   moment the ride starts. Ticks wait on the phone until Save, which sends them all at once (file 130); closing without
+   saving keeps them (state.attDraft), so marking on the go survives a call or a lost signal. */
+state.evAtt = {}; state.attDraft = {};
+const attSumText = id => { const r = state.evAtt[id], d = state.attDraft[id]; if (d?.size) return `${d.size} change${d.size === 1 ? '' : 's'} not saved yet`; if (!r) return '…';
+    const a = r.filter(x => x.attended).length, g = r.filter(x => x.going).length; return a ? `${a} attended${g ? ` · ${g} on the list` : ''}` : `Not marked yet${g ? ` · ${g} on the list` : ''}`; };
+const attPaint = id => { const el = $('#att-sum'); if (!el || el.dataset.id !== String(id)) return; el.textContent = attSumText(id); el.classList.toggle('att-wait', !!state.attDraft[id]?.size);
+    const b = $('#att-btn'); if (b) b.textContent = state.attDraft[id]?.size || !(state.evAtt[id] || []).some(r => r.attended) ? 'Mark attendance' : 'Edit'; };
+function attendanceSheet(e) {
+    const draft = state.attDraft[e.id] ||= new Map();     /* member id → { on, row } : only what differs from what's saved */
+    openSheet('Attendance', `<p class="small muted" style="margin:-4px 0 10px">${esc(e.title)} · ${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</p>
+        <div class="att-head"><b id="att-n"></b><button class="link-btn" data-x="all">Mark all</button></div>
+        <div id="att-list">${SKEL(4)}</div>
         <button class="btn ghost block" data-x="add" style="margin-top:12px">＋ Add someone who came</button>
-        <div id="att-find" hidden><input class="search" type="search" id="att-q" placeholder="Search name or bike number" aria-label="Search members" style="margin-top:10px"><div class="list" id="att-res"></div></div>`, async body => {
-        const box = body.querySelector('#att-list');
-        let rows = list || await api.attendance(e.id).catch(er => { toast(er.message, true); return []; });
-        const draw = () => { box.innerHTML = rows.length ? `<div class="group">${rows.map((r, i) => `<label class="att-row">${lvFace(r, 'avatar sm')}<span class="grow"><b>${esc(firstName(r))}</b> ${lvTag(r)}<span class="small muted">${r.going ? 'Was going' : 'Added by the team'}</span></span><span class="switch-only"><input type="checkbox" data-i="${i}"${r.attended ? ' checked' : ''}></span></label>`).join('')}</div>` : '<div class="card empty">Nobody was on the Going list. Add who came.</div>'; };
-        draw();
-        box.onchange = ev => { const cb = ev.target.closest('input[data-i]'); if (!cb) return; const r = rows[Number(cb.dataset.i)], was = lvOf(r);
-            busy(null, async () => { try { const lv = await api.attendSet(e.id, r.member_id, cb.checked); r.attended = cb.checked; r.warrior_level = lv;
-                    state.needAtt = (state.needAtt || []).filter(x => x !== e.id); state.dir = null; delete state.evPeople[e.id];
-                    if (lv > was) toast(`🏅 ${firstName(r)} is now Warrior Level ${lv}!`); draw(); }
-                catch (er) { cb.checked = !cb.checked; throw er; } }); };
+        <div id="att-find" hidden><input class="search" type="search" id="att-q" placeholder="Search name or bike number" aria-label="Search members" style="margin-top:10px"><div class="list" id="att-res"></div></div>
+        <div class="sheet-save"><button class="btn block" data-x="save" disabled>Save</button></div>`, async body => {
+        const box = body.querySelector('#att-list'), save = body.querySelector('[data-x=save]'), all = body.querySelector('[data-x=all]');
+        sheet.addEventListener('close', () => attPaint(e.id), { once: true });
+        let saved = state.evAtt[e.id] || [], loaded = !!state.evAtt[e.id], saving = false;
+        const rows = () => [...saved, ...[...draft.values()].filter(d => !saved.some(r => r.member_id === d.row.member_id)).map(d => d.row)];
+        const isOn = r => draft.get(r.member_id)?.on ?? r.attended;
+        const set = (r, on) => { const was = saved.find(x => x.member_id === r.member_id)?.attended || false; if (on === was) draft.delete(r.member_id); else draft.set(r.member_id, { on, row: r }); };
+        const foot = () => { const l = rows(), n = l.filter(isOn).length; body.querySelector('#att-n').textContent = loaded ? `${n} of ${l.length} here` : '';
+            all.hidden = !l.length; all.textContent = n === l.length ? 'Clear all' : 'Mark all'; if (!saving) { save.disabled = !draft.size; save.textContent = draft.size ? `Save (${draft.size} change${draft.size === 1 ? '' : 's'})` : 'Saved'; } };
+        const draw = () => { const l = rows(); box.innerHTML = l.length ? `<div class="group">${l.map(r => `<label class="att-row">${lvFace(r, 'avatar sm')}<span class="grow"><b>${esc(firstName(r))}</b> ${lvTag(r)}<span class="small muted">${r.going ? 'On the list' : 'Added by the team'}</span></span><span class="switch-only"><input type="checkbox" data-m="${r.member_id}"${isOn(r) ? ' checked' : ''}></span></label>`).join('')}</div>` : '<div class="card empty">Nobody was on the Going list. Add who came.</div>'; foot(); };
+        if (loaded) draw();
+        box.onchange = ev => { const cb = ev.target.closest('input[data-m]'); if (!cb || saving) return; const r = rows().find(x => String(x.member_id) === cb.dataset.m); if (r) { set(r, cb.checked); foot(); } };
+        all.onclick = () => { if (saving) return; const l = rows(), on = !l.every(isOn); l.forEach(r => set(r, on)); draw(); };
+        save.onclick = async () => {
+            if (saving || !draft.size) return; saving = true; save.disabled = true; save.textContent = 'Saving…'; box.inert = true;
+            try {
+                const ch = [...draft.values()], was = new Map(rows().filter(r => r.warrior_level != null).map(r => [r.member_id, lvOf(r)]));
+                const r = await api.attendSave(e.id, ch.filter(d => d.on).map(d => d.row.member_id), ch.filter(d => !d.on).map(d => d.row.member_id));
+                saved = state.evAtt[e.id] = r; draft.clear(); delete state.attDraft[e.id]; state.dir = null;
+                const any = r.some(x => x.attended); state.needAtt = [...(state.needAtt || []).filter(x => x !== e.id), ...(any ? [] : [e.id])];
+                /* new levels show at once in the Going list too */
+                for (const p of state.evPeople[e.id] || []) { const x = r.find(y => y.member_id === p.member_id); if (x) p.warrior_level = x.warrior_level; }
+                const up = r.filter(x => was.has(x.member_id) && lvOf(x) > was.get(x.member_id));
+                if (body.isConnected && body.contains(save)) closeSheet();
+                if (location.hash === '#events/' + e.id) render();
+                toast(up.length === 1 ? `Attendance saved. 🏅 ${firstName(up[0])} is now Warrior Level ${lvOf(up[0])}!` : up.length ? `Attendance saved. 🏅 ${up.length} riders moved up a level!` : 'Attendance saved');
+            } catch (er) { toast(er.message || 'Something went wrong', true); }
+            finally { saving = false; box.inert = false; if (body.contains(save)) foot(); }
+        };
         const find = body.querySelector('#att-find'), q = body.querySelector('#att-q'), res = body.querySelector('#att-res');
         body.querySelector('[data-x=add]').onclick = () => { find.hidden = false; q.focus(); };
         let t, hits = [];
-        q.oninput = () => { clearTimeout(t); t = setTimeout(async () => { hits = (await api.eventFind(e.id, q.value).catch(() => [])).filter(m => !rows.some(r => r.member_id === m.member_id));
+        q.oninput = () => { clearTimeout(t); t = setTimeout(async () => { hits = (await api.eventFind(e.id, q.value).catch(() => [])).filter(m => !rows().some(r => r.member_id === m.member_id));
             res.innerHTML = hits.map((m, i) => `<button class="bike-row" data-h="${i}">${face(m, 'avatar sm')}<span class="grow">${esc(m.full_name)}</span><span class="btn sm">Came</span></button>`).join('') || (q.value.trim().length >= 2 ? '<p class="small muted">No one found.</p>' : ''); }, 250); };
-        res.onclick = ev => { const b = ev.target.closest('[data-h]'); if (!b) return; const m = hits[Number(b.dataset.h)];
-            busy(b, async () => { const lv = await api.attendSet(e.id, m.member_id, true); rows.push({ member_id: m.member_id, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url, warrior_level: lv, going: false, attended: true });
-                state.needAtt = (state.needAtt || []).filter(x => x !== e.id); q.value = ''; res.innerHTML = ''; find.hidden = true; draw(); }); };
+        res.onclick = ev => { const b = ev.target.closest('[data-h]'); if (!b || saving) return; const m = hits[Number(b.dataset.h)];
+            set({ member_id: m.member_id, full_name: m.full_name, nickname: m.nickname, avatar_url: m.avatar_url, warrior_level: m.warrior_level, going: false, attended: false }, true); q.value = ''; res.innerHTML = ''; find.hidden = true; draw(); };
+        try { const r = await api.attendance(e.id); if (saving || !body.contains(save)) return; saved = state.evAtt[e.id] = r; loaded = true;
+            for (const [id, d] of draft) if ((r.find(x => x.member_id === id)?.attended || false) === d.on) draft.delete(id);
+            draw(); }
+        catch (er) { if (!loaded && body.contains(save)) box.innerHTML = '<div class="card empty">Couldn\'t load the list. Check your internet and open it again.</div>'; toast(er.message, true); }
     });
 }
 function evtTeamFind(e) {
@@ -2890,132 +2929,185 @@ function eventForm(e = null) {
     });
 }
 
-/* ---------- expense splitter ---------- */
-const paise = v => Math.round(Number(v) * 100);
+/* ---------- expenses, like Splitwise (28 Dec 2026, file 130). The maths is in split.js (tested on its own). ---------- */
+state.evExp = {}; state.evGone = {};
 const rsP = p => '₹' + (Math.abs(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 });
-function balancesOf(exps) {
-    const bal = new Map(), add = (u, v) => bal.set(u, (bal.get(u) || 0) + v);
-    for (const x of exps) {
-        const amt = paise(x.amount), W = x.split.reduce((a, s) => a + s.w, 0);
-        add(x.paid_by, amt);
-        let given = 0; const parts = x.split.map(s => { const p = Math.floor(amt * s.w / W); given += p; return [s.u, p]; });
-        for (let i = 0; given < amt; i = (i + 1) % parts.length) { parts[i][1]++; given++; }     /* leftover paise, one each */
-        parts.forEach(([u, p]) => add(u, -p));
-    }
-    return bal;
+const SPLIT_TXT = { equal: 'Equally', exact: 'Amounts', percent: 'Percent', shares: 'Shares', extra: '+ Extra' };
+const EXP_ICON = [[/petrol|fuel|diesel|pump/i, '⛽'], [/tea|chaa?|coffee|cha\b/i, '☕'], [/beer|drink|juice|water|bar\b|whisky|rum\b/i, '🥤'], [/hotel|room|stay|resort|homestay|lodge|camp/i, '🏨'], [/toll|parking|entry|ticket|permit/i, '🎟️'], [/boat|ferry/i, '⛵'], [/repair|puncture|service|mechanic|tyre/i, '🔧'],
+    [/lunch|dinner|breakfast|food|snack|luchi|biriyani|biryani|meal|dhaba|chips|curd|restaurant/i, '🍽️']];
+const expIcon = x => (EXP_ICON.find(([re]) => re.test(x.title || '')) || [0, '🧾'])[1];
+const expDay = x => tfmt(x.spent_on ? x.spent_on + 'T12:00' : x.created_at, { day: 'numeric', month: 'short' });
+const expRef = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+/* Going riders with the app + anyone who left the list but is part of the costs; two riders with one first name get the surname's initial */
+function expCrowd(e, people, myUid) {
+    const going = people.filter(p => p.user_id), here = new Set(going.map(p => p.user_id));
+    const all = [...going, ...(state.evGone[e.id] || []).filter(p => !here.has(p.user_id)).map(p => ({ ...p, guests: 0, gone: true }))];
+    const tell = f => { const n = {}; all.forEach(p => { n[f(p)] = (n[f(p)] || 0) + 1; }); return p => { const l = (p.full_name || '').trim().split(/\s+/); return f(p) + (n[f(p)] > 1 && l.length > 1 ? ' ' + l.at(-1)[0].toUpperCase() : ''); }; };
+    const nick = tell(firstName), real = tell(realFirst), by = Object.fromEntries(all.map(p => [p.user_id, p]));
+    return { all, going, nm: u => u === myUid ? 'You' : by[u] ? nick(by[u]) : 'Former member', knows: u => u === myUid || !!by[u], full: u => by[u] ? real(by[u]) : 'Former member' };
 }
-/* fewest payments: repeatedly settle the biggest debtor with the biggest creditor (at most one fewer payment than people) */
-function settleUp(bal) {
-    const cr = [...bal].filter(([, v]) => v > 0).map(([u, v]) => ({ u, v })), dr = [...bal].filter(([, v]) => v < 0).map(([u, v]) => ({ u, v: -v })), out = [];
-    while (cr.length && dr.length) {
-        cr.sort((a, b) => b.v - a.v || String(a.u).localeCompare(String(b.u))); dr.sort((a, b) => b.v - a.v || String(a.u).localeCompare(String(b.u)));
-        const c = cr[0], d = dr[0], amt = Math.min(c.v, d.v);
-        if (amt > 0) out.push({ from: d.u, to: c.u, amt });
-        c.v -= amt; d.v -= amt;
-        if (!c.v) cr.shift(); if (!d.v) dr.shift();
-    }
-    return out;
-}
-/* a STEADY plan (Bodhi, 14 Dec 2026: names kept changing after every "Mark paid"): the plan is worked out from the expenses
-   alone, and each recorded payment is ticked off the matching "A pays B" line, so the other lines never move.
-   Only a payment that doesn't fit the plan (paid someone else / more than asked) adds a fix-up for what's left over. */
-function settlePlan(exps, bal) {
-    const plan = settleUp(balancesOf(exps.filter(x => x.kind !== 'settlement')));
-    for (const s of exps.filter(x => x.kind === 'settlement')) {
-        let left = paise(s.amount); const to = s.split[0]?.u;
-        for (const t of plan) if (left > 0 && t.amt > 0 && t.from === s.paid_by && t.to === to) { const m = Math.min(left, t.amt); t.amt -= m; left -= m; }
-    }
-    const out = plan.filter(t => t.amt > 0);
-    const after = new Map(bal);
-    for (const t of out) { after.set(t.from, (after.get(t.from) || 0) + t.amt); after.set(t.to, (after.get(t.to) || 0) - t.amt); }
-    if ([...after.values()].every(v => !v)) return out;
-    const net = new Map();      /* "from|to" → paise, opposite directions cancel */
-    for (const t of [...out, ...settleUp(after)]) {
-        const back = t.to + '|' + t.from, k = t.from + '|' + t.to;
-        if (net.has(back)) { const v = net.get(back) - t.amt; if (v > 0) net.set(back, v); else { net.delete(back); if (v < 0) net.set(k, -v); } }
-        else net.set(k, (net.get(k) || 0) + t.amt);
-    }
-    return [...net].map(([k, amt]) => { const [from, to] = k.split('|'); return { from, to, amt }; });
+const usersOf = x => [x.paid_by, ...x.split.map(s => s.u), ...(x.payers || []).map(p => p.u)];
+async function loadExpenses(e, people) {
+    const exps = await api.expenses(e.id), known = new Set([...people.map(p => p.user_id), ...(state.evGone[e.id] || []).map(p => p.user_id)]);
+    if (exps.some(x => usersOf(x).some(u => !known.has(u)))) state.evGone[e.id] = await api.expensePeople(e.id).catch(() => state.evGone[e.id] || []);
+    return state.evExp[e.id] = exps;
 }
 async function drawExpenses(e, people, myUid) {
+    if (!$('#exp-body')) return;
+    if (state.evExp[e.id]) paintExpenses(e, people, myUid);        /* what we have, at once */
+    const was = JSON.stringify([state.evExp[e.id], state.evGone[e.id]]);
+    try { await loadExpenses(e, people); } catch (err) { const box = $('#exp-body'); if (box && !state.evExp[e.id]) box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; return; }
+    if (location.hash === '#events/' + e.id && was !== JSON.stringify([state.evExp[e.id], state.evGone[e.id]])) paintExpenses(e, people, myUid);
+}
+function paintExpenses(e, people, myUid) {
     const box = $('#exp-body'); if (!box) return;
-    let exps; try { exps = await api.expenses(e.id); } catch (err) { if (box.isConnected) box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; return; }
-    if (!box.isConnected) return;
-    const names = Object.fromEntries(people.map(p => [p.user_id, p.user_id === myUid ? 'You' : firstName(p)]));
-    const nm = u => names[u] || 'Someone';
-    const crowd = people.filter(p => p.status === 'going' && p.user_id);   /* costs are split only between riders going who are on the app */
-    const bal = balancesOf(exps), mine = bal.get(myUid) || 0;
-    const spent = exps.filter(x => x.kind === 'expense').reduce((a, x) => a + paise(x.amount), 0);
-    const myShare = exps.filter(x => x.kind === 'expense').reduce((a, x) => { const W = x.split.reduce((s, y) => s + y.w, 0), me = x.split.find(y => y.u === myUid); return a + (me ? paise(x.amount) * me.w / W : 0); }, 0);
-    const transfers = settlePlan(exps, bal);
+    const all = state.evExp[e.id] || [], exps = alive(all), dead = all.filter(x => x.deleted_at), C2 = expCrowd(e, people, myUid), { nm } = C2;
+    const costs = exps.filter(x => x.kind === 'expense'), mine = balancesOf(exps).get(myUid) || 0, part = (l, u) => l.find(q => q[0] === u)?.[1] || 0;
+    const spent = costs.reduce((a, x) => a + paise(x.amount), 0), myShare = costs.reduce((a, x) => a + part(sharesOf(x), myUid), 0);
+    const plan = settlePlan(all), myLines = plan.filter(t => t.from === myUid || t.to === myUid);
+    const payTxt = x => x.payers?.length > 1 ? `${x.payers.length} people paid` : `${nm(x.paid_by)} paid`;
+    const effect = x => { const v = part(paidOf(x), myUid) - part(sharesOf(x), myUid), inIt = usersOf(x).includes(myUid);
+        return `<span class="exp-eff ${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${!inIt ? 'not in it' : v > 0 ? 'you lent ' + rsP(v) : v < 0 ? 'you borrowed ' + rsP(v) : 'even'}</span>`; };
+    const row = x => x.kind === 'settlement'
+        ? `<button class="exp-row settle" data-act="exp-open" data-id="${x.id}"><span class="exp-ico">🤝</span><span class="grow"><b>${esc(nm(x.paid_by))} paid ${esc(x.split[0].u === myUid ? 'you' : nm(x.split[0].u))}</b><span class="small muted">Payment · ${expDay(x)}</span></span><span class="num">${rsP(paise(x.amount))}</span></button>`
+        : `<button class="exp-row" data-act="exp-open" data-id="${x.id}"><span class="exp-ico">${expIcon(x)}</span><span class="grow"><b>${esc(x.title || 'Expense')}</b><span class="small muted">${esc(payTxt(x))} · ${expDay(x)}${x.id < 0 ? ' · waiting to send' : ''}</span></span><span class="num">${rsP(paise(x.amount))}${effect(x)}</span></button>`;
     box.innerHTML = `<div class="card exp-sum">
-            <div class="exp-stats"><div><b>${rsP(spent)}</b><span>group spent</span></div><div><b>${rsP(Math.round(myShare))}</b><span>your share</span></div>
-                <div><b class="${mine > 0 ? 'pos' : mine < 0 ? 'neg' : ''}">${mine ? rsP(mine) : '₹0'}</b><span>${mine > 0 ? 'you get back' : mine < 0 ? 'you owe' : 'all settled'}</span></div></div>
+            <div class="exp-stats"><div><b>${rsP(spent)}</b><span>group spent</span></div><div><b>${rsP(myShare)}</b><span>your share</span></div>
+                <div><b class="${mine > 0 ? 'pos' : mine < 0 ? 'neg' : ''}">${rsP(mine)}</b><span>${mine > 0 ? 'you get back' : mine < 0 ? 'you owe' : 'all settled'}</span></div></div>
+            ${myLines.length ? `<div class="exp-mine">${myLines.map(t => `<span>${t.from === myUid ? `You pay <b>${esc(nm(t.to))}</b>` : `<b>${esc(nm(t.from))}</b> pays you`}<b class="num ${t.from === myUid ? 'neg' : 'pos'}">${rsP(t.amt)}</b></span>`).join('')}</div>` : ''}
             <div class="btns"><button class="btn" data-act="exp-add">＋ Add expense</button><button class="btn ghost" data-act="exp-settle"${exps.length ? '' : ' disabled'}>Settle up</button></div></div>
-        ${exps.length ? `<div class="group" style="margin-top:10px">${[...exps].reverse().map(x => x.kind === 'settlement'
-            ? `<div class="exp-row settle"><span class="exp-ico">🤝</span><span class="grow"><b>${esc(nm(x.paid_by))} paid ${esc(nm(x.split[0].u))}</b><span class="small muted">Settlement · ${tfmt(x.created_at, { day: 'numeric', month: 'short' })}</span></span><span class="num">${rsP(paise(x.amount))}</span>${x.created_by === myUid || isMod() ? `<button class="icon-btn" data-act="exp-del" data-id="${x.id}" aria-label="Undo this payment">✕</button>` : ''}</div>`
-            : `<button class="exp-row" data-act="exp-open" data-id="${x.id}"><span class="exp-ico">🧾</span><span class="grow"><b>${esc(x.title || 'Expense')}</b><span class="small muted">${esc(nm(x.paid_by))} paid · split ${x.split.length} way${x.split.length > 1 ? 's' : ''}${x.split.some(s => s.w > 1) ? ' (with guests)' : ''}</span></span><span class="num">${rsP(paise(x.amount))}</span></button>`).join('')}</div>`
-            : '<p class="small muted" style="margin-top:10px">No expenses yet. Add fuel, food, hotel or anything the group shares, and choose who it’s split between.</p>'}`;
-    actions['exp-add'] = () => expenseForm(e, crowd, myUid);
-    actions['exp-open'] = el => { const x = exps.find(y => String(y.id) === el.dataset.id); if (x) expenseView(e, x, crowd, myUid, nm); };
-    actions['exp-del'] = async el => { if (await confirmBox('Undo this payment?')) busy(el, async () => { await api.deleteExpense(Number(el.dataset.id)); drawExpenses(e, people, myUid); }); };
-    actions['exp-settle'] = () => settleSheet(e, bal, transfers, people, myUid, nm, spent);
+        ${exps.length ? `<div class="group" style="margin-top:10px">${[...exps].reverse().map(row).join('')}</div>` : ''}
+        ${dead.length ? `<details class="tech exp-dead"><summary>Deleted (${dead.length})</summary><div class="group" style="margin-top:8px">${[...dead].reverse().map(row).join('')}</div></details>` : ''}`;
+    actions['exp-add'] = () => expenseForm(e, people, myUid);
+    actions['exp-open'] = el => { const x = all.find(y => String(y.id) === el.dataset.id); if (x) expenseView(e, x, people, myUid); };
+    actions['exp-settle'] = () => settleSheet(e, people, myUid);
 }
-function expenseView(e, x, crowd, myUid, nm) {
-    const W = x.split.reduce((a, s) => a + s.w, 0), canEdit = x.created_by === myUid || isMod();
-    openSheet(x.title || 'Expense', `<p class="exp-amt">${rsP(paise(x.amount))}</p><p class="muted small" style="margin-bottom:12px">Paid by <b>${esc(nm(x.paid_by))}</b> · added ${tfmt(x.created_at, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
-        <div class="group">${x.split.map(s => `<div><span class="grow">${esc(nm(s.u))}${s.w > 1 ? ` <span class="muted small">(+${s.w - 1} guest)</span>` : ''}</span><span class="num">${rsP(Math.round(paise(x.amount) * s.w / W))}</span></div>`).join('')}</div>
-        ${canEdit ? '<div class="btns" style="margin-top:14px"><button class="btn ghost" data-x="edit">Edit</button><button class="btn danger" data-x="del">Delete</button></div>' : ''}`, body => {
-        if (!canEdit) return;
-        body.querySelector('[data-x=edit]').onclick = () => expenseForm(e, crowd, myUid, x);
-        body.querySelector('[data-x=del]').onclick = async ev => { if (await confirmBox('Delete this expense?')) busy(ev.target, async () => { await api.deleteExpense(x.id); closeSheet(); render(); toast('Deleted'); }); };
+/* a saved change shows at once, then the list is read again */
+function expSaved(e, people, myUid, x, msg, next = closeSheet) {
+    const l = state.evExp[e.id] ||= [], i = x ? l.findIndex(y => y.id === x.id) : -1;
+    if (x) { if (i >= 0) l[i] = { ...l[i], ...x }; else l.push(x); }
+    next(); if (location.hash === '#events/' + e.id) drawExpenses(e, people, myUid); toast(msg);
+}
+function expenseView(e, x, people, myUid) {
+    const { nm, knows } = expCrowd(e, people, myUid), by = (t, u) => u ? ` · ${t} by ${knows(u) ? esc(nm(u) === 'You' ? 'you' : nm(u)) : 'the RWB team'}` : '', pay = x.kind === 'settlement', dead = !!x.deleted_at, can = (x.created_by === myUid || isMod()) && !(x.id < 0), mode = x.how?.m || 'equal';
+    const list = (l, extra) => `<div class="group">${l.map(([u, p]) => `<div><span class="grow">${esc(nm(u))}${extra?.(u) || ''}</span><span class="num">${rsP(p)}</span></div>`).join('')}</div>`;
+    const guest = u => { const s = mode === 'equal' && x.split.find(q => q.u === u); return s && s.w === 2 ? ' <span class="muted small">+1 guest</span>' : ''; };
+    openSheet(pay ? 'Payment' : x.title || 'Expense', `<p class="exp-amt">${rsP(paise(x.amount))}</p>
+        <p class="muted small" style="margin-bottom:12px">${pay ? `<b>${esc(nm(x.paid_by))}</b> paid <b>${esc(nm(x.split[0].u))}</b> · ` : ''}${expDay(x)}${by('added', x.created_by)}${by('edited', x.changed_by)}${by('deleted', x.deleted_by)}</p>
+        ${x.note ? `<p class="exp-note">${esc(x.note)}</p>` : ''}
+        ${pay ? '' : `<p class="group-title" style="margin-top:0">Paid by</p>${list(paidOf(x))}<p class="group-title">Split · ${SPLIT_TXT[mode] || 'Equally'}</p>${list(sharesOf(x), guest)}`}
+        ${can ? `<div class="btns" style="margin-top:14px">${dead ? '<button class="btn" data-x="back">Bring back</button>' : `${pay ? '' : '<button class="btn ghost" data-x="edit">Edit</button>'}<button class="btn danger" data-x="del">${pay ? 'Undo payment' : 'Delete'}</button>`}</div>` : ''}`, body => {
+        const on = (k, fn) => { const b = body.querySelector(`[data-x=${k}]`); if (b) b.onclick = () => fn(b); };
+        on('edit', () => expenseForm(e, people, myUid, x));
+        on('back', b => busy(b, async () => expSaved(e, people, myUid, await api.restoreExpense(x.id), 'Brought back')));
+        on('del', async b => { if (await confirmBox(pay ? 'Undo this payment?' : 'Delete this expense?')) busy(b, async () => expSaved(e, people, myUid, await api.deleteExpense(x.id), pay ? 'Payment undone' : 'Deleted')); });
     });
 }
-function expenseForm(e, crowd, myUid, x = null) {
-    const w = p => 1 + (p.guests || 0);
-    const inSplit = new Set(x ? x.split.map(s => s.u) : crowd.map(p => p.user_id));
-    openSheet(x ? 'Edit expense' : 'Add expense', `<form id="exf">
+function expenseForm(e, people, myUid, x = null) {
+    const { all, going, nm } = expCrowd(e, people, myUid), used = new Set(x ? usersOf(x) : []);
+    const known = new Set(all.map(p => p.user_id));
+    /* editing keeps everyone who was in it, also riders who left the list or the app */
+    const crowd = [...all.filter(p => !p.gone || used.has(p.user_id)), ...[...used].filter(u => !known.has(u)).map(u => ({ user_id: u, full_name: 'Former member', guests: 0 }))];
+    if (!going.length && !x) return toast('Add riders to the Going list first', true);
+    const oldW = u => x && !x.how ? x.split.find(s => s.u === u)?.w : 0;
+    const P = crowd.map(p => ({ u: p.user_id, p, w: oldW(p.user_id) || 1 + (p.guests || 0), on: x ? (x.how ? p.user_id in x.how.v : x.split.some(s => s.u === p.user_id)) : true, v: x?.how?.v?.[p.user_id] ?? '' }));
+    const first = x ? x.paid_by : going.some(p => p.user_id === myUid) ? myUid : going[0].user_id, ref = x ? null : expRef();
+    let mode = x?.how?.m || 'equal', multi = !!x?.payers?.length; const paid = Object.fromEntries((x?.payers || []).map(p => [p.u, p.a / 100]));
+    const day = x ? x.spent_on || new Date(new Date(x.created_at) - new Date(x.created_at).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : evtPast(e) ? toLocalInput(e.ends_at || e.starts_at).slice(0, 10) : todayISO();
+    openSheet(x ? 'Edit expense' : 'Add expense', `<form id="exf" novalidate>
         <label>What was it for?<input name="title" required maxlength="80" placeholder="e.g. Breakfast at Kolaghat" value="${esc(x?.title || '')}"></label>
-        <div class="grid2"><label>Amount (₹)<input name="amount" type="number" required min="1" max="1000000" step="0.01" inputmode="decimal" value="${x ? x.amount : ''}"></label>
-            <label>Paid by<select name="paid_by">${crowd.map(p => `<option value="${p.user_id}"${(x ? x.paid_by : myUid) === p.user_id ? ' selected' : ''}>${esc(p.user_id === myUid ? 'You' : firstName(p))}</option>`).join('')}</select></label></div>
-        <fieldset><legend>Split between <button type="button" class="link-btn" id="all" style="margin-left:8px">All</button> <button type="button" class="link-btn" id="none" style="margin-left:8px">None</button></legend>
-            <div class="split-list">${crowd.map(p => `<label class="split-row"><input type="checkbox" value="${p.user_id}"${inSplit.has(p.user_id) ? ' checked' : ''}>${face(p, 'avatar xs')}<span class="grow">${esc(p.user_id === myUid ? 'You' : firstName(p))}${p.guests ? ' <span class="muted small">+1 guest, 2 shares</span>' : ''}</span><span class="num small muted" data-share></span></label>`).join('')}</div></fieldset>
-        <p class="calc" id="each"></p>
+        <div class="grid2"><label>Amount (₹)<input name="amount" type="number" required min="0.01" max="1000000" step="0.01" inputmode="decimal" value="${x ? Number(x.amount) : ''}"></label>
+            <label>Date<input name="day" type="date" required value="${day}"></label></div>
+        <label>Paid by<select name="paid_by">${crowd.map(p => `<option value="${p.user_id}"${!multi && first === p.user_id ? ' selected' : ''}>${esc(nm(p.user_id))}</option>`).join('')}<option value="+"${multi ? ' selected' : ''}>More than one person…</option></select></label>
+        <div id="payers" class="split-list" hidden>${crowd.map(p => `<label class="split-row">${face(p, 'avatar xs')}<span class="grow">${esc(nm(p.user_id))}</span><input class="split-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="₹0" data-pay="${p.user_id}" value="${paid[p.user_id] ?? ''}" aria-label="${esc(nm(p.user_id))} paid"></label>`).join('')}<p class="split-left" id="pay-left"></p></div>
+        <fieldset><legend>Split <button type="button" class="link-btn" id="all" style="margin-left:8px">All</button> <button type="button" class="link-btn" id="none" style="margin-left:8px">None</button></legend>
+            <div class="seg scroll split-seg" role="tablist">${Object.entries(SPLIT_TXT).map(([k, t]) => `<button type="button" role="tab" data-mode="${k}">${t}</button>`).join('')}</div>
+            <div class="split-list" id="rows">${P.map((q, i) => `<div class="split-row"><label><input type="checkbox" data-i="${i}"${q.on ? ' checked' : ''}>${face(q.p, 'avatar xs')}<span class="grow">${esc(nm(q.u))}${q.w > 1 ? ' <span class="muted small">+1 guest</span>' : ''}</span></label><span class="num small" data-share="${i}"></span><input class="split-in" type="number" min="0" step="0.01" inputmode="decimal" data-v="${i}" value="${esc(q.v)}" aria-label="${esc(nm(q.u))}" hidden></div>`).join('')}</div></fieldset>
+        <p class="split-left" id="left" role="status"></p>
+        <label>Note<input name="note" maxlength="300" value="${esc(x?.note || '')}"></label>
         <button class="btn block">${x ? 'Save changes' : 'Add expense'}</button></form>`, body => {
-        const f = body.querySelector('#exf'), boxes = [...body.querySelectorAll('.split-row input')];
+        const f = body.querySelector('#exf'), left = body.querySelector('#left'), payBox = body.querySelector('#payers'), payLeft = body.querySelector('#pay-left');
+        const amt = () => paise(f.amount.value || 0);
+        const HINT = { exact: '₹ rest', percent: '% rest', extra: '+ ₹0' };
+        const say = r => { const pc = mode === 'percent', v = pc ? `${Math.abs(r.left) / 100}%` : rsP(r.left);
+            return r.err === 'over' ? `${v} too much` : r.err === 'left' ? `${v} left to split` : r.err || ''; };
+        const calc = () => buildSplit(mode, amt(), P);
+        const payers = () => [...body.querySelectorAll('[data-pay]')].map(i => ({ u: i.dataset.pay, a: paise(i.value || 0) })).filter(p => p.a);
         const upd = () => {
-            const amt = paise(f.amount.value || 0), chosen = crowd.filter(p => boxes.find(b => b.value === p.user_id).checked), W = chosen.reduce((a, p) => a + w(p), 0);
-            boxes.forEach(b => { const p = crowd.find(q => q.user_id === b.value); b.closest('label').querySelector('[data-share]').textContent = b.checked && amt && W ? rsP(Math.round(amt * w(p) / W)) : ''; });
-            body.querySelector('#each').textContent = chosen.length && amt ? `Split ${chosen.length} way${chosen.length > 1 ? 's' : ''}` : '';
+            multi = f.paid_by.value === '+'; payBox.hidden = !multi;
+            if (multi) { const d = amt() - payers().reduce((a, p) => a + p.a, 0); payLeft.textContent = !amt() ? '' : d > 0 ? `${rsP(d)} still to add` : d < 0 ? `${rsP(d)} too much` : 'Adds up ✓'; payLeft.classList.toggle('bad', !!d); }
+            const r = calc();
+            P.forEach((q, i) => { const inp = body.querySelector(`[data-v="${i}"]`), s = r.shares.get(q.u); inp.hidden = mode === 'equal'; inp.placeholder = mode === 'shares' ? String(q.w) : HINT[mode] || '';
+                body.querySelector(`[data-share="${i}"]`).textContent = q.on && s != null && !r.err ? rsP(s) : ''; inp.closest('.split-row').classList.toggle('off', !q.on); });
+            const n = r.err ? 0 : r.split.length;
+            left.textContent = amt() ? r.err ? say(r) : `Split ${n} way${n === 1 ? '' : 's'} ✓` : ''; left.classList.toggle('bad', !!r.err);
+            body.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === mode));
         };
-        f.oninput = upd; upd();
-        body.querySelector('#all').onclick = () => { boxes.forEach(b => b.checked = true); upd(); };
-        body.querySelector('#none').onclick = () => { boxes.forEach(b => b.checked = false); upd(); };
+        f.oninput = ev => { const t = ev.target;
+            if (t.dataset.i) P[t.dataset.i].on = t.checked;
+            if (t.dataset.v) { const q = P[t.dataset.v]; q.v = t.value; if (t.value !== '' && !q.on) { q.on = true; body.querySelector(`[data-i="${t.dataset.v}"]`).checked = true; } }
+            upd(); };
+        /* a different way to split starts with empty boxes: ₹120 must not turn into 120% */
+        body.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (mode === b.dataset.mode) return; mode = b.dataset.mode; P.forEach((q, i) => { q.v = ''; body.querySelector(`[data-v="${i}"]`).value = ''; }); upd(); });
+        const tick = on => { P.forEach((q, i) => { q.on = on; body.querySelector(`[data-i="${i}"]`).checked = on; }); upd(); };
+        body.querySelector('#all').onclick = () => tick(true); body.querySelector('#none').onclick = () => tick(false);
+        upd();
         f.onsubmit = ev => {
-            ev.preventDefault();
-            const chosen = crowd.filter(p => boxes.find(b => b.value === p.user_id).checked);
-            if (!chosen.length) { toast('Pick at least one person', true); return; }
-            const rec = { id: x?.id, event_id: e.id, kind: 'expense', title: f.title.value.trim(), amount: Math.round(Number(f.amount.value) * 100) / 100, paid_by: f.paid_by.value, split: chosen.map(p => ({ u: p.user_id, w: w(p) })) };
-            busy(ev.submitter, async () => { await api.saveExpense(rec); closeSheet(); render(); toast(x ? 'Saved' : 'Expense added'); });
+            ev.preventDefault(); if (!f.reportValidity()) return;
+            const r = calc(); if (r.err) return toast(say(r), true);
+            let ps = null, by = f.paid_by.value;
+            if (multi) { ps = payers(); const d = amt() - ps.reduce((a, p) => a + p.a, 0); if (d) return toast(`Paid by: ${rsP(d)} ${d > 0 ? 'still to add' : 'too much'}`, true);
+                ps.sort((a, b) => b.a - a.a); by = ps[0].u; if (ps.length === 1) ps = null; }
+            const rec = { event_id: e.id, kind: 'expense', title: f.title.value.trim(), amount: amt() / 100, paid_by: by, payers: ps, split: r.split, how: r.how, spent_on: f.day.value, note: f.note.value.trim() || null,
+                ...(x ? { id: x.id } : { ref, created_by: myUid, created_at: new Date().toISOString() }) };
+            if (!rec.title) return toast('What was it for?', true);
+            busy(ev.submitter, async () => expSaved(e, people, myUid, await api.saveExpense(rec), x ? 'Saved' : 'Expense added'));
         };
     });
 }
-function settleSheet(e, bal, transfers, people, myUid, nm, spent) {
-    const full = u => { const p = people.find(x => x.user_id === u); return p ? realFirst(p) : 'Someone'; };
-    const lines = [...bal].filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
-    const shareText = () => `💸 *${e.title}*: settle up\nGroup spent ${rsP(spent)}\n\n${transfers.length ? transfers.map(t => `• ${full(t.from)} → ${full(t.to)}: *${rsP(t.amt)}*`).join('\n') : 'Everyone is settled ✅'}\n\nDetails in the RWB App: https://roninwb.in/app/#events/${e.id}`;
+function settleSheet(e, people, myUid) {
+    const all = state.evExp[e.id] || [], exps = alive(all), { nm, full } = expCrowd(e, people, myUid), plan = settlePlan(all), bal = balancesOf(exps);
+    const spent = exps.filter(x => x.kind === 'expense').reduce((a, x) => a + paise(x.amount), 0), can = t => t.from === myUid || t.to === myUid || isMod();
+    const sum = (u, of, k) => exps.filter(x => x.kind === k).reduce((a, x) => a + (of(x).find(q => q[0] === u)?.[1] || 0), 0);
+    const who = [...bal.keys()].sort((a, b) => bal.get(b) - bal.get(a)), paidUp = exps.filter(x => x.kind === 'settlement');
+    const shareText = () => `💸 *${e.title}*: settle up\nGroup spent ${rsP(spent)}\n\n${plan.length ? plan.map(t => `• ${full(t.from)} → ${full(t.to)}: *${rsP(t.amt)}*`).join('\n') : 'Everyone is settled ✅'}\n\nDetails in the RWB App: https://roninwb.in/app/#events/${e.id}`;
     openSheet('Settle up', `
-        <p class="small muted" style="margin-bottom:10px">The fewest payments that clear everyone's balance.</p>
-        ${transfers.length ? `<div class="group">${transfers.map((t, i) => `<div class="xfer"><span class="grow"><b>${esc(nm(t.from))}</b> <span class="muted">pays</span> <b>${esc(nm(t.to))}</b></span><span class="num">${rsP(t.amt)}</span>${t.from === myUid || t.to === myUid || isMod() ? `<button class="btn sm ghost" data-paid="${i}">Mark paid</button>` : ''}</div>`).join('')}</div>`
+        ${plan.length ? `<div class="group">${plan.map((t, i) => `<div class="xfer"><span class="grow"><b>${esc(nm(t.from))}</b> <span class="muted">${t.from === myUid ? 'pay' : 'pays'}</span> <b>${esc(t.to === myUid ? 'you' : nm(t.to))}</b></span><span class="num">${rsP(t.amt)}</span>${can(t) ? `<button class="btn sm ghost" data-paid="${i}">Mark paid</button>` : ''}</div>`).join('')}</div>`
             : '<div class="card empty"><b>All settled ✅</b>Nobody owes anything.</div>'}
-        ${lines.length ? `<details class="tech" style="margin-top:12px"><summary>Everyone's balance</summary><div class="group" style="margin-top:8px">${lines.map(([u, v]) => `<div><span class="grow">${esc(full(u))}</span><span class="num ${v > 0 ? 'pos' : 'neg'}">${v > 0 ? 'gets ' : 'owes '}${rsP(v)}</span></div>`).join('')}</div></details>` : ''}
-        <button class="btn wa block" id="xshare" style="margin-top:14px">Share on WhatsApp</button>`, body => {
+        ${paidUp.length ? `<p class="group-title">Paid</p><div class="group">${paidUp.map(x => `<div class="xfer"><span class="grow">${esc(nm(x.paid_by))} <span class="muted">paid</span> ${esc(x.split[0].u === myUid ? 'you' : nm(x.split[0].u))}</span><span class="num pos">${rsP(paise(x.amount))} ✓</span></div>`).join('')}</div>` : ''}
+        ${who.length ? `<details class="tech" style="margin-top:12px"><summary>Everyone's balance</summary><div class="group" style="margin-top:8px">${who.map(u => { const v = bal.get(u), sent = sum(u, paidOf, 'settlement'), got = sum(u, sharesOf, 'settlement');
+            return `<div><span class="grow"><b>${esc(full(u))}</b><span class="small muted">${[`paid ${rsP(sum(u, paidOf, 'expense'))}`, `share ${rsP(sum(u, sharesOf, 'expense'))}`, sent ? `sent ${rsP(sent)}` : '', got ? `received ${rsP(got)}` : ''].filter(Boolean).join(' · ')}</span></span><span class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${v > 0 ? 'gets ' + rsP(v) : v < 0 ? 'owes ' + rsP(v) : 'settled'}</span></div>`; }).join('')}</div></details>` : ''}
+        <div class="btns" style="margin-top:14px"><button class="btn ghost" id="xother">Record a payment</button><button class="btn wa" id="xshare">Share on WhatsApp</button></div>`, body => {
         body.querySelector('#xshare').onclick = () => openWA(waShare(shareText()));
-        body.querySelectorAll('[data-paid]').forEach(b => b.onclick = async () => {
-            const t = transfers[Number(b.dataset.paid)];
-            if (!await confirmBox(`Record that ${full(t.from)} paid ${full(t.to)} ${rsP(t.amt)}?`)) return;
-            busy(b, async () => { await api.saveExpense({ event_id: e.id, kind: 'settlement', title: 'Settlement', amount: t.amt / 100, paid_by: t.from, split: [{ u: t.to, w: 1 }] }); closeSheet(); render(); toast('Payment recorded'); });
-        });
+        body.querySelector('#xother').onclick = () => paySheet(e, people, myUid);
+        body.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => paySheet(e, people, myUid, plan[Number(b.dataset.paid)]));
+    });
+}
+/* record a payment: the whole line, part of it, or between any two people */
+function paySheet(e, people, myUid, t = null) {
+    const { all, nm, full } = expCrowd(e, people, myUid), mod = isMod(), ref = expRef(), other = all.find(p => p.user_id !== myUid)?.user_id;
+    const due = (a, b) => settlePlan(state.evExp[e.id] || []).find(q => q.from === a && q.to === b)?.amt || 0;
+    const opts = sel => all.map(p => `<option value="${p.user_id}"${p.user_id === sel ? ' selected' : ''}>${esc(nm(p.user_id))}</option>`).join('');
+    const from = t?.from || myUid, to = t?.to || other;
+    openSheet('Record a payment', `<form id="payf">
+        ${t ? `<p class="pay-who"><b>${esc(nm(from))}</b> → <b>${esc(nm(to))}</b></p>` : `<div class="grid2"><label>Who paid<select name="from">${opts(from)}</select></label><label>Who got it<select name="to">${opts(to)}</select></label></div>`}
+        <label>Amount (₹)<input name="amount" type="number" required min="0.01" max="1000000" step="0.01" inputmode="decimal" value="${t ? t.amt / 100 : due(from, to) / 100 || ''}"></label>
+        <button class="btn block">Save payment</button></form>`, body => {
+        const f = body.querySelector('#payf'), pair = () => t ? [from, to] : [f.from.value, f.to.value];
+        if (!t) f.onchange = ev => { if (ev.target.name === 'amount') return; const v = due(...pair()); f.amount.value = v ? v / 100 : ''; };
+        f.onsubmit = ev => {
+            ev.preventDefault(); const [a, b] = pair(), amt = paise(f.amount.value);
+            if (a === b) return toast('Pick two different people', true);
+            if (!mod && a !== myUid && b !== myUid) return toast('You can record only payments you made or got', true);
+            busy(ev.submitter, async () => {
+                /* somebody may have marked it on their phone a minute ago: look at the latest list first */
+                const was = due(a, b); await loadExpenses(e, people); const now = due(a, b);
+                if (now !== was) { if (location.hash === '#events/' + e.id) paintExpenses(e, people, myUid); settleSheet(e, people, myUid); return toast('This was just updated by someone else. Please check the amounts.', true); }
+                if (amt > now && !await confirmBox(now ? `Record ${rsP(amt)}? ${full(a)} has to pay ${full(b)} only ${rsP(now)}.` : `Record ${rsP(amt)}? ${full(a)} has nothing to pay ${full(b)}.`)) return;
+                const x = await api.saveExpense({ event_id: e.id, kind: 'settlement', title: 'Settlement', amount: amt / 100, paid_by: a, split: [{ u: b, w: 1 }], ref, created_by: myUid, created_at: new Date().toISOString() });
+                expSaved(e, people, myUid, x, 'Payment recorded', () => settleSheet(e, people, myUid));
+            });
+        };
     });
 }
 

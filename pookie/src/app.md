@@ -209,10 +209,13 @@ Tap Events at the bottom: Upcoming and Past. Open a ride to see the date/time, p
 Tap "I'm going 🏍️" to join (everyone can see you joined); "Not going" takes you off. If the team allows it, switch on "Bringing a guest (+1)". If slots are full you'll see "Event full".
 Use the calendar icon to add it to your phone's calendar. During the ride, the event page has "Share for this ride" (Track) and "See riders on map".
 
-## Event expenses: split costs with the group
-k: expenses, split bill, who pays whom, money, cost sharing, settle up
+## Event expenses: split costs with the group, uneven split, settle up
+k: expenses, split bill, who pays whom, money, cost sharing, settle up, uneven split, unequal, percent, shares, partial payment, splitwise, mark paid, undo payment
 b: app
-On an event page, the Expenses section lets people who are going add shared costs (e.g. breakfast ₹1,200). The app splits each expense only among those going and shows who pays whom. You must join the event to see and add expenses.
+On an event page, the Expenses section lets people who are going add shared costs. Tap "+ Add expense": what for, amount, date, who paid (pick "More than one person…" if several paid), then who shares it.
+Ways to split: Equally; Amounts (type what someone's own food cost, leave the others empty and they share the rest); Percent; Shares; + Extra (someone pays something on top of an equal split). The app won't save until it adds up.
+You see your share, what you owe or get back, and exactly who pays whom. "Settle up" → "Mark paid" records a payment; change the amount if only part was paid. A payment only changes its own line: other people's names and amounts stay the same. "Record a payment" is for any other payment.
+Tap an expense or payment to see the details, edit or delete it (the person who added it, or the RWB team). Deleted ones can be brought back. Expenses can be added without internet; they're sent later. You must join the event to see and add expenses.
 
 ## Creating and managing events (admins and coordinators)
 k: create event, edit event, cancel event, add rider to event, share event card, going list
@@ -374,7 +377,7 @@ k: ride level, can't join event, locked event, message admin, level required, jo
 b: app
 Each RWB ride event has a Ride Level (1–4), shown as a coloured chip and border on the event. You can join if your Warrior Level is the same or higher: Level 4 can join everything, Level 1 only Level 1 rides.
 If your level is lower, the event shows "Message admin to join": it opens WhatsApp to Sayantan, RWB's founder, with your name, level and the ride, and he decides. The RWB team can still add anyone to the Going list.
-Admins and coordinators pick the Ride Level when creating or editing an event (Level 1 = open to everyone), and mark attendance after the ride (Attendance on the event page).
+Admins and coordinators pick the Ride Level when creating or editing an event (Level 1 = open to everyone), and mark attendance from the moment the ride starts (Mark attendance on the event page: tick who came, then Save).
 
 
 ## Read a full notification, notification cut off
