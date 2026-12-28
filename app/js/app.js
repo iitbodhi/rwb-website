@@ -2647,7 +2647,7 @@ async function eventPage(e) {
     if (!fam && cached && (me || mod)) drawExpenses(e, going, myUid);
     else if (!fam && cached && started) api.expenses(e.id).then(x => { if (stillHere(n) && x?.length) { state.evExp[e.id] = x; drawExpenses(e, going, myUid); } }).catch(() => {});   /* left the list but still part of the costs */
     planFromLink(e);
-    if ($('#att-sum')) { attPaint(e.id); api.attendance(e.id).then(r => { state.evAtt[e.id] = r; if (stillHere(n)) attPaint(e.id); }).catch(() => {}); }
+    if ($('#att-sum')) { attPaint(e.id); api.attendance(e.id).then(r => { const was = JSON.stringify(state.evAtt[e.id]); state.evAtt[e.id] = r; if (!stillHere(n)) return; attPaint(e.id); if (cached && was !== JSON.stringify(r)) drawExpenses(e, going, myUid); }).catch(() => {}); }
     /* Attendance (and "You're going") change by themselves when the ride starts, also while the page is open */
     clearTimeout(evStartT); const till = new Date(e.starts_at) - Date.now(); if (live && till > 0 && till < 864e5) evStartT = setTimeout(() => { if (stillHere(n) && !sheet.open) render(); }, till + 500);
     const dsc = $('#evt-desc'), more = $('#evt-more');   /* About: 3 lines, Show more / Show less */
@@ -2778,7 +2778,7 @@ function attendanceSheet(e) {
                 saved = state.evAtt[e.id] = r; draft.clear(); delete state.attDraft[e.id]; state.dir = null;
                 const any = r.some(x => x.attended); state.needAtt = [...(state.needAtt || []).filter(x => x !== e.id), ...(any ? [] : [e.id])];
                 /* new levels show at once in the Going list too */
-                for (const p of state.evPeople[e.id] || []) { const x = r.find(y => y.member_id === p.member_id); if (x) p.warrior_level = x.warrior_level; }
+                for (const p of state.evPeople[e.id] || []) { const x = r.find(y => y.member_id === p.member_id); if (x) { p.warrior_level = x.warrior_level; p.attended = any ? x.attended : null; } }
                 const up = r.filter(x => was.has(x.member_id) && lvOf(x) > was.get(x.member_id));
                 if (body.isConnected && body.contains(save)) closeSheet();
                 if (location.hash === '#events/' + e.id) render();
@@ -2966,12 +2966,22 @@ async function loadExpenses(e, people) {
     return state.evExp[e.id] = exps;
 }
 async function drawExpenses(e, people, myUid) {
-    people = people.map(p => p.user_id || !p.pay_id ? p : { ...p, user_id: p.pay_id });     /* not on the app: their money id for this event (file 131) */
+    /* who came: from event_people (file 133), else the team's own attendance list */
+    const att = state.evAtt[e.id], marked = att?.some(r => r.attended);
+    people = people.map(p => ({ ...p, user_id: p.user_id || p.pay_id, attended: p.attended ?? (marked && p.member_id != null ? !!att.find(r => r.member_id === p.member_id)?.attended : null) }));     /* not on the app: their money id for this event (file 131) */
     if (!$('#exp-body')) return;
     if (state.evExp[e.id]) paintExpenses(e, people, myUid);        /* what we have, at once */
     const was = JSON.stringify([state.evExp[e.id], state.evGone[e.id]]);
     try { await loadExpenses(e, people); } catch (err) { const box = $('#exp-body'); if (box && !state.evExp[e.id]) box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; return; }
     if (location.hash === '#events/' + e.id && was !== JSON.stringify([state.evExp[e.id], state.evGone[e.id]])) paintExpenses(e, people, myUid);
+}
+/* bills split before attendance was marked can still hold riders who didn't come: the equal ones can be split again without
+   them in one tap. Somebody who paid a bill, or already made or got a payment, stays; so do hand-typed amounts. */
+function absentCosts(all, people, myUid) {
+    const exps = alive(all), away = new Set(people.filter(p => p.attended === false).map(p => p.user_id));
+    for (const x of exps) { for (const [u] of paidOf(x)) away.delete(u); if (x.kind === 'settlement') away.delete(x.split[0].u); }
+    const bills = !away.size ? [] : exps.filter(x => x.kind === 'expense' && !x.how && x.id > 0 && (x.created_by === myUid || isMod()) && x.split.some(s => away.has(s.u)) && x.split.some(s => !away.has(s.u)));
+    return { bills, away: [...away].filter(u => bills.some(x => x.split.some(s => s.u === u))) };
 }
 function paintExpenses(e, people, myUid) {
     const box = $('#exp-body'); if (!box) return;
@@ -2979,6 +2989,7 @@ function paintExpenses(e, people, myUid) {
     const costs = exps.filter(x => x.kind === 'expense'), mine = balancesOf(exps).get(myUid) || 0, part = (l, u) => l.find(q => q[0] === u)?.[1] || 0;
     const spent = costs.reduce((a, x) => a + paise(x.amount), 0), myShare = costs.reduce((a, x) => a + part(sharesOf(x), myUid), 0);
     const plan = settlePlan(all), myLines = plan.filter(t => t.from === myUid || t.to === myUid);
+    const gone = absentCosts(all, people, myUid);
     const payTxt = x => x.payers?.length > 1 ? `${x.payers.length} people paid` : `${nm(x.paid_by)} paid`;
     const effect = x => { const v = part(paidOf(x), myUid) - part(sharesOf(x), myUid), inIt = usersOf(x).includes(myUid);
         return `<span class="exp-eff ${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${!inIt ? 'not in it' : v > 0 ? 'you lent ' + rsP(v) : v < 0 ? 'you borrowed ' + rsP(v) : 'even'}</span>`; };
@@ -2990,11 +3001,17 @@ function paintExpenses(e, people, myUid) {
                 <div><b class="${mine > 0 ? 'pos' : mine < 0 ? 'neg' : ''}">${rsP(mine)}</b><span>${mine > 0 ? 'you get back' : mine < 0 ? 'you owe' : 'all settled'}</span></div></div>
             ${myLines.length ? `<div class="exp-mine">${myLines.map(t => `<span>${t.from === myUid ? `You pay <b>${esc(nm(t.to))}</b>` : `<b>${esc(nm(t.from))}</b> pays you`}<b class="num ${t.from === myUid ? 'neg' : 'pos'}">${rsP(t.amt)}</b></span>`).join('')}</div>` : ''}
             <div class="btns"><button class="btn" data-act="exp-add">＋ Add expense</button><button class="btn ghost" data-act="exp-settle"${exps.length ? '' : ' disabled'}>Settle up</button></div></div>
+        ${gone.bills.length ? `<div class="card exp-away"><span><b>${gone.away.map(u => esc(nm(u))).join(', ')}</b> didn't come but ${gone.away.length === 1 ? 'is' : 'are'} still in ${gone.bills.length === 1 ? `“${esc(gone.bills[0].title || 'Expense')}”` : `${gone.bills.length} bills`}</span><button class="btn sm" data-act="exp-away">Take out</button></div>` : ''}
         ${exps.length ? `<div class="group" style="margin-top:10px">${[...exps].reverse().map(row).join('')}</div>` : ''}
         ${dead.length ? `<details class="tech exp-dead"><summary>Deleted (${dead.length})</summary><div class="group" style="margin-top:8px">${[...dead].reverse().map(row).join('')}</div></details>` : ''}`;
     actions['exp-add'] = () => expenseForm(e, people, myUid);
     actions['exp-open'] = el => { const x = all.find(y => String(y.id) === el.dataset.id); if (x) expenseView(e, x, people, myUid); };
     actions['exp-settle'] = () => settleSheet(e, people, myUid);
+    actions['exp-away'] = async b => {
+        if (!await confirmBox(`Take ${gone.away.map(nm).join(', ')} out? ${gone.bills.map(x => `“${x.title || 'Expense'}” (${rsP(paise(x.amount))})`).join(', ')} will be split only between those who came.`, { ok: 'Take out' })) return;
+        busy(b, async () => { for (const x of gone.bills) { const r = await api.saveExpense({ id: x.id, event_id: e.id, split: x.split.filter(s => !gone.away.includes(s.u)) }); const i = state.evExp[e.id].findIndex(y => y.id === x.id); if (i >= 0) state.evExp[e.id][i] = { ...state.evExp[e.id][i], ...r }; }
+            drawExpenses(e, people, myUid); toast('Split again between those who came'); });
+    };
 }
 /* a saved change shows at once, then the list is read again */
 function expSaved(e, people, myUid, x, msg, next = closeSheet) {
@@ -3024,19 +3041,21 @@ function expenseForm(e, people, myUid, x = null) {
     const crowd = [...all.filter(p => !p.gone || used.has(p.user_id)), ...[...used].filter(u => !known.has(u)).map(u => ({ user_id: u, full_name: 'Former member', guests: 0 }))];
     if (!going.length && !x) return toast('Add riders to the Going list first', true);
     const oldW = u => x && !x.how ? x.split.find(s => s.u === u)?.w : 0;
-    const P = crowd.map(p => ({ u: p.user_id, p, w: oldW(p.user_id) || 1 + (p.guests || 0), on: x ? (x.how ? p.user_id in x.how.v : x.split.some(s => s.u === p.user_id)) : true, v: x?.how?.v?.[p.user_id] ?? '' }));
-    const first = x ? x.paid_by : going.some(p => p.user_id === myUid) ? myUid : going[0].user_id, ref = x ? null : expRef();
+    const P = crowd.map(p => ({ u: p.user_id, p, w: oldW(p.user_id) || 1 + (p.guests || 0), away: p.attended === false && !used.has(p.user_id), on: p.attended === false && !used.has(p.user_id) ? false : x ? (x.how ? p.user_id in x.how.v : x.split.some(s => s.u === p.user_id)) : true, v: x?.how?.v?.[p.user_id] ?? '' }));
+    /* attendance marked: only those who came are listed; the others stay behind one tap (a no-show who had paid the hotel) */
+    const here = P.filter(q => !q.away), away = P.filter(q => q.away);
+    const first = x ? x.paid_by : here.some(q => q.u === myUid) ? myUid : (here[0] || P[0]).u, ref = x ? null : expRef();
     let mode = x?.how?.m || 'equal', multi = !!x?.payers?.length; const paid = Object.fromEntries((x?.payers || []).map(p => [p.u, p.a / 100]));
     const day = x ? x.spent_on || new Date(new Date(x.created_at) - new Date(x.created_at).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : evtPast(e) ? toLocalInput(e.ends_at || e.starts_at).slice(0, 10) : todayISO();
     openSheet(x ? 'Edit expense' : 'Add expense', `<form id="exf" novalidate>
         <label>What was it for?<input name="title" required maxlength="80" placeholder="e.g. Breakfast at Kolaghat" value="${esc(x?.title || '')}"></label>
         <div class="grid2"><label>Amount (₹)<input name="amount" type="number" required min="0.01" max="1000000" step="0.01" inputmode="decimal" value="${x ? Number(x.amount) : ''}"></label>
             <label>Date<input name="day" type="date" required value="${day}"></label></div>
-        <label>Paid by<select name="paid_by">${crowd.map(p => `<option value="${p.user_id}"${!multi && first === p.user_id ? ' selected' : ''}>${esc(nm(p.user_id))}</option>`).join('')}<option value="+"${multi ? ' selected' : ''}>More than one person…</option></select></label>
-        <div id="payers" class="split-list" hidden>${crowd.map(p => `<label class="split-row">${face(p, 'avatar xs')}<span class="grow">${esc(nm(p.user_id))}</span><input class="split-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="₹0" data-pay="${p.user_id}" value="${paid[p.user_id] ?? ''}" aria-label="${esc(nm(p.user_id))} paid"></label>`).join('')}<p class="split-left" id="pay-left"></p></div>
+        <label>Paid by<select name="paid_by">${here.map(q => q.p).map(p => `<option value="${p.user_id}"${!multi && first === p.user_id ? ' selected' : ''}>${esc(nm(p.user_id))}</option>`).join('')}<option value="+"${multi ? ' selected' : ''}>More than one person…</option></select></label>
+        <div id="payers" class="split-list" hidden>${crowd.map((p, i) => `<label class="split-row"${P[i].away ? ' hidden data-away' : ''}>${face(p, 'avatar xs')}<span class="grow">${esc(nm(p.user_id))}</span><input class="split-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="₹0" data-pay="${p.user_id}" value="${paid[p.user_id] ?? ''}" aria-label="${esc(nm(p.user_id))} paid"></label>`).join('')}<p class="split-left" id="pay-left"></p></div>
         <fieldset><legend>Split <button type="button" class="link-btn" id="all" style="margin-left:8px">All</button> <button type="button" class="link-btn" id="none" style="margin-left:8px">None</button></legend>
             <div class="seg scroll split-seg" role="tablist">${Object.entries(SPLIT_TXT).map(([k, t]) => `<button type="button" role="tab" data-mode="${k}">${t}</button>`).join('')}</div>
-            <div class="split-list" id="rows">${P.map((q, i) => `<div class="split-row"><label><input type="checkbox" data-i="${i}"${q.on ? ' checked' : ''}>${face(q.p, 'avatar xs')}<span class="grow">${esc(nm(q.u))}${q.w > 1 ? ' <span class="muted small">+1 guest</span>' : ''}</span></label><span class="num small" data-share="${i}"></span><input class="split-in" type="number" min="0" step="0.01" inputmode="decimal" data-v="${i}" value="${esc(q.v)}" aria-label="${esc(nm(q.u))}" hidden></div>`).join('')}</div></fieldset>
+            <div class="split-list" id="rows">${P.map((q, i) => `<div class="split-row"${q.away ? ' hidden data-away' : ''}><label><input type="checkbox" data-i="${i}"${q.on ? ' checked' : ''}>${face(q.p, 'avatar xs')}<span class="grow">${esc(nm(q.u))}${q.w > 1 ? ' <span class="muted small">+1 guest</span>' : ''}</span></label><span class="num small" data-share="${i}"></span><input class="split-in" type="number" min="0" step="0.01" inputmode="decimal" data-v="${i}" value="${esc(q.v)}" aria-label="${esc(nm(q.u))}" hidden></div>`).join('')}</div>${away.length ? `<button type="button" class="link-btn" id="away">Show ${away.length} not marked present</button>` : ''}</fieldset>
         <p class="split-left" id="left" role="status"></p>
         <label>Note<input name="note" maxlength="300" value="${esc(x?.note || '')}"></label>
         <button class="btn block">${x ? 'Save changes' : 'Add expense'}</button></form>`, body => {
@@ -3063,8 +3082,10 @@ function expenseForm(e, people, myUid, x = null) {
             upd(); };
         /* a different way to split starts with empty boxes: ₹120 must not turn into 120% */
         body.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (mode === b.dataset.mode) return; mode = b.dataset.mode; P.forEach((q, i) => { q.v = ''; body.querySelector(`[data-v="${i}"]`).value = ''; }); upd(); });
-        const tick = on => { P.forEach((q, i) => { q.on = on; body.querySelector(`[data-i="${i}"]`).checked = on; }); upd(); };
+        const tick = on => { P.forEach((q, i) => { if (on && q.away) return; q.on = on; body.querySelector(`[data-i="${i}"]`).checked = on; }); upd(); };
         body.querySelector('#all').onclick = () => tick(true); body.querySelector('#none').onclick = () => tick(false);
+        const ab = body.querySelector('#away'); if (ab) ab.onclick = () => { body.querySelectorAll('[data-away]').forEach(r => { r.hidden = false; }); ab.remove();
+            f.paid_by.lastElementChild.insertAdjacentHTML('beforebegin', away.map(q => `<option value="${q.u}">${esc(nm(q.u))}</option>`).join('')); away.forEach(q => { q.away = false; }); };
         upd();
         f.onsubmit = ev => {
             ev.preventDefault(); if (!f.reportValidity()) return;
@@ -3099,9 +3120,9 @@ function settleSheet(e, people, myUid) {
 }
 /* record a payment: the whole line, part of it, or between any two people */
 function paySheet(e, people, myUid, t = null) {
-    const { all, nm, full } = expCrowd(e, people, myUid), mod = isMod(), ref = expRef(), other = all.find(p => p.user_id !== myUid)?.user_id;
+    const { all, nm, full } = expCrowd(e, people, myUid), mod = isMod(), ref = expRef(), other = all.find(p => p.user_id !== myUid && p.attended !== false)?.user_id;
     const due = (a, b) => settlePlan(state.evExp[e.id] || []).find(q => q.from === a && q.to === b)?.amt || 0;
-    const opts = sel => all.map(p => `<option value="${p.user_id}"${p.user_id === sel ? ' selected' : ''}>${esc(nm(p.user_id))}</option>`).join('');
+    const inCosts = new Set((state.evExp[e.id] || []).flatMap(usersOf)), opts = sel => all.filter(p => p.attended !== false || inCosts.has(p.user_id) || p.user_id === sel).map(p => `<option value="${p.user_id}"${p.user_id === sel ? ' selected' : ''}>${esc(nm(p.user_id))}</option>`).join('');
     const from = t?.from || myUid, to = t?.to || other;
     openSheet('Record a payment', `<form id="payf">
         ${t ? `<p class="pay-who"><b>${esc(nm(from))}</b> → <b>${esc(nm(to))}</b></p>` : `<div class="grid2"><label>Who paid<select name="from">${opts(from)}</select></label><label>Who got it<select name="to">${opts(to)}</select></label></div>`}

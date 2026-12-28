@@ -216,6 +216,7 @@ On an event page, the Expenses section lets people who are going add shared cost
 Ways to split: Equally; Amounts (type what someone's own food cost, leave the others empty and they share the rest); Percent; Shares; + Extra (someone pays something on top of an equal split). The app won't save until it adds up.
 You see your share, what you owe or get back, and exactly who pays whom. "Settle up" → "Mark paid" records a payment; change the amount if only part was paid. A payment only changes its own line: other people's names and amounts stay the same. "Record a payment" is for any other payment.
 Tap an expense or payment to see the details, edit or delete it (the person who added it, or the RWB team). Deleted ones can be brought back. Expenses can be added without internet; they're sent later. You must join the event to see and add expenses.
+Once the RWB team has marked attendance, only riders marked present are listed in Add expense ("Show … not marked present" brings back the others, e.g. someone who paid but couldn't come).
 Someone not on the app: an admin or coordinator adds them on the event with "+ Add rider" (an RWB member not on the app yet, or type a name and tap "Add … as a guest"). They can then share costs, be the one who paid, and be settled up with.
 
 ## Creating and managing events (admins and coordinators)

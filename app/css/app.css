@@ -3635,3 +3635,5 @@ dialog#sheet.rs-on #sheet-body{padding:0 0 calc(40px + max(env(safe-area-inset-b
 .pay-who{font-size:1.1rem;margin-bottom:14px}
 .group > .xfer .grow{display:block}
 .split-seg.seg.scroll button{padding:8px 7px;font-size:.8rem;flex:1 1 auto}
+.split-row[hidden]{display:none}
+.exp-away{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:.92rem}.exp-away span{flex:1;min-width:0}.exp-away .btn{flex:none}
