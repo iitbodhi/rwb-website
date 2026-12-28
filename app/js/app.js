@@ -2594,7 +2594,7 @@ async function eventPage(e) {
     const lvOk = mod || lvOf(state.me) >= rlOf(e), started = new Date(e.starts_at) <= new Date();
     /* the RWB team (admins + coordinators) can add or take anyone off the list (file 86), also after the event */
     const team = mod && !fam && live && !!cached && people.every(p => 'member_id' in p);
-    const row = p => `<div class="row">${lvFace(p, 'avatar sm')}<span class="grow">${esc(firstName(p))} ${lvTag(p)}${p.user_id && p.user_id === myUid ? ' <span class="muted">(you)</span>' : ''}${p.set_by_name || (mod && p.on_app === false) ? `<span class="evt-by">${[mod && p.on_app === false ? 'Not on the app' : '', p.set_by_name ? 'Added by ' + esc(p.set_by_name) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${p.guests ? '<span class="badge">+1 guest</span>' : ''}${team && p.member_id != null ? `<button class="evt-pm" data-act="evt-pm" data-m="${p.member_id}" aria-label="Change ${esc(firstName(p))}">${EVT_ICON.edit}</button>` : ''}</div>`;
+    const row = p => `<div class="row">${isGuest(p) ? face(p, 'avatar sm') : lvFace(p, 'avatar sm')}<span class="grow">${isGuest(p) ? `${esc(p.full_name)} <span class="badge">Guest</span>` : `${esc(firstName(p))} ${lvTag(p)}`}${p.user_id && p.user_id === myUid ? ' <span class="muted">(you)</span>' : ''}${p.set_by_name || (mod && p.on_app === false) ? `<span class="evt-by">${[mod && p.on_app === false && !isGuest(p) ? 'Not on the app' : '', p.set_by_name ? 'Added by ' + esc(p.set_by_name) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${p.guests ? '<span class="badge">+1 guest</span>' : ''}${team && p.member_id != null ? `<button class="evt-pm" data-act="evt-pm" data-m="${p.member_id}" aria-label="Change ${esc(firstName(p))}">${EVT_ICON.edit}</button>` : team && isGuest(p) ? `<button class="evt-pm" data-act="evt-guest" data-g="${p.pay_id}" aria-label="Change ${esc(p.full_name)}">${EVT_ICON.edit}</button>` : ''}</div>`;
     const when = evtMulti(e)
         ? `<div><span>Starts</span><b>${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</b><em>${esc(evtTime(e.starts_at))}</em></div><i class="evt-wto" aria-hidden="true">→</i><div><span>Ends</span><b>${esc(tfmt(e.ends_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</b><em>${esc(evtTime(e.ends_at))}</em></div>`
         : `<div><span>When</span><b>${esc(tfmt(e.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }))}</b><em>${esc(evtTime(e.starts_at))}${e.ends_at ? ' – ' + esc(evtTime(e.ends_at)) : ''}</em></div>`;
@@ -2636,6 +2636,7 @@ async function eventPage(e) {
         att: () => attendanceSheet(e),
         'evt-add': () => evtTeamFind(e),
         'evt-pm': b => { const p = people.find(x => String(x.member_id) === b.dataset.m); if (p) evtTeamPick(e, { member_id: p.member_id, full_name: p.full_name, nickname: p.nickname, avatar_url: p.avatar_url, on_app: p.on_app, status: 'going', guests: p.guests }); },
+        'evt-guest': b => { const p = people.find(x => x.pay_id === b.dataset.g); if (p) guestPick(e, p); },
         'evt-copy': () => evtShareList(e, going),
         'evt-track-share': () => shareSheet(e.id, e.title),
         'plan-edit': () => planEditor(e), 'plan-route': () => routeEditor(e), 'plan-rmap': () => routeMapSheet(e), 'plan-bike': b => busy(b, () => planBike(e)), 'plan-phone': b => busy(b, () => planPhone(e)), 'plan-gm': b => busy(b, () => planGm(e)), 'plan-share': () => planShare(e),
@@ -2801,18 +2802,30 @@ function attendanceSheet(e) {
 function evtTeamFind(e) {
     openSheet('Add a rider', `<input type="search" id="evf-q" class="evt-find" placeholder="Name, nickname, bike number or phone" autocomplete="off" enterkeyhint="search" aria-label="Search members">
         <div id="evf-res" class="group evt-findres"></div>`, body => {
-        const q = body.querySelector('#evf-q'), res = body.querySelector('#evf-res'); let t, seq = 0, rows = [];
-        const draw = () => { res.innerHTML = rows.length ? rows.map((m, i) => `<button class="bike-row evt-fr" data-i="${i}">${face(m, 'avatar sm')}<span class="grow"><b>${esc(firstName(m))}</b><span class="small muted">${[m.full_name, m.vrn, m.on_app ? '' : 'Not on the app'].filter(Boolean).map(esc).join(' · ')}</span></span>${m.status === 'going' ? '<span class="evt-me going">Going</span>' : '<span class="evt-add-go">＋</span>'}</button>`).join('')
-            : q.value.trim().length >= 2 ? '<p class="small muted" style="padding:12px">No member found. Try another spelling, the bike number or the phone number.</p>' : ''; };
+        const q = body.querySelector('#evf-q'), res = body.querySelector('#evf-res'); let t, seq = 0, rows = [], done = '';
+        const guest = () => { const v = q.value.trim().replace(/\s+/g, ' '); return v.length >= 2 && v.length <= 40 && !/[0-9@/:<>]/.test(v) ? `<button class="bike-row evt-gadd"><span class="avatar sm">＋</span><span class="grow"><b>Add “${esc(v)}” as a guest</b><span class="small muted">Not in RWB</span></span></button>` : ''; };
+        const draw = () => { res.innerHTML = (rows.length ? rows.map((m, i) => `<button class="bike-row evt-fr" data-i="${i}">${face(m, 'avatar sm')}<span class="grow"><b>${esc(firstName(m))}</b><span class="small muted">${[m.full_name, m.vrn, m.on_app ? '' : 'Not on the app'].filter(Boolean).map(esc).join(' · ')}</span></span>${m.status === 'going' ? '<span class="evt-me going">Going</span>' : '<span class="evt-add-go">＋</span>'}</button>`).join('')
+            : q.value.trim().length >= 2 ? '<p class="small muted" style="padding:12px">No member found. Try another spelling, the bike number or the phone number.</p>' : '') + (done === q.value ? guest() : ''); };
         const run = async () => { const v = q.value.trim(), my = ++seq; if (v.length < 2) { rows = []; draw(); return; }
-            try { const r = await api.eventFind(e.id, v); if (my === seq) { rows = r; draw(); } } catch (er) { if (my === seq) toast(teamErr(er).message, true); } };
+            try { const r = await api.eventFind(e.id, v); if (my === seq) { rows = r; done = q.value; draw(); } } catch (er) { if (my === seq) toast(teamErr(er).message, true); } };
         q.oninput = () => { clearTimeout(t); t = setTimeout(run, 300); };
-        res.onclick = ev => { const b = ev.target.closest('.evt-fr'); if (!b) return; const m = rows[+b.dataset.i];
+        res.onclick = ev => {
+            const gb = ev.target.closest('.evt-gadd');
+            if (gb) { const nm = q.value.trim().replace(/\s+/g, ' '); busy(gb, async () => { await api.eventGuestAdd(e.id, nm); q.value = ''; rows = []; draw(); await evtTeamSaved(e, `${nm} is on the Going list`); }); return; }
+            const b = ev.target.closest('.evt-fr'); if (!b) return; const m = rows[+b.dataset.i];
             if (m.status === 'going') return evtTeamPick(e, m, true);
             const nm = firstName(m);
             busy(b, async () => { try { await api.eventTeamSet(e.id, m.member_id, 'going', 0); } catch (er) { throw teamErr(er); }
                 m.status = 'going'; draw(); toast(`${nm} is on the Going list`); evtTeamSaved(e, `${nm} is on the Going list`).catch(() => {}); }); };
         setTimeout(() => q.focus(), 60);
+    });
+}
+/* someone who isn't in RWB, added to this event by name (file 131): on the list and in the expenses, nothing else */
+const isGuest = p => !!p.pay_id && !p.user_id && p.member_id == null;
+function guestPick(e, p) {
+    openSheet(p.full_name, `<div class="row" style="margin-bottom:12px">${face(p, 'avatar')}<span class="grow"><b>${esc(p.full_name)}</b><span class="small muted" style="display:block">Guest · not in RWB</span></span></div>
+        <button class="btn ghost block evt-offbtn" data-x="off">Take ${esc(p.full_name)} off the list</button>`, body => {
+        body.querySelector('[data-x=off]').onclick = ev => busy(ev.currentTarget, async () => { await api.eventGuestRemove(e.id, p.pay_id); closeSheet(); await evtTeamSaved(e, `${p.full_name} taken off the list`); });
     });
 }
 /* one member on the list: +1 guest, or take them off */
@@ -2953,6 +2966,7 @@ async function loadExpenses(e, people) {
     return state.evExp[e.id] = exps;
 }
 async function drawExpenses(e, people, myUid) {
+    people = people.map(p => p.user_id || !p.pay_id ? p : { ...p, user_id: p.pay_id });     /* not on the app: their money id for this event (file 131) */
     if (!$('#exp-body')) return;
     if (state.evExp[e.id]) paintExpenses(e, people, myUid);        /* what we have, at once */
     const was = JSON.stringify([state.evExp[e.id], state.evGone[e.id]]);

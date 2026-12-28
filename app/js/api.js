@@ -325,6 +325,9 @@ async function supabaseApi(url, key) {
         /* RWB team (admins + coordinators, file 86): find members and set anyone's answer, also for members not on the app */
         eventFind: async (id, q) => must(await sb.rpc('event_find_members', { p_event: id, p_q: q })) || [],
         eventTeamSet: async (id, memberId, status, guests = 0) => must(await sb.rpc('event_team_set', { p_event: id, p_member: memberId, p_status: status, p_guests: guests })),
+        /* a guest who isn't in RWB, by name, on one event (file 131) */
+        eventGuestAdd: async (id, name) => must(await sb.rpc('event_guest_add', { p_event: id, p_name: name })),
+        eventGuestRemove: async (id, uid) => must(await sb.rpc('event_guest_remove', { p_event: id, p_uid: uid })),
         /* Warrior Levels + Ride Levels (file 100) */
         myLevel: async () => must(await sb.rpc('my_level')),
         levelContact: async () => must(await sb.rpc('level_contact')),
@@ -1022,9 +1025,12 @@ function demoApi() {
             return wait(Object.values(out));
         },
         myRsvps: () => wait((db.rsvps || []).filter(r => r.user_id === 'me')),
-        eventPeople: id => wait((db.rsvps || []).filter(r => r.event_id === id && r.status === 'going').map(r => { const m = rsvpMember(r) || {};
+        eventPeople: id => wait([...(db.rsvps || []).filter(r => r.event_id === id && r.status === 'going').map(r => { const m = rsvpMember(r) || {};
             return { full_name: m.full_name || 'Rider', nickname: m.nickname || '', avatar_url: m.avatar_url || null, user_id: r.user_id || null, member_id: m.id ?? null, status: r.status, guests: r.guests,
-                set_by_name: r.set_by ? (r.set_by === 'me' ? 'You' : 'RWB team') : null, on_app: !!r.user_id, warrior_level: m.warrior_level || (TEAM.includes(m.role) ? 4 : 1) }; })),
+                set_by_name: r.set_by ? (r.set_by === 'me' ? 'You' : 'RWB team') : null, on_app: !!r.user_id, warrior_level: m.warrior_level || (TEAM.includes(m.role) ? 4 : 1), pay_id: r.user_id || 'p' + m.id }; }),
+            ...(db.guests || []).filter(g => g.event_id === id && g.going).map(g => ({ full_name: g.name, nickname: null, avatar_url: null, user_id: null, member_id: null, status: 'going', guests: 0, set_by_name: 'You', on_app: false, pay_id: g.uid }))]),
+        async eventGuestAdd(id, name) { db.guests ||= []; if (db.guests.some(g => g.event_id === id && g.going && g.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already on the list. Add a surname to tell them apart.`); const uid = 'g' + nid(); db.guests.push({ event_id: id, uid, name, going: true }); save(); return wait(uid); },
+        async eventGuestRemove(id, uid) { db.guests.find(g => g.uid === uid).going = false; save(); },
         eventFind: (id, q) => { q = String(q || '').trim().toLowerCase(); if (q.length < 2) return wait([]); const v = q.replace(/[^a-z0-9]/g, '');
             return wait(db.members.filter(m => (m.status || 'active') === 'active' && ((m.full_name || '').toLowerCase().includes(q) || (m.nickname || '').toLowerCase().includes(q) || (v.length >= 3 && (m.vrn || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(v)))).slice(0, 20)
                 .map(m => { const r = (db.rsvps || []).find(x => x.event_id === id && (m.user_id ? x.user_id === m.user_id : x.member_id === m.id));
@@ -1060,7 +1066,7 @@ function demoApi() {
             if (plan && !plan.dest) throw new Error('Pick where the ride goes'); if (plan && (plan.stops || []).length > 8) throw new Error('Up to 8 stops');
             e.ride_plan = plan ? { dest: plan.dest, ...(plan.link ? { link: plan.link } : {}), ...(plan.route ? { route: plan.route } : {}), by: 'Bodhi', at: new Date().toISOString() } : null; save(); return wait(e.ride_plan); },
         expenses: id => wait((db.expenses || []).filter(x => x.event_id === id)),
-        expensePeople: () => wait([]),
+        expensePeople: id => wait([...(db.guests || []).filter(g => g.event_id === id).map(g => ({ user_id: g.uid, full_name: g.name })), ...db.members.map(m => ({ user_id: 'p' + m.id, full_name: m.full_name, nickname: m.nickname }))]),
         async saveExpense(rec) { db.expenses ||= []; const now = new Date().toISOString(); let x = rec.id ? db.expenses.find(y => y.id === rec.id) : null;
             if (x) { const m = y => JSON.stringify([y.amount, y.paid_by, y.split, y.payers || null]), was = m(x); Object.assign(x, rec); if (m(x) !== was) x.changed_at = now; } else db.expenses.push(x = { ...rec, id: nid(), created_by: 'me', created_at: now, changed_at: now }); save(); return wait(x); },
         async deleteExpense(id) { const x = db.expenses.find(y => y.id === id); x.deleted_at = x.changed_at = new Date().toISOString(); save(); return wait(x); },

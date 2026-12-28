@@ -216,12 +216,13 @@ On an event page, the Expenses section lets people who are going add shared cost
 Ways to split: Equally; Amounts (type what someone's own food cost, leave the others empty and they share the rest); Percent; Shares; + Extra (someone pays something on top of an equal split). The app won't save until it adds up.
 You see your share, what you owe or get back, and exactly who pays whom. "Settle up" → "Mark paid" records a payment; change the amount if only part was paid. A payment only changes its own line: other people's names and amounts stay the same. "Record a payment" is for any other payment.
 Tap an expense or payment to see the details, edit or delete it (the person who added it, or the RWB team). Deleted ones can be brought back. Expenses can be added without internet; they're sent later. You must join the event to see and add expenses.
+Someone not on the app: an admin or coordinator adds them on the event with "+ Add rider" (an RWB member not on the app yet, or type a name and tap "Add … as a guest"). They can then share costs, be the one who paid, and be settled up with.
 
 ## Creating and managing events (admins and coordinators)
 k: create event, edit event, cancel event, add rider to event, share event card, going list
 b: app
 Admins and coordinators see "+ Create event" in Events (every member gets a notification). They can add a landscape cover photo, slots, guests on/off, a call link and a reminder.
-On the event they can Edit, Cancel or Delete it, add or remove anyone from the Going list (even members not on the app), share a poster card with the share icon on the cover, and send the Going list to WhatsApp with "Share list".
+On the event they can Edit, Cancel or Delete it, add or remove anyone from the Going list (even members not on the app, or a guest who isn't in RWB, by name), share a poster card with the share icon on the cover, and send the Going list to WhatsApp with "Share list".
 
 ## Warriors and Warriorboards (leaderboards)
 k: leaderboard, ranking, top riders, rank, warriorboard, hall of fame, track warriors, mileage warriors, road warriors, service warriors, pookie warriors
