@@ -80,6 +80,7 @@ public class TrackService extends Service {
     private final java.util.ArrayList<Location> pend = new java.util.ArrayList<>();   /* fixes not sent yet (the service's own thread) */
     private Location queued;                              /* the last fix put in pend */
     private long statAt = 0, checkAt = 0;
+    private int strays = 0;
     private static final String CHECK = "moved?";
     private HandlerThread thread;
     private Handler handler;
@@ -281,7 +282,10 @@ public class TrackService extends Service {
             away = false;
             if (lastFixAt - checkAt >= (jump > 250f ? 50000L : 180000L)) { checkAt = lastFixAt; handler.post(() -> askFix(CHECK, true)); }
         }
-        if (away) { anchor = l; anchorAt = lastFixAt; }
+        /* while GPS is on: a single stray position doesn't restart the 3 minutes; three in a row do (or real speed) */
+        if (jump <= wobble) strays = 0;
+        else if (away && moving && anchor != null && !(speed > 3f && acc <= 50f) && ++strays < 3) away = false;
+        if (away) { anchor = l; anchorAt = lastFixAt; strays = 0; }
         boolean move = lastFixAt - anchorAt < 180000L;
         if (move != moving) { log(move ? "moving again: GPS on" : "stopped (3 min): GPS off, Wi-Fi/mobile location every 60 s"); request(move); }
         /* a point for the ride line: 20 m+ from the last one, and further than this position's own error */
