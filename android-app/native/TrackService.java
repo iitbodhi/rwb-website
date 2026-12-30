@@ -55,9 +55,12 @@ import java.util.Locale;
  * Location
  * - Riding: a GPS fix every 5 s. Battery (build 77, Bodhi 22 Dec 2026: Samsung wanted to put RWB in deep sleep): sending
  *   each fix on its own kept the mobile radio and the processor awake for the whole ride. Now the fixes travel together:
- *   every 10 s while somebody has the riders map open, every 30 s when nobody is looking (the server's answer says which:
+ *   every 10 s while somebody has the riders map open, every 60 s when nobody is looking (the server's answer says which:
  *   "ok" / "idle", file 125). Every point is still sent, with its own time, so km, speed and the ride line are the same.
  *   No signal: the points wait on the phone (up to 200) and go when it's back, so the ride line has no gap.
+ * - Battery, build 81 (30 Dec 2026): indoors or parked, GPS and Wi-Fi positions jump about by 50-150 m. Those jumps used
+ *   to count as riding: they kept GPS on and sent a position every 13 s for a phone lying on a table. A jump now counts
+ *   only when it is bigger than the position's own error, and while stopped one precise fix has to confirm it.
  * - Stopped for 3 minutes (tea break, parked): GPS OFF. Wi-Fi and mobile-network location every 60 s, sent once a
  *   minute; as soon as you move away (or speed up), GPS comes back on.
  * - A position older than 2 minutes is never sent as "now" (the map would show you somewhere you no longer are).
@@ -71,12 +74,13 @@ public class TrackService extends Service {
     static final int NOTIFICATION_ID = 7301;
     static volatile boolean running = false;
 
-    private static final long TICK = 20000L, FRESH = 120000L, LIVE = 10000L, QUIET = 30000L;
+    private static final long TICK = 20000L, FRESH = 120000L, LIVE = 10000L, QUIET = 60000L;   /* a phone's radio stays awake 20-30 s after each send: 30 s apart it never slept */
     private static final int KEEP = 200;
     private volatile boolean watched = true;              /* somebody has the riders map open (live until the server says otherwise) */
     private final java.util.ArrayList<Location> pend = new java.util.ArrayList<>();   /* fixes not sent yet (the service's own thread) */
     private Location queued;                              /* the last fix put in pend */
-    private long statAt = 0;
+    private long statAt = 0, checkAt = 0;
+    private static final String CHECK = "moved?";
     private HandlerThread thread;
     private Handler handler;
     private PowerManager.WakeLock awake;
@@ -204,7 +208,7 @@ public class TrackService extends Service {
         handler.post(() -> { request(true); askFix("start"); handler.postDelayed(tick, TICK); });
     }
 
-    /* riding: GPS every 5 s, handed over together every 10 / 30 s (the phone sleeps in between); stopped: no GPS, Wi-Fi / mobile-network location every 60 s */
+    /* riding: GPS every 5 s, handed over together every 10 / 60 s (the phone sleeps in between); stopped: no GPS, Wi-Fi / mobile-network location every 60 s */
     @SuppressLint("MissingPermission")
     private void request(boolean move) {
         moving = move; registered = true; registeredAt = System.currentTimeMillis();
@@ -230,12 +234,13 @@ public class TrackService extends Service {
 
     /* one fresh fix right now (when the regular updates went quiet) */
     @SuppressLint("MissingPermission")
-    private void askFix(String why) {
+    private void askFix(String why) { askFix(why, moving); }
+    private void askFix(String why, boolean precise) {
         if (asking || fused == null) return;
         asking = true;
         try {
-            CurrentLocationRequest r = new CurrentLocationRequest.Builder().setPriority(moving ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY)
-                .setMaxUpdateAgeMillis(15000L).setDurationMillis(25000L).build();
+            CurrentLocationRequest r = new CurrentLocationRequest.Builder().setPriority(precise ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                .setMaxUpdateAgeMillis(precise && !moving ? 0L : 15000L).setDurationMillis(25000L).build();
             fused.getCurrentLocation(r, null)
                 .addOnSuccessListener(l -> handler.post(() -> { asking = false; if (l != null) { onFix(l, why); maybeSend(); } else log("no GPS fix (" + why + ")"); }))
                 .addOnFailureListener(e -> handler.post(() -> { asking = false; log("GPS failed: " + e.getMessage()); }));
@@ -269,11 +274,18 @@ public class TrackService extends Service {
         /* moving or stopped: 50 m from where you were in the last 3 minutes */
         float speed = l.hasSpeed() ? l.getSpeed() : 0f;
         float wobble = Math.max(60f, (l.hasAccuracy() ? l.getAccuracy() : 0f) + (anchor != null && anchor.hasAccuracy() ? anchor.getAccuracy() : 0f));   /* Wi-Fi/mobile fixes jump about */
-        if (anchor == null || anchor.distanceTo(l) > wobble || speed > 3f) { anchor = l; anchorAt = lastFixAt; }
+        float acc = l.hasAccuracy() ? l.getAccuracy() : 999f, jump = anchor == null ? 0f : anchor.distanceTo(l);
+        boolean away = anchor == null || jump > wobble || (speed > 3f && acc <= 50f);   /* a poor fix's speed is made up */
+        if (away && !moving && anchor != null && jump < 500f && !(speed > 3f && acc <= 50f) && !CHECK.equals(why)) {
+            /* stopped, and a Wi-Fi/mobile position says "moved": one precise fix decides before GPS goes on for minutes */
+            away = false;
+            if (lastFixAt - checkAt >= (jump > 250f ? 50000L : 180000L)) { checkAt = lastFixAt; handler.post(() -> askFix(CHECK, true)); }
+        }
+        if (away) { anchor = l; anchorAt = lastFixAt; }
         boolean move = lastFixAt - anchorAt < 180000L;
         if (move != moving) { log(move ? "moving again: GPS on" : "stopped (3 min): GPS off, Wi-Fi/mobile location every 60 s"); request(move); }
-        /* a point for the ride line: 20 m+ from the last one */
-        if (moving && (queued == null || queued.distanceTo(l) >= 20)) {
+        /* a point for the ride line: 20 m+ from the last one, and further than this position's own error */
+        if (moving && (queued == null || queued.distanceTo(l) >= Math.max(20f, Math.min(acc, 150f)))) {
             pend.add(l); queued = l;
             if (pend.size() > KEEP) { for (int i = pend.size() - 2; i > 0; i -= 2) pend.remove(i); }   /* a long time without signal: every second point */
         }
@@ -295,9 +307,9 @@ public class TrackService extends Service {
                is told, like Stop on the notification) instead of showing riders an old position */
             if (!CarService.MapScreen.locationOn(TrackService.this)) { stopRemote("Location (GPS) was turned off"); return; }
             long quiet = now - lastFixAt;
-            if (quiet > (moving ? 60000L : 150000L)) askFix("GPS quiet " + quiet / 1000 + " s");
-            if (quiet > (moving ? 120000L : 300000L) && now - registeredAt > 120000L) { log("GPS quiet for 2 min: restarting GPS"); request(moving); }
-            if (last != null && fresh(last) && (failed ? now - triedAt >= 30000L : now - sentAt >= 60000L)) send(failed ? "retry" : "heartbeat");
+            if (quiet > (moving ? (watched ? 60000L : 100000L) : 150000L)) askFix("GPS quiet " + quiet / 1000 + " s");
+            if (quiet > (moving ? (watched ? 120000L : 160000L) : 300000L) && now - registeredAt > 120000L) { log("GPS quiet for 2 min: restarting GPS"); request(moving); }
+            if (last != null && fresh(last) && (failed ? now - triedAt >= 30000L : now - sentAt >= (moving && !watched ? 85000L : 60000L))) send(failed ? "retry" : "heartbeat");
             else if (last != null && !fresh(last) && now - sentAt >= 60000L) stat("error", "Waiting for GPS (no fresh position)");
             handler.postDelayed(this, moving ? TICK : 30000L);
         }

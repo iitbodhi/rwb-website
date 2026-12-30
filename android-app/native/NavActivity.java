@@ -128,6 +128,7 @@ public class NavActivity extends AppCompatActivity {
         androidx.activity.EdgeToEdge.enable(this);   /* same full-screen look on every Android version; after super.onCreate (see MainActivity) */
         density = getResources().getDisplayMetrics().density;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        PhoneMap.calmScreen(this, true);   /* 60 pictures a second at most: less heat on 120 Hz phones */
         RwbNav.setNote(this);   /* before Google's view exists: its notification opens this screen */
         root = new FrameLayout(this);
         nav = new NavigationView(this);

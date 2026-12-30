@@ -8545,23 +8545,48 @@ document.addEventListener('visibilitychange', () => { if (location.hash.startsWi
 
 /* ---------- your own position on the map, live speed (only while the Track screen is open) ---------- */
 async function viewWatch(on) {
-    if (!on || !('geolocation' in navigator)) { if (trk.vw != null) { navigator.geolocation.clearWatch(trk.vw); trk.vw = null; } return; }
+    if (!on || !('geolocation' in navigator)) { if (trk.vw != null) { navigator.geolocation.clearWatch(trk.vw); trk.vw = null; } clearInterval(trk.vrest); trk.vrest = null; return; }
     if (trk.vw != null) return;
     if (!NATIVE && !trk.vfix) {   /* don't pop the browser's location question just for looking at the map */
         try { const p = await navigator.permissions?.query({ name: 'geolocation' }); if (p && p.state !== 'granted') return; } catch { /* unknown: carry on */ }
     }
     trk.vw = navigator.geolocation.watchPosition(p => onViewFix(posOf(p)), () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+    clearInterval(trk.vrest); trk.vrest = null; trk.vstill = null;
 }
+/* Battery and heat (Bodhi, 30 Dec 2026): an open Track map kept the phone's precise GPS running at full speed even when
+   standing still. After 45 s in one place that watch rests and a light check every 15 s takes over (while sharing, the
+   Track service's own fix answers it); moving off, touching the map or coming back to the app starts it again. */
+function viewRest(p) {
+    const s = trk.vstill;
+    if (!s || distM(s, p) > Math.max(15, Math.min(p.acc || 0, 60)) || p.kmh > 6) { trk.vstill = { lat: p.lat, lng: p.lng, at: Date.now() }; return; }
+    if (trk.vw == null || trk.vrest || Date.now() - s.at < 45000) return;
+    navigator.geolocation.clearWatch(trk.vw); trk.vw = null;
+    trk.vrest = setInterval(() => {
+        if (!location.hash.startsWith('#track')) { clearInterval(trk.vrest); trk.vrest = null; return; }
+        if (document.hidden) return;
+        navigator.geolocation.getCurrentPosition(g => {
+            if (!trk.vrest) return;
+            const q = posOf(g), far = distM(s, q);
+            if (q.spd > 2 || far > Math.max(30, q.acc || 0)) { viewWatch(true); return; }
+            onViewFix({ ...s, acc: q.acc, spd: 0, hdg: null, t: Date.now() });   /* still here: 0 km/h */
+        }, () => {}, { enableHighAccuracy: false, maximumAge: 10000, timeout: 12000 });
+    }, 15000);
+}
+addEventListener('pointerdown', e => { if (trk.vrest && e.target.closest?.('#trk-box')) viewWatch(true); }, { passive: true });
 function onViewFix(p) {
     const prev = trk.vfix; let spd = p.spd;
+    if (prev && p.t - prev.t >= 0 && p.t - prev.t < 900) return;   /* some phones hand over 2+ positions a second: one is plenty */
     if ((spd == null || Number.isNaN(spd)) && prev) { const dt = (p.t - prev.t) / 1000; if (dt > 0.5 && dt < 20) spd = distM(prev, p) / dt; }
     p.kmh = spd != null && p.acc <= 60 ? spd * 3.6 : null;
     if (p.kmh != null && p.kmh < 3) p.kmh = 0;
     if (sharing() && p.kmh) trk.myTop = Math.max(trk.myTop || 0, p.kmh);
     trk.vfix = p; onFix(p);
     if (!prev && trk.data) refreshTrack(true);   /* first fix: distances in the list */
-    drawMe(); hud();
-    if (trk.follow === 'me' && trk.map) trk.map.panTo([p.lat, p.lng], { animate: true, duration: 0.4 });
+    /* the map is redrawn only when you really moved (GPS wobbles a metre or two all the time) */
+    const m = trk.vdrawn, moved = !m || m.map !== trk.map || distM(m, p) > 2.5 || (p.kmh || 0) >= 3;
+    if (moved) { trk.vdrawn = { lat: p.lat, lng: p.lng, map: trk.map }; drawMe(); }
+    hud(); viewRest(p);
+    if (moved && trk.follow === 'me' && trk.map) trk.map.panTo([p.lat, p.lng], { animate: true, duration: 0.4 });
 }
 function drawMe() {
     if (trk.nmap) return pmMe();
@@ -8580,10 +8605,11 @@ function hud() {
     const p = trk.vfix, fresh = p && Date.now() - p.t < 30000;
     if (!fresh || isFam()) { el.hidden = true; return; }
     const mine = trk.data?.riders.find(r => r.me);
-    el.hidden = false;
-    el.innerHTML = `<span class="hud-spd"><b>${p.kmh == null ? '–' : Math.round(p.kmh)}</b><small>km/h</small></span><span class="hud-sub">${sharing()
+    if (el.hidden) el.hidden = false;
+    const html = `<span class="hud-spd"><b>${p.kmh == null ? '–' : Math.round(p.kmh)}</b><small>km/h</small></span><span class="hud-sub">${sharing()
         ? `<span class="dot"></span>${mine && rideKm(mine) ? `${rideKm(mine)} this ride` : 'Live'}${avgKmh(mine) ? ` · avg ${avgKmh(mine)}` : ''}`
         : 'Your speed'}${p.acc > 60 ? ' · weak GPS' : ''}</span>`;
+    if (el._h !== html) { el._h = html; el.innerHTML = html; }   /* unchanged: leave the screen alone */
 }
 async function centreMe() {
     const map = trk.map; if (!map) return;
@@ -8688,7 +8714,7 @@ function trkClock(riders, serverNow) {
     const sk = serverNow ? serverNow - Date.now() : 0; if (Math.abs(sk) < 5000) return;
     riders.forEach(r => ['at', 'moved_at'].forEach(k => { if (r[k]) r[k] = new Date(Date.parse(r[k]) - sk).toISOString(); }));
 }
-/* every 5 s while the map is open: just the positions (tiny); the full list once a minute or when someone joins / leaves */
+/* every 10 s while the map is open (phones send every 10 s at most, so asking every 5 s only kept the radio and screen busy): just the positions (tiny); the full list once a minute or when someone joins / leaves */
 async function trkTick() {
     if (!location.hash.startsWith('#track')) { viewWatch(false); clearInterval(trk.poll); return; }
     if (document.visibilityState !== 'visible' || trk.ticking || !trk.data) return;
@@ -8696,7 +8722,7 @@ async function trkTick() {
     trk.ticking = true;
     try {
         if (now - trk.fullAt >= 60000 || (trk.noPos && now - trk.fullAt >= 15000)) { await refreshTrack(); return; }
-        if (trk.noPos || (!moving && now - trk.posAt < 20000)) return;   /* nobody moving: every 20 s is plenty */
+        if (trk.noPos || now - trk.posAt < (moving ? 9000 : 19000)) return;   /* nobody moving: every 20 s is plenty */
         let res; try { res = await api.trackPos(); } catch (e) { if (/could not find|function|schema/i.test(e.message || '')) trk.noPos = true; return; }
         trk.posAt = Date.now(); applyPos(res);
     } finally { trk.ticking = false; }

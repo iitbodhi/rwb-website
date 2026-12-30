@@ -90,6 +90,7 @@ public class PhoneMap {
     private JSONObject pendingCam;   /* a camera move asked for before the map was ready */
     private String follow;
     private long panAt = 0;
+    private LatLng panTo;            /* where following last moved the map to */
 
     static final class Pin {
         Marker m; String id, key, shown, title, group; double lat, lng, spd = -1, hdg = Double.NaN; long at; boolean mv, glide, tap = true;
@@ -107,6 +108,16 @@ public class PhoneMap {
     }
 
     boolean shown() { return mv != null; }
+
+    /** Battery and heat (build 81): a map screen is drawn at 60 pictures a second at most. Phones with a 90/120 Hz screen
+        drew the map twice as often for no visible gain. Google names drawing the map as the biggest power user. */
+    static void calmScreen(Activity a, boolean on) {
+        try {
+            android.view.WindowManager.LayoutParams p = a.getWindow().getAttributes();
+            p.preferredRefreshRate = on ? 60f : 0f;   /* 0 = the phone decides */
+            a.getWindow().setAttributes(p);
+        } catch (Throwable ignored) { }
+    }
 
     /* ---------- show / hide ---------- */
     void show(JSONObject o) {
@@ -139,12 +150,15 @@ public class PhoneMap {
         }
         holder.setBackgroundColor(bg);
         web.setBackgroundColor(Color.TRANSPARENT);
+        calmScreen(act, true);
         loop();
     }
 
     void hide() {
         h.removeCallbacksAndMessages(null);
+        looping = false;
         if (mv == null) return;
+        calmScreen(act, false);
         try { web.setOnTouchListener(null); web.setOnScrollChangeListener(null); } catch (Throwable ignored) { }
         try { web.setBackgroundColor(webBg); } catch (Throwable ignored) { }
         pins.clear(); looks.clear(); gm = null; follow = null; pendingCam = null;
@@ -295,7 +309,7 @@ public class PhoneMap {
             if (anim) gm.animateCamera(u, "pan".equals(kind) ? 400 : 500, null); else gm.moveCamera(u);
         } catch (Throwable ignored) { }
     }
-    void follow(JSONObject o) { String k = o.optString("k", ""); follow = k.isEmpty() ? null : k; panAt = 0; loop(); }
+    void follow(JSONObject o) { String k = o.optString("k", ""); follow = k.isEmpty() ? null : k; panAt = 0; panTo = null; loop(); }
 
     /* ---------- pins ---------- */
     /** { group, list: [{ k, lat, lng, key, icon?, ax, ay, z, spd, hdg, at, mv, glide, tap, title }] }: the whole group;
@@ -390,10 +404,19 @@ public class PhoneMap {
                 more = true;
                 p.m.setPosition(new LatLng(c.latitude + dl * k, c.longitude + dg * k));
             }
-            if (follow != null && ts - panAt > 1000) {
+            if (follow != null) {
                 Pin f = pins.get(follow);
-                if (f != null && f.m != null) { panAt = ts; try { gm.animateCamera(CameraUpdateFactory.newLatLng(f.m.getPosition()), 900, null); } catch (Throwable ignored) { } }
-                more = more || f != null;
+                /* battery (build 81): only when the rider really moved. This used to pan once a second for ever, so the whole
+                   map was drawn again and again for a rider standing still */
+                if (f != null && f.m != null) {
+                    LatLng at = f.m.getPosition();
+                    if (panTo == null || dist(panTo.latitude, panTo.longitude, at.latitude, at.longitude) > 2) {
+                        if (ts - panAt > 1000) {
+                            panAt = ts; panTo = at;
+                            try { gm.animateCamera(CameraUpdateFactory.newLatLng(at), 900, null); } catch (Throwable ignored) { }
+                        } else more = true;   /* the rest of this move, a moment later */
+                    }
+                }
             }
             if (more) { looping = true; h.postDelayed(this, 80); }
         }
