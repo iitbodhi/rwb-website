@@ -141,7 +141,6 @@ public class CarService extends CarAppService {
         @NonNull @Override
         public Screen onCreateScreen(@NonNull Intent intent) {
             getCarContext().getSharedPreferences(CarApi.PREFS, 0).edit().putLong("used", System.currentTimeMillis()).apply();
-            newScreen();
             map = new MapScreen(getCarContext());
             sayNight("RWB opened on the bike screen, which says ");
             pending = intent;
@@ -391,15 +390,13 @@ public class CarService extends CarAppService {
     }
 
     /* ---------- helpers ---------- */
-    /** Is the map dark now? Android Auto's own day/night decides (Google's rule MR-1). But many bike screens never say
-        "night": on Bodhi's (30 Dec 2026, 8:56 pm, setting Automatic) RWB was told "day" while Google Maps went dark by itself.
-        So: a screen that has not shown it knows night yet gets the dark map after sunset, like Google Maps. From the first
-        "night" it sends in this connection its word is final, both ways: `night` -> dark, `day` -> light at any hour. */
-    private static boolean toldNight = false;
-    static void newScreen() { toldNight = false; }
+    /** Is the map dark now? Android Auto's own day/night decides, always (Google's rule MR-1; Google Play support, 30 Dec 2026:
+        "the head unit's day/night signal takes precedence"; their testers toggle it on the DHU at any hour). Many bike screens
+        never say "night", so a rider can switch on "Dark bike screen map after sunset" in the app (Me -> Appearance).
+        OFF unless the rider turns it on. Never make sunset automatic for everyone (build 82 did; withdrawn). */
     static boolean night(CarContext c) {
-        if (c.isDarkMode()) { toldNight = true; return true; }
-        if (toldNight) return false;
+        if (c.isDarkMode()) return true;
+        if (RwbNav.autoDrive || !c.getSharedPreferences("rwb_nav", 0).getBoolean("sunset_dark", false)) return false;
         Location l = here(c);
         return sunHeight(l != null ? l.getLatitude() : 22.57, l != null ? l.getLongitude() : 88.36, System.currentTimeMillis()) < -0.83;
     }
@@ -1140,7 +1137,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(calRun);
             if (gmap == null || surfH == 0) return;
             backH.postDelayed(calRun, shown ? 1500L : 600L);   /* keeps checking while the map shows */
-            if (view != null && wasDark != night(getCarContext())) applyNight();   /* the sun set or rose, or the screen changed its mind */
+            if (view != null && wasDark != night(getCarContext())) applyNight();   /* the sun set or rose, or the switch in the app changed */
             if (!checkGps()) return;
             if (!following) return;
             if (fNav != RwbNav.active()) { loadFrac(); applyPad(); camFixAt = System.currentTimeMillis(); return; }   /* trip started/ended */

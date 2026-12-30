@@ -417,4 +417,4 @@ RWB speaks directions itself (phone directions and the Android Auto screen): mus
 ## The RWB map on my bike screen stays bright at night
 k: dark mode night mode android auto bike screen map white bright sunset
 b: app
-From RWB app build 82 the map on the bike screen goes dark by itself: when your bike screen says it's night, or after sunset if the screen never says so. On an older build: on your phone, Settings → search Android Auto → Day/Night mode for maps → Night.
+RWB follows your bike screen's own day/night, and many bike screens never say it's night. Go to Me → Appearance and turn on "Dark bike screen map after sunset" (RWB app 2.0.83 or newer). Or on your phone: Settings → search Android Auto → Day/Night mode for maps → Night.

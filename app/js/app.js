@@ -4814,7 +4814,7 @@ function viewMe() {
             <button class="bike-add" data-act="share-all">${SHARE_OPTS.every(([k]) => m.share?.[k]) ? '🔒 Hide all from members' : '👁 Share all with members'}</button></div>
 
         <h2 class="st-title">Appearance</h2>
-        <div class="seg st-seg" role="radiogroup" aria-label="Theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button role="radio" aria-selected="${theme === k}" aria-checked="${theme === k}" data-act="theme" data-t="${k}">${l}</button>`).join('')}</div>
+        <div class="seg st-seg" role="radiogroup" aria-label="Theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button role="radio" aria-selected="${theme === k}" aria-checked="${theme === k}" data-act="theme" data-t="${k}">${l}</button>`).join('')}</div>${carNightRow()}
         ${isAndroid ? `<h2 class="st-title">WhatsApp</h2>
         <div class="group"><label class="toggle-row"><span class="grow">Open WhatsApp links in<span class="small muted">For phones with both WhatsApp and WhatsApp Business</span></span>
             <select id="wa-app" style="width:auto;min-height:38px">${Object.entries(WA_APPS).map(([k, [l]]) => `<option value="${k}"${waPref() === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>` : ''}
@@ -8132,6 +8132,17 @@ const navHas = m => rtDemo() || (NATIVE && !!(window.Capacitor?.PluginHeaders ||
 /* phone-only builds (android-app/android-auto.txt = off, Dec 7 2026: out on Play while Google reviews the car screen) have
    no bike screen: RwbTrack.info() says car:false, so "bike screen" buttons and lines hide. Older builds don't say: car. */
 let NO_CAR = false;
+/* Me → Appearance (build 82+): many bike screens never tell Android Auto that it's night, so the map stayed bright */
+const carNightRow = () => {
+    if (!bikeHas('carNight')) return '';
+    window.Capacitor?.Plugins?.RwbTrack?.carNight?.({}).then(r => { const b = $('#car-night'); if (b) b.checked = !!r?.on; }).catch(() => {});
+    return '<div class="group st-group" style="margin-top:10px"><label class="toggle-row"><span class="grow">Dark bike screen map after sunset</span><span class="switch-only"><input type="checkbox" id="car-night"></span></label></div>';
+};
+document.addEventListener('change', e => {
+    if (e.target.id !== 'car-night') return;
+    const on = e.target.checked;
+    window.Capacitor?.Plugins?.RwbTrack?.carNight?.({ on }).then(() => toast(on ? 'Your bike screen map goes dark after sunset' : 'Your bike screen decides day or night')).catch(() => { e.target.checked = !on; });
+});
 const bikeHas = m => navHas(m) && !NO_CAR;
 const RT_DEMO = [{ placeId: 'd1', name: 'Gangtok', addr: 'Sikkim', m: 586000, lat: 27.3314, lng: 88.6138 }, { placeId: 'd2', name: 'Gangtok MG Marg', addr: 'Gangtok, Sikkim', m: 587000, lat: 27.3289, lng: 88.6122 },
     { placeId: 'd3', name: 'Ganga Sagar', addr: 'Sagar Island, West Bengal', m: 98000, lat: 21.6355, lng: 88.0753 }];
@@ -9682,7 +9693,7 @@ function viewFamMe() {
         <div class="group"><div class="bike-row"><span class="g-ico">📜</span><span class="grow"><b>You agree to the RWB T&C</b><span class="small muted">When you joined RWB FAM${f.created_at ? ', ' + fmtDate(String(f.created_at).slice(0, 10)) : ''}</span></span><button class="btn sm ghost" data-act="rules">Read</button></div></div>
 
         <h2 class="group-title">Appearance</h2>
-        <div class="seg" role="radiogroup" aria-label="Theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button role="radio" aria-selected="${theme === k}" aria-checked="${theme === k}" data-act="theme" data-t="${k}">${l}</button>`).join('')}</div>
+        <div class="seg" role="radiogroup" aria-label="Theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button role="radio" aria-selected="${theme === k}" aria-checked="${theme === k}" data-act="theme" data-t="${k}">${l}</button>`).join('')}</div>${carNightRow()}
 
         <h2 class="group-title">Notifications</h2>
         <div class="card" id="notif-card"><p id="push-state">Checking…</p><div id="push-btn" style="margin-top:10px"></div></div>
