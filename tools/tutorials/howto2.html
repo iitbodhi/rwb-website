@@ -53,7 +53,7 @@ const steps = S.filter(s => s.kind === 'app').length;
 const clampY = y => Math.max(0, Math.min(844 - WH / K, y));
 S.forEach((s, si) => {
   if (s.kind === 'card') s.html = `<div class="cover"><div class="badge">${CFG.icon}</div><div class="kicker">RWB App · How to</div><h2>${CFG.title}</h2><p>${CFG.tag}</p></div>`;
-  else if (s.kind === 'end') s.html = `<div class="cover end"><img src="${LOGO}" style="width:260px;height:260px;border-radius:50%;box-shadow:0 30px 80px -10px rgba(232,102,46,.55)"><h2 style="margin-top:48px">Ride <span style="color:var(--o)">safe!</span></h2><p>More how-to videos: tap <b style="color:#fff">?</b> in the app</p></div>`;
+  else if (s.kind === 'end') s.html = `<div class="cover end"><img src="${LOGO}" style="width:260px;height:260px;border-radius:50%;box-shadow:0 30px 80px -10px rgba(232,102,46,.55)"><h2 style="margin-top:48px">Ride <span style="color:var(--o)">safe!</span></h2><p>More how-to videos: <b style="color:#fff">Guides</b> in the app</p></div>`;
   else {
     const sc = SHOTS[s.idx], raw = sc.beats.reduce((a, b) => a + b.hold, 0), k = (s.dur - .3) / raw;
     let t = .15, fy = null;

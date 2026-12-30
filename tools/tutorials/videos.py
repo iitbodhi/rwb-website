@@ -330,8 +330,44 @@ async def levels(r):
     r.save('Warrior Levels')
 
 
+async def dark_map(r):
+    """Me -> Appearance -> Dark bike screen map after sunset (build 83+). Needs assets/map-4-trip-day-a.jpg and map-5-trip-night-a.jpg
+    (Google's real car map, day and night: branch night-test-log, out/pics/10pm-build78-*)."""
+    import base64
+    from rec import S
+    p = r.p
+    pic = lambda f: 'data:image/jpeg;base64,' + base64.b64encode(open(f'{S}/assets/{f}', 'rb').read()).decode()
+    def screen(f, label, icon):
+        return (f'<div style="font:700 19px Barlow;color:#fff;margin:0 0 7px 4px">{icon} {label}</div>'
+                f'<div style="border:7px solid #26221f;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px #5b524b,0 14px 30px -8px #000">'
+                f'<img src="{pic(f)}" style="width:100%;height:auto;display:block"></div>')
+    box = lambda h: ('<div style="position:absolute;inset:0;background:#0e0d0c;z-index:3"><div style="height:545px;display:flex;flex-direction:column;'
+                     f'justify-content:center;gap:0;padding:0 18px">{h}</div></div>')
+    day, night = screen('map-4-trip-day-a.jpg', 'By day', '☀️'), screen('map-5-trip-night-a.jpg', 'After sunset', '🌙')
+    # the native part of the app, stood in for the recording; no New Year decorations
+    await p.route('**/js/newyear.js*', lambda q: q.fulfill(status=200, content_type='text/javascript', body=''))
+    await p.add_init_script("window.CN=false; window.Capacitor={Plugins:{RwbTrack:{carNight:async o=>{ if('on' in o) window.CN=o.on; return {on:window.CN}; }}}}")
+    await p.evaluate("localStorage.setItem('rwb-demo-rideto','1')")
+    await p.reload(); await p.wait_for_selector('#boot', state='detached', timeout=30000); await p.wait_for_timeout(1500)
+    r.scene('Too bright at night?', ['Is the R W B map on your bike screen too bright at night?', 'One switch in the app fixes it.'])
+    await r._shot(overlay=box(screen('map-4-trip-day-a.jpg', 'Your bike screen at night', '🌙')), hold=3.0, focus=0)
+    r.scene('Open your profile', ['Open the R W B app on your phone.', 'Tap your picture, at the top right.'])
+    await r.shot(hold=1.0, focus=0); await r.tap('.avatar-link', wait=1300)
+    r.scene('Find Appearance', ['Scroll down to Appearance.'])
+    await r.shot(hold=.9, focus=0)
+    await p.evaluate("document.querySelector('#car-night').closest('label').scrollIntoView({block:'center'})"); await p.wait_for_timeout(500)
+    await r.shot(hold=1.4, focus=422)
+    r.scene('Turn it on', ['Turn on Dark bike screen map after sunset.'])
+    await r.tap('label:has(#car-night)', wait=700); await r.shot(hold=1.6)
+    r.scene('That is it!', ['Now connect your bike screen as usual.', 'The map is light by day, and turns dark by itself after sunset.'])
+    await r._shot(overlay=box(day + '<div style="height:20px"></div>' + night), hold=3.0, focus=0)
+    r.scene("Can't see it?", ["Can't see this switch? Update the R W B app from the Play Store, and look again."])
+    await r.tap('label:has(#car-night)', click=False, hold=2.4)
+    r.save('Dark bike map')
+
+
 VIDEOS = {'home': home, 'track': track, 'service': service, 'mileage': mileage, 'motomart': motomart, 'guides': guides, 'events': events,
-          'warriorboards': warriorboards, 'me': me, 'calendar': calendar, 'coordinators-and-admins': team, 'fam-app': fam, 'fam-invite': fam_invite, 'levels': levels}
+          'warriorboards': warriorboards, 'me': me, 'calendar': calendar, 'coordinators-and-admins': team, 'fam-app': fam, 'fam-invite': fam_invite, 'levels': levels, 'dark-map': dark_map}
 ROLES = {'coordinators-and-admins': 'superadmin', 'fam-app': 'fam'}
 if __name__ == '__main__':
     asyncio.run(run(VIDEOS, ROLES, sys.argv[1:] or list(VIDEOS)))
