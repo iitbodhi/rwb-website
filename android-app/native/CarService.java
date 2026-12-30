@@ -141,6 +141,7 @@ public class CarService extends CarAppService {
         @NonNull @Override
         public Screen onCreateScreen(@NonNull Intent intent) {
             getCarContext().getSharedPreferences(CarApi.PREFS, 0).edit().putLong("used", System.currentTimeMillis()).apply();
+            newScreen();
             map = new MapScreen(getCarContext());
             sayNight("RWB opened on the bike screen, which says ");
             pending = intent;
@@ -149,7 +150,7 @@ public class CarService extends CarAppService {
 
         /** In the Track report (build 82): what the screen itself told us, so "no dark map at night" can be traced */
         private void sayNight(String what) {
-            try { TrackService.log(getCarContext(), what + (getCarContext().isDarkMode() ? "NIGHT" : "DAY")); } catch (Throwable ignored) { }
+            try { TrackService.log(getCarContext(), what + (getCarContext().isDarkMode() ? "NIGHT" : "DAY") + " (uiMode " + (getCarContext().getResources().getConfiguration().uiMode & 48) + "), map " + (night(getCarContext()) ? "dark" : "light")); } catch (Throwable ignored) { }
         }
 
         /* Day/night (Google's car quality rule NF-1, rejected 9 Dec 2026 "No night mode"): the car tells us when it switches,
@@ -390,12 +391,15 @@ public class CarService extends CarAppService {
     }
 
     /* ---------- helpers ---------- */
-    /** Is the map dark now? Android Auto's own day/night decides (Google's rule MR-1). Many bike screens never say "night"
-        (Bodhi's, 30 Dec 2026: Automatic stayed on day at 8:56 pm, the Night setting worked), so riders can switch on
-        "Dark bike screen map after sunset" on the phone. Off unless they do, and never during Google's test drive. */
+    /** Is the map dark now? Android Auto's own day/night decides (Google's rule MR-1). But many bike screens never say
+        "night": on Bodhi's (30 Dec 2026, 8:56 pm, setting Automatic) RWB was told "day" while Google Maps went dark by itself.
+        So: a screen that has not shown it knows night yet gets the dark map after sunset, like Google Maps. From the first
+        "night" it sends in this connection its word is final, both ways: `night` -> dark, `day` -> light at any hour. */
+    private static boolean toldNight = false;
+    static void newScreen() { toldNight = false; }
     static boolean night(CarContext c) {
-        if (c.isDarkMode()) return true;
-        if (RwbNav.autoDrive || !c.getSharedPreferences("rwb_nav", 0).getBoolean("sunset_dark", false)) return false;
+        if (c.isDarkMode()) { toldNight = true; return true; }
+        if (toldNight) return false;
         Location l = here(c);
         return sunHeight(l != null ? l.getLatitude() : 22.57, l != null ? l.getLongitude() : 88.36, System.currentTimeMillis()) < -0.83;
     }
@@ -1136,7 +1140,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(calRun);
             if (gmap == null || surfH == 0) return;
             backH.postDelayed(calRun, shown ? 1500L : 600L);   /* keeps checking while the map shows */
-            if (view != null && wasDark != night(getCarContext())) applyNight();   /* the sun set or rose, or the phone switch changed */
+            if (view != null && wasDark != night(getCarContext())) applyNight();   /* the sun set or rose, or the screen changed its mind */
             if (!checkGps()) return;
             if (!following) return;
             if (fNav != RwbNav.active()) { loadFrac(); applyPad(); camFixAt = System.currentTimeMillis(); return; }   /* trip started/ended */

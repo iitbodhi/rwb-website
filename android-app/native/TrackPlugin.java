@@ -505,15 +505,6 @@ public class TrackPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** "Dark bike screen map after sunset" (build 82): { on } sets it; always answers what it is now. */
-    @PluginMethod
-    public void carNight(PluginCall call) {
-        android.content.SharedPreferences p = getContext().getSharedPreferences("rwb_nav", 0);
-        Boolean on = call.getBoolean("on");
-        if (on != null) p.edit().putBoolean("sunset_dark", on).apply();
-        JSObject r = new JSObject(); r.put("on", p.getBoolean("sunset_dark", false)); call.resolve(r);
-    }
-
     /** Gallery (Nov 2026): while RWB Gallery photos are on screen, Android blocks screenshots and screen recording
         (and the photos show blank in the Recent apps view). Turned off again as soon as the rider leaves the gallery. */
     @PluginMethod
