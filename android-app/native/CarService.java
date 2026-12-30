@@ -157,9 +157,30 @@ public class CarService extends CarAppService {
 
         private void openIntent() {
             Intent i = pending; pending = null;
-            if (i == null || !CarContext.ACTION_NAVIGATE.equals(i.getAction()) || i.getData() == null) return;
-            double[] ll = geo(i.getData());
+            if (i == null || i.getData() == null) return;
             CarContext c = getCarContext();
+            String scheme = String.valueOf(i.getData().getScheme()).toLowerCase(Locale.ROOT);
+            /* Google's three kinds of voice request for navigation apps (rules NF-6 + VC-1, build 79;
+               developer.android.com/develop/devices/assistant/intents-assistant-nav-app): do this, find places, go there */
+            if (scheme.startsWith("geo.action")) { voiceAction(c, param(i.getData(), "act")); return; }
+            boolean go = CarContext.ACTION_NAVIGATE.equals(i.getAction());
+            if (!go && !Intent.ACTION_VIEW.equals(i.getAction())) return;
+            if (!scheme.startsWith("geo")) return;
+            if (!CarApi.signedIn(c) || !RwbNav.termsOk(c)) return;   /* the screen already says what to do first */
+            double[] ll = geo(i.getData());
+            String kind = param(i.getData(), "intent"), asked = geoQuery(i.getData());
+            if (!go && asked != null) {   /* "find petrol pumps nearby": the list of places */
+                try { ScreenManager sm = c.getCarService(ScreenManager.class); sm.popToRoot(); sm.push(new SearchScreen(c, asked)); } catch (Exception ignored) { }
+                return;
+            }
+            if (ll != null && (!go || "directions".equals(kind) || ("add_a_stop".equals(kind) && RwbNav.active()))) {   /* shown first, not started */
+                NavPlaces.Place at = new NavPlaces.Place();
+                at.name = asked != null ? asked : "Destination"; at.lat = ll[0]; at.lng = ll[1];
+                if ("add_a_stop".equals(kind)) CarToast.makeText(c, "RWB can't add a stop. Tap Start to ride there instead", CarToast.LENGTH_LONG).show();
+                try { ScreenManager sm = c.getCarService(ScreenManager.class); sm.popToRoot(); sm.push(new PreviewScreen(c, at)); } catch (Exception ignored) { }
+                return;
+            }
+            if ("add_a_stop".equals(kind) && RwbNav.active()) CarToast.makeText(c, "RWB can't add a stop. Tap Start to ride there instead", CarToast.LENGTH_LONG).show();
             if (ll == null) {   /* "Navigate to Digha with RWB" (Assistant) or a place name: find it, then the Start card */
                 String q = geoQuery(i.getData());
                 if (q == null) { CarToast.makeText(c, "RWB couldn't read that place", CarToast.LENGTH_LONG).show(); return; }
@@ -175,19 +196,67 @@ public class CarService extends CarAppService {
                 return;
             }
             try { c.getCarService(ScreenManager.class).popToRoot(); } catch (Exception ignored) { }
-            navigate(c, "Destination", ll[0], ll[1], 0, null);
+            navigate(c, asked != null ? asked : "Destination", ll[0], ll[1], 0, null);
+        }
+
+        /** one value of geo:…?q=…&intent=… (these addresses have no host, so Uri can't read them itself) */
+        static String param(Uri u, String key) {
+            try {
+                String s = u.getEncodedSchemeSpecificPart(); int k = s.indexOf('?');
+                if (k < 0) return null;
+                for (String kv : s.substring(k + 1).split("&")) {
+                    int e = kv.indexOf('=');
+                    if (e > 0 && kv.substring(0, e).equals(key)) return Uri.decode(kv.substring(e + 1).replace("+", " ")).trim();
+                }
+            } catch (Exception ignored) { }
+            return null;
+        }
+
+        /** "Mute", "What's my ETA?", "Exit navigation" … said to Gemini / Google Assistant. What RWB can't do, it says. */
+        private void voiceAction(CarContext c, String act) {
+            String say = null;
+            NavInfo n = RwbNav.active() ? RwbNav.info : null;
+            StepInfo st = n == null ? null : n.getCurrentStep();
+            Integer m = n == null ? null : n.getDistanceToFinalDestinationMeters(), sec = n == null ? null : n.getTimeToFinalDestinationSeconds();
+            switch (act == null ? "" : act) {
+                case "mute": case "unmute":
+                    RwbVoice.setOn(c, "unmute".equals(act)); say = "mute".equals(act) ? "Voice directions off" : "Voice directions on";
+                    if (map != null) map.invalidate();
+                    break;
+                case "exit_navigation":
+                    say = RwbNav.active() ? "Directions ended" : "No directions running";
+                    if (RwbNav.active()) RwbNav.stop(c);
+                    try { c.getCarService(ScreenManager.class).popToRoot(); } catch (Exception ignored) { }
+                    break;
+                case "follow_mode": case "go_back":
+                    try { c.getCarService(ScreenManager.class).popToRoot(); } catch (Exception ignored) { }
+                    if (map != null) map.follow();
+                    return;
+                case "show_traffic": case "hide_traffic":
+                    if (map != null && map.gmap != null) { map.gmap.setTrafficEnabled("show_traffic".equals(act)); say = "show_traffic".equals(act) ? "Traffic shown" : "Traffic hidden"; }
+                    break;
+                case "eta": case "time_to_destination":
+                    say = sec == null ? "No directions running" : "Arriving at " + clock(System.currentTimeMillis() + sec * 1000L);
+                    break;
+                case "distance_to_destination":
+                    say = m == null ? "No directions running" : MapScreen.kmTxt(m) + " to go";
+                    break;
+                case "query_destination":
+                    say = RwbNav.active() ? "Going to " + RwbNav.destName : "No directions running";
+                    break;
+                case "query_next_turn": case "distance_to_next_turn": case "time_to_next_turn":
+                    say = st == null ? "No directions running" : (n.getDistanceToCurrentStepMeters() == null ? "" : MapScreen.kmTxt(n.getDistanceToCurrentStepMeters()) + " · ") + MapScreen.cue(st);
+                    break;
+                default: break;
+            }
+            CarToast.makeText(c, say != null ? say : "RWB can't do that yet", CarToast.LENGTH_LONG).show();
         }
 
         static String geoQuery(Uri u) {
-            try {
-                String s = u.getSchemeSpecificPart();
-                int k = s.indexOf("q=");
-                if (k < 0) return null;
-                String q = Uri.decode(s.substring(k + 2));
-                int amp = q.indexOf('&'); if (amp >= 0) q = q.substring(0, amp);
-                q = q.replace('+', ' ').replaceAll("\\(.*\\)", "").trim();
-                return q.length() < 2 || q.matches("-?[0-9.]+\\s*,\\s*-?[0-9.]+") ? null : q;
-            } catch (Exception e) { return null; }
+            String q = param(u, "q");
+            if (q == null) return null;
+            q = q.replaceAll("\\(.*\\)", "").trim();
+            return q.length() < 2 || q.matches("-?[0-9.]+\\s*,\\s*-?[0-9.]+") ? null : q;
         }
 
         static double[] geo(Uri u) {
@@ -366,8 +435,12 @@ public class CarService extends CarAppService {
        untinted white pictures could vanish on a light list). The SOS picture stays red. */
     static CarIcon icon(CarContext c, int res) { return icon(c, res, res == R.drawable.rwb_car_sos ? RED : CarColor.DEFAULT); }
     /* RWB's colours on the bike screen (Dec 5 2026, Bodhi: "match the RWB app"): the app's orange, a deeper red for stop */
-    static final CarColor ORANGE = CarColor.createCustom(0xFFF0712F, 0xFFF57D43);
-    static final CarColor RED = CarColor.createCustom(0xFFE53935, 0xFFEF5350);
+    /* Google's contrast rule (VD-1: at least 4.5 to 1 against what's behind; build 79): first colour on light screens, second on
+       dark ones. Buttons have white words on them, so their colour is the deep one both by day and by night. */
+    static final CarColor ORANGE = CarColor.createCustom(0xFFC2410C, 0xFFF57D43);
+    static final CarColor RED = CarColor.createCustom(0xFFC62828, 0xFFEF5350);
+    static final CarColor ORANGE_BTN = CarColor.createCustom(0xFFC2410C, 0xFFC2410C);
+    static final CarColor RED_BTN = CarColor.createCustom(0xFFC62828, 0xFFC62828);
     static CarIcon icon(CarContext c, int res, CarColor tint) {
         CarIcon.Builder b = new CarIcon.Builder(IconCompat.createWithResource(c, res));
         try { if (tint != null) b.setTint(tint); } catch (Throwable ignored) { }
@@ -380,7 +453,7 @@ public class CarService extends CarAppService {
         return b;
     }
     static Action.Builder primary(CarContext c, Action.Builder b) {
-        try { b.setBackgroundColor(ORANGE); } catch (Throwable ignored) { }
+        try { b.setBackgroundColor(ORANGE_BTN); } catch (Throwable ignored) { }
         try { if (c.getCarAppApiLevel() >= 4) b.setFlags(Action.FLAG_PRIMARY); } catch (Throwable ignored) { }
         return b;
     }
@@ -635,7 +708,7 @@ public class CarService extends CarAppService {
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             if (!RwbNav.termsOk(c)) {
-                return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App there and accept Google's navigation terms once. The riders list works now.")
+                return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App and accept Google's terms once.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build())
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
@@ -838,6 +911,8 @@ public class CarService extends CarAppService {
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
                 bg.setColor(dark ? 0xF0202124 : 0xF5FFFFFF); bg.setCornerRadius(18 * density); chip.setBackground(bg);
             }
+            if (CarApi.cache != null) riders(CarApi.cache);   /* pins and route lines have day and night colours */
+            if (shownRoutes != null && !RwbNav.active()) showRoutes(shownRoutes, shownSel);
             invalidate();
         }
 
@@ -1162,7 +1237,7 @@ public class CarService extends CarAppService {
         private static Action.Builder tint(CarContext c, Action.Builder b, boolean colour, boolean red) {
             if (!colour) return b;
             if (!red) return primary(c, b);
-            try { b.setBackgroundColor(RED); } catch (Throwable ignored) { }
+            try { b.setBackgroundColor(RED_BTN); } catch (Throwable ignored) { }
             try { if (c.getCarAppApiLevel() >= 4) b.setFlags(Action.FLAG_PRIMARY); } catch (Throwable ignored) { }
             return b;
         }
@@ -1338,7 +1413,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(revealRun);
             if (shown || box == null) return;
             shown = true;
-            try { box.animate().alpha(1f).setDuration(220L).start(); } catch (Throwable t) { box.setAlpha(1f); }
+            box.setAlpha(1f);   /* at once: no moving effects on a car screen (SA-1) */
             /* the share question once per connection, as soon as the map is on screen (not while directions already run:
                Start asks then) */
             if (!askedOnOpen && !RwbNav.active() && RwbNav.termsOk(getCarContext()) && !gpsWasOff) { askedOnOpen = true; askShare(getCarContext()); }
@@ -1458,7 +1533,7 @@ public class CarService extends CarAppService {
                 boolean on = i == sel;
                 try {
                     routeLines.add(gmap.addPolyline(new PolylineOptions().addAll(pts).width((on ? 9 : 6) * density)
-                        .color(on ? 0xFFF0712F : 0xFF8C8C8C).zIndex(on ? 5 : 4).geodesic(false)));
+                        .color(getCarContext().isDarkMode() ? (on ? 0xFFF57D43 : 0xFF9AA0A6) : (on ? 0xFFC2410C : 0xFF5F6368)).zIndex(on ? 5 : 4).geodesic(false)));
                 } catch (Throwable ignored) { }
                 for (LatLng p : pts) { b.include(p); n++; }
             }
@@ -1482,18 +1557,20 @@ public class CarService extends CarAppService {
             for (CarApi.Rider r : v.riders) if (!r.me && !sosIds.contains(r.id)) all.add(r);
             for (CarApi.Rider r : all) {
                 keep.add(r.id);
-                int colour = r.sos ? 0xFFE53935 : r.mine ? 0xFF1E88E5 : r.moving() ? 0xFF2E9E4F : 0xFFF0A020;
-                String look = initials(r.name) + colour;
+                /* every pair of colours is at least 4.5 to 1 (VD-1): white letters on the deep ones, dark letters on amber */
+                int colour = r.sos ? 0xFFC62828 : r.mine ? 0xFF1565C0 : r.moving() ? 0xFF1E7E34 : 0xFFF0A020;
+                boolean dark = getCarContext().isDarkMode();
+                String look = initials(r.name) + colour + dark;
                 LatLng at = new LatLng(r.lat, r.lng);
                 Marker mk = pins.get(r.id);
                 try {
                     if (mk == null) {
                         mk = gmap.addMarker(new MarkerOptions().position(at).title(r.name).anchor(0.5f, 0.5f)
-                            .icon(BitmapDescriptorFactory.fromBitmap(pin(initials(r.name), colour))).zIndex(r.sos ? 3 : r.mine ? 2 : 1));
+                            .icon(BitmapDescriptorFactory.fromBitmap(pin(initials(r.name), colour, dark))).zIndex(r.sos ? 3 : r.mine ? 2 : 1));
                         if (mk != null) { pins.put(r.id, mk); pinLook.put(r.id, look); }
                     } else {
                         mk.setPosition(at);
-                        if (!look.equals(pinLook.get(r.id))) { mk.setIcon(BitmapDescriptorFactory.fromBitmap(pin(initials(r.name), colour))); pinLook.put(r.id, look); }
+                        if (!look.equals(pinLook.get(r.id))) { mk.setIcon(BitmapDescriptorFactory.fromBitmap(pin(initials(r.name), colour, dark))); pinLook.put(r.id, look); }
                     }
                 } catch (Throwable ignored) { }
             }
@@ -1505,14 +1582,14 @@ public class CarService extends CarAppService {
             else showSummary();
         }
 
-        private Bitmap pin(String text, int colour) {
-            int s = Math.round(34 * density);
+        private Bitmap pin(String text, int colour, boolean dark) {
+            int s = Math.round(38 * density);   /* Google: map markers at least 36 dp */
             Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(b);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setColor(0xFFFFFFFF); cv.drawCircle(s / 2f, s / 2f, s / 2f, p);
+            p.setColor(dark ? 0xFFFFFFFF : 0xFF202124); cv.drawCircle(s / 2f, s / 2f, s / 2f, p);   /* the ring stands out from the map */
             p.setColor(colour); cv.drawCircle(s / 2f, s / 2f, s / 2f - 2.5f * density, p);
-            p.setColor(0xFFFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setFakeBoldText(true); p.setTextSize(13 * density);
+            p.setColor(colour == 0xFFF0A020 ? 0xFF202124 : 0xFFFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setFakeBoldText(true); p.setTextSize(15 * density);
             cv.drawText(text, s / 2f, s / 2f - (p.descent() + p.ascent()) / 2, p);
             return b;
         }
@@ -1545,7 +1622,7 @@ public class CarService extends CarAppService {
             p.setColor(dark ? 0xFFFFFFFF : 0xFF202124); p.setTextSize(17 * d);
             cv.drawText(String.valueOf(kmh), cx, cy + 3 * d, p);
             p.setTypeface(Typeface.DEFAULT); p.setTextSize(8.5f * d);
-            p.setColor(dark ? 0xB3FFFFFF : 0x99202124);
+            p.setColor(dark ? 0xCCFFFFFF : 0xCC202124);
             cv.drawText("km/h", cx, cy + 13 * d, p);
         }
     }
@@ -1699,7 +1776,7 @@ public class CarService extends CarAppService {
             Action.Builder yes = new Action.Builder().setTitle((sos ? "Go help " : "Ride to ") + name).setOnClickListener(() -> { getScreenManager().pop(); go.run(); });
             return new MessageTemplate.Builder(sos ? "Directions to where they asked for help." : "Directions follow " + name + " as they ride.")
                 .setTitle("Ride to " + name + now + "?").setHeaderAction(Action.BACK)
-                .addAction(sos ? yes.setBackgroundColor(RED).setFlags(Action.FLAG_PRIMARY).build() : primary(c, yes).build())
+                .addAction(sos ? yes.setBackgroundColor(RED_BTN).setFlags(Action.FLAG_PRIMARY).build() : primary(c, yes).build())
                 .addAction(new Action.Builder().setTitle("Not now").setOnClickListener(() -> getScreenManager().pop()).build())
                 .build();
         }
@@ -1850,6 +1927,8 @@ public class CarService extends CarAppService {
         private Runnable later;
 
         SearchScreen(CarContext c) { super(c); }
+        /** opened by a voice request ("find petrol pumps nearby"): the answers straight away */
+        SearchScreen(CarContext c, String ask) { super(c); q = ask.trim(); full = true; waitingFor = true; h.post(this::run); }
 
         @NonNull @Override
         public Template onGetTemplate() {
@@ -1920,6 +1999,7 @@ public class CarService extends CarAppService {
         }
 
         @Override public void onSearchTextChanged(@NonNull String text) {
+            if (full && text.trim().equals(q)) return;   /* Android Auto repeating the words we opened with */
             q = text.trim(); full = false;
             if (later != null) h.removeCallbacks(later);
             if (q.length() < 2) { list = new JSONArray(); msg = null; waitingFor = false; invalidate(); return; }
@@ -2293,7 +2373,7 @@ public class CarService extends CarAppService {
             return new MessageTemplate.Builder("Stop sharing location on RWB App?")
                 .setTitle("Stop sharing").setHeaderAction(Action.BACK)
                 .setIcon(icon(c, R.drawable.rwb_car_stop, RED))
-                .addAction(new Action.Builder().setTitle("Yes, stop").setBackgroundColor(RED).setOnClickListener(this::stop).build())
+                .addAction(new Action.Builder().setTitle("Yes, stop").setBackgroundColor(RED_BTN).setOnClickListener(this::stop).build())
                 .addAction(new Action.Builder().setTitle("No").setOnClickListener(() -> getScreenManager().pop()).build())
                 .build();
         }
