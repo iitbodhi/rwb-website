@@ -362,7 +362,9 @@ public class CarService extends CarAppService {
         return n.isEmpty() ? "R" : n.substring(0, Math.min(2, n.length())).toUpperCase(Locale.ROOT);
     }
     static String clock(long ms) { return new SimpleDateFormat("h:mm a", Locale.US).format(new Date(ms)); }
-    static CarIcon icon(CarContext c, int res) { return new CarIcon.Builder(IconCompat.createWithResource(c, res)).build(); }
+    /* plain icons carry Android Auto's own "default" tint: light on dark at night, dark on light by day (contrast rule VD-1;
+       untinted white pictures could vanish on a light list). The SOS picture stays red. */
+    static CarIcon icon(CarContext c, int res) { return icon(c, res, res == R.drawable.rwb_car_sos ? RED : CarColor.DEFAULT); }
     /* RWB's colours on the bike screen (Dec 5 2026, Bodhi: "match the RWB app"): the app's orange, a deeper red for stop */
     static final CarColor ORANGE = CarColor.createCustom(0xFFF0712F, 0xFFF57D43);
     static final CarColor RED = CarColor.createCustom(0xFFE53935, 0xFFEF5350);
@@ -602,7 +604,7 @@ public class CarService extends CarAppService {
             CarContext c = getCarContext();
             CarApi.View v = CarApi.cache;
             StringBuilder b = new StringBuilder();
-            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(v != null).append('|').append(CarApi.riderCount(v)).append('|')
+            b.append(CarApi.signedIn(c)).append('|').append(RwbNav.termsOk(c)).append('|').append(gpsOff(c)).append('|').append(v != null).append('|').append(CarApi.riderCount(v)).append('|')
              .append(v != null && v.fam).append('|').append(sharingNow()).append('|').append(RwbNav.active()).append('|').append(navStarted).append('|')
              .append(RwbVoice.on(c)).append('|').append(lineId).append('|').append(lineAll);
             NavInfo i = RwbNav.info;
@@ -636,6 +638,13 @@ public class CarService extends CarAppService {
                 return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App there and accept Google's navigation terms once. The riders list works now.")
                     .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build())
+                    .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
+            }
+            if (gpsOff(c)) {
+                backH.removeCallbacks(gpsRun); backH.postDelayed(gpsRun, 2000L);
+                return new MessageTemplate.Builder(hasLocation(c) ? "RWB Track needs your GPS location. When you're parked and it's safe, turn on Location (GPS) on your phone."
+                        : "RWB Track needs your location. When you're parked and it's safe, open the RWB App on your phone and allow location.")
+                    .setTitle("RWB Track").setHeaderAction(Action.APP_ICON).setIcon(icon(c, R.drawable.rwb_car_share, ORANGE))
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             CarApi.View v = CarApi.cache;
@@ -809,8 +818,8 @@ public class CarService extends CarAppService {
             return Maneuver.TYPE_UNKNOWN;
         }
 
-        /* Night mode: the map's own night style when the car is dark (not Google's clock-based guess), light by day.
-           Reflection keeps the build safe if the SDK renames it; every redraw of our overlays reads isDarkMode() too. */
+        /* Night mode: the map's own night style when the car is dark (not Google's clock-based guess), light by day
+           (RwbNav.forceNight sets the switch of the map INSIDE the car view); every redraw of our overlays reads isDarkMode() too. */
         static void forceNight(android.view.View navView, boolean dark) { RwbNav.forceNight(navView, dark); }
         /** Google's view must hear about every car configuration change itself (its reference says so; build 76) */
         void carConfig(android.content.res.Configuration c) { try { if (view != null) view.onConfigurationChanged(c); } catch (Throwable ignored) { } }
@@ -824,7 +833,6 @@ public class CarService extends CarAppService {
             paintNight();
             if (presentation != null) try { presentation.getWindow().getDecorView().setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             if (speed != null) speed.show(speed.kmhNow(), dark);
-            if (gpsWasOff) buildGpsPane(hasLocation(getCarContext()));
             if (chip != null && chip.getVisibility() == android.view.View.VISIBLE) {
                 chip.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F);
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -866,7 +874,6 @@ public class CarService extends CarAppService {
             chip.setPadding(Math.round(14 * density), Math.round(7 * density), Math.round(14 * density), Math.round(7 * density));
             chip.setElevation(4 * density); chip.setVisibility(android.view.View.GONE);
             box.addView(chip, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
-            gpsPane = null;
             presentation.setContentView(box);
             presentation.show();
             /* while the map is still hidden, the screen shows the plain day/night colour (never a white flash at night) */
@@ -901,7 +908,7 @@ public class CarService extends CarAppService {
            out; the turn card and trip card float over the left side as in Google Maps. */
         private int surfW, surfH; private Rect stable, visible;
         @Override public void onStableAreaChanged(@NonNull Rect r) { stable = new Rect(r); pad(); }
-        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); placeSpeed(); placeChip(); if (gpsWasOff) buildGpsPane(hasLocation(getCarContext())); }
+        @Override public void onVisibleAreaChanged(@NonNull Rect r) { visible = new Rect(r); pad(); placeSpeed(); placeChip(); }
         /* Dec 7 2026 (Bodhi, photo): next to another app (split screen) the map is a card on one side, but the surface is
            the whole screen, so the arrow sat at the card's edge. When only one side is covered and there's no top bar or
            button column (Android Auto shows neither on the card), the card is "compact": the camera centres in the card
@@ -1058,7 +1065,7 @@ public class CarService extends CarAppService {
         /* Bodhi, 9 Dec 2026: with the phone's Location (GPS) off the bike screen showed a blank, zoomed-out map. Now a card
            in the middle of the map says what's wrong, like Google Maps, and goes away by itself once Location is on (checked
            with the camera check, every ~1.5 s). Car rule: anything that sends the rider to the phone says "when it's safe". */
-        private FrameLayout gpsPane; private boolean gpsWasOff = false;
+        private boolean gpsWasOff = false;
         static boolean locationOn(Context c) {
             try {
                 android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
@@ -1067,66 +1074,15 @@ public class CarService extends CarAppService {
                 return lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER);
             } catch (Throwable t) { return true; }
         }
-        /* Bodhi, 9 Dec 2026 (DHU video): with Location off, a plain screen in the day/night colour (no map behind it) with a
-           location picture, a title and one line, sized to the map's own box so it fits the small split card too; sharing
-           stops by itself (nothing can be shared without a position). */
-        private void buildGpsPane(boolean perm) {
-            CarContext c = getCarContext();
-            boolean dark = c.isDarkMode();
-            if (gpsPane == null && box != null) {
-                gpsPane = new FrameLayout(c);
-                gpsPane.setClickable(true);
-                android.widget.LinearLayout col = new android.widget.LinearLayout(c);
-                col.setOrientation(android.widget.LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                android.widget.ImageView ic = new android.widget.ImageView(c);
-                ic.setImageResource(R.drawable.rwb_car_share);
-                ic.setColorFilter(0xFFFFFFFF);
-                int icS = Math.round(56 * density), pad = Math.round(14 * density);
-                ic.setPadding(pad, pad, pad, pad);
-                android.graphics.drawable.GradientDrawable disc = new android.graphics.drawable.GradientDrawable();
-                disc.setShape(android.graphics.drawable.GradientDrawable.OVAL); disc.setColor(0xFFF0712F);
-                ic.setBackground(disc);
-                col.addView(ic, new android.widget.LinearLayout.LayoutParams(icS, icS));
-                android.widget.TextView t = new android.widget.TextView(c);
-                t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER); t.setTag("t");
-                android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(-2, -2);
-                tp.topMargin = Math.round(16 * density);
-                col.addView(t, tp);
-                android.widget.TextView m = new android.widget.TextView(c);
-                m.setGravity(Gravity.CENTER); m.setTag("m"); m.setLineSpacing(0, 1.15f);
-                android.widget.LinearLayout.LayoutParams mp = new android.widget.LinearLayout.LayoutParams(-2, -2);
-                mp.topMargin = Math.round(8 * density);
-                col.addView(m, mp);
-                gpsPane.addView(col, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-                box.addView(gpsPane, new FrameLayout.LayoutParams(surfW, surfH));
-            }
-            if (gpsPane == null) return;
-            int x0 = mapX1 > mapX0 ? mapX0 : 0, x1 = mapX1 > mapX0 ? mapX1 : surfW;
-            int y0 = 0, y1 = surfH;
-            if (compact && visible != null && !visible.isEmpty()) { y0 = Math.max(0, visible.top); y1 = Math.min(surfH, visible.bottom); }
-            int w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) gpsPane.getLayoutParams();
-            lp.width = surfW; lp.height = surfH; gpsPane.setLayoutParams(lp);
-            gpsPane.setX(0); gpsPane.setY(0);
-            gpsPane.setBackgroundColor(dark ? 0xFF121212 : 0xFFF4F2EF);
-            android.view.View col = gpsPane.getChildAt(0);
-            FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) col.getLayoutParams();
-            cp.gravity = Gravity.TOP | Gravity.START; col.setLayoutParams(cp);
-            int maxW = Math.max(Math.round(140 * density), w - Math.round(48 * density));
-            float big = Math.max(15 * density, Math.min(24 * density, h * 0.06f)), small = Math.max(12.5f * density, Math.min(17 * density, h * 0.042f));
-            android.widget.TextView t = col.findViewWithTag("t"), m = col.findViewWithTag("m");
-            t.setText(perm ? "RWB Track needs your GPS location" : "RWB Track needs your location");
-            m.setText(perm ? "When you're parked and it's safe, turn on Location (GPS) on your phone." : "When you're parked and it's safe, open RWB on your phone and allow location.");
-            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, big); m.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, small);
-            t.setMaxWidth(maxW); m.setMaxWidth(maxW);
-            t.setTextColor(dark ? 0xFFF1EFEC : 0xFF16130F); m.setTextColor(dark ? 0xB3F1EFEC : 0xB316130F);
-            col.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.AT_MOST), android.view.View.MeasureSpec.UNSPECIFIED);
-            col.setX(x0 + (w - col.getMeasuredWidth()) / 2f);
-            col.setY(y0 + Math.max(0, (h - col.getMeasuredHeight()) / 2f));
-            gpsPane.setVisibility(android.view.View.VISIBLE);
-            gpsPane.bringToFront();
-        }
+        /* Build 78: the "turn on Location" message is Android Auto's own message screen now, not drawn by us on the map area:
+           Google allows only map content there (NF-2), and its own screen is always right by day, by night and in split view.
+           Looked at again every 2 s, so the map comes back by itself once Location is on. */
+        private static boolean gpsOff(CarContext c) { return !RwbNav.autoDrive && (!hasLocation(c) || !locationOn(c)); }
+        private final Runnable gpsRun = new Runnable() { @Override public void run() {
+            backH.removeCallbacks(this);
+            if (live != MapScreen.this) return;
+            if (gpsOff(getCarContext())) backH.postDelayed(this, 2000L); else maybeInvalidate();
+        } };
         @SuppressLint("MissingPermission")
         private boolean checkGps() {
             CarContext c = getCarContext();
@@ -1134,7 +1090,6 @@ public class CarService extends CarAppService {
             if (perm && on) {
                 if (gpsWasOff) {
                     gpsWasOff = false;
-                    if (gpsPane != null) gpsPane.setVisibility(android.view.View.GONE);
                     if (view != null) view.setVisibility(android.view.View.VISIBLE);
                     try { if (gmap != null) gmap.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                     speedOn(); placeSpeed();
@@ -1143,9 +1098,9 @@ public class CarService extends CarAppService {
                 }
                 return true;
             }
-            buildGpsPane(perm);
             if (!gpsWasOff) {
                 gpsWasOff = true;
+                maybeInvalidate();   /* the message screen (onGetTemplate) */
                 if (view != null) view.setVisibility(android.view.View.INVISIBLE);   /* no map behind the message */
                 if (speed != null) speed.setVisibility(android.view.View.INVISIBLE);
                 if (chip != null) chip.setVisibility(android.view.View.GONE);
@@ -1398,7 +1353,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(revealRun); backH.removeCallbacks(calRun);
             if (box != null) box.setAlpha(1f);
             box = null;
-            speedOff(); speed = null; chip = null; gpsPane = null; gpsWasOff = false;
+            speedOff(); speed = null; chip = null; gpsWasOff = false;
             RouteWatch.hide(this);
             gmap = null; pins.clear(); pinLook.clear(); routeLines.clear();
             try { if (view != null) { view.onPause(); view.onStop(); view.onDestroy(); } } catch (Throwable ignored) { }

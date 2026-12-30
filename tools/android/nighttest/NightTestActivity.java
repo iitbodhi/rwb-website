@@ -94,8 +94,8 @@ public class NightTestActivity extends Activity {
     }
     void place(String n, boolean o, double a, double b, double c, double d) { old = o; lat = a; lng = b; dlat = c; dlng = d; nav.getSimulator().setUserLocation(new LatLng(a, b)); log("== " + n); }
     void plan() {
-        for (int k = 0; k < 4; k++) {
-            final boolean o = k < 2, ca = k % 2 == 1; final String n = (k + 1) + (o ? "-build77" : "-build78") + (ca ? "-california" : "-kolkata");
+        for (int k = 0; k < 2; k++) {
+            final boolean o = k == 0, ca = false; final String n = getIntent().getStringExtra("when") + (o ? "-build77" : "-build78");
             add(n + "-1-day", () -> { if (ca) place(n, o, 37.4220, -122.0841, 37.3861, -122.0839); else place(n, o, 22.5448, 88.3426, 22.6420, 88.4312); open(false); }, 20);
             add(n + "-2-night", () -> night(true), 6);
             add(n + "-3-trip-night", this::go, 20);
