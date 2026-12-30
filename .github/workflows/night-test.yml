@@ -3,7 +3,7 @@
 name: Night test
 on:
   push:
-    branches: [aa-79]
+    branches: [aa-81]
     paths: ['android-app/**', 'tools/android/nighttest/**', '.github/workflows/night-test.yml']
   workflow_dispatch:
 permissions:

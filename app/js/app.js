@@ -8322,6 +8322,8 @@ async function rtRoutes(p) {
     const r = await RT().navRoutes({ lat: p.lat, lng: p.lng, placeId: p.placeId || '', ...(o.lat != null ? { olat: o.lat, olng: o.lng } : {}) });
     return { origin: r?.olat != null ? { lat: r.olat, lng: r.olng } : null, routes: (r?.routes || []).map(x => ({ ...x, pts: x.pts || polyDecode(x.poly || '') })) };
 }
+/* Google requires this line wherever a motorcycle route is shown (developers.google.com/maps/documentation/routes/route_two_wheel) */
+const RT_BETA = '<p class="small muted rt-beta">Motorcycle routes are in beta. Follow road signs.</p>';
 /* one place: its routes, then ready for the bike screen, or Google Maps on this phone */
 function rideToCard(p, after) {
     if (!p || p.lat == null) return;
@@ -8340,7 +8342,7 @@ function rideToCard(p, after) {
             box.querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === sel)));
         };
         const draw = async () => {
-            box.innerHTML = `<div class="rt-rmap" aria-hidden="true"></div><div class="rt-rlist" role="radiogroup" aria-label="Routes">${routes.map((r, i) => `<button type="button" class="rt-route" role="radio" aria-pressed="${i === sel}" data-i="${i}"><span class="rt-rdot"></span><span class="rt-tx"><b>${durTxt(r.s * 1000)} <span class="rt-km">· ${distTxt(r.m)}</span></b><small>${esc([r.via ? 'via ' + r.via : 'Route ' + (i + 1), r.label].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`;
+            box.innerHTML = `<div class="rt-rmap" aria-hidden="true"></div><div class="rt-rlist" role="radiogroup" aria-label="Routes">${routes.map((r, i) => `<button type="button" class="rt-route" role="radio" aria-pressed="${i === sel}" data-i="${i}"><span class="rt-rdot"></span><span class="rt-tx"><b>${durTxt(r.s * 1000)} <span class="rt-km">· ${distTxt(r.m)}</span></b><small>${esc([r.via ? 'via ' + r.via : 'Route ' + (i + 1), r.label].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>${RT_BETA}`;
             box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { sel = +b.dataset.i; paint(); });
             let L; try { L = trk.L || await loadLeaflet(); } catch { box.querySelector('.rt-rmap').remove(); return; }
             const el = box.querySelector('.rt-rmap'); if (!el?.isConnected) return;
@@ -9153,7 +9155,7 @@ function routeRow(e, p, edit) {
 /* the saved route on a map (anyone) */
 async function routeMapSheet(e) {
     const p = planOf(e), r = p?.route; if (!r) return;
-    openSheet('The ride\'s route', `<div class="rt-rmap rp-rmap" aria-hidden="true"></div><p class="small muted" style="margin-top:8px">${esc([r.text ? 'via ' + r.text : '', r.m ? distTxt(r.m) : '', r.s ? durTxt(r.s * 1000) : '', r.from?.name && r.from.name !== 'Start point' ? 'from ' + r.from.name : ''].filter(Boolean).join(' · '))}</p>`, async body => {
+    openSheet('The ride\'s route', `<div class="rt-rmap rp-rmap" aria-hidden="true"></div><p class="small muted" style="margin-top:8px">${esc([r.text ? 'via ' + r.text : '', r.m ? distTxt(r.m) : '', r.s ? durTxt(r.s * 1000) : '', r.from?.name && r.from.name !== 'Start point' ? 'from ' + r.from.name : ''].filter(Boolean).join(' · '))}</p>${RT_BETA}`, async body => {
         let L; try { L = trk.L || await loadLeaflet(); } catch { return; }
         const el = body.querySelector('.rp-rmap'); if (!el?.isConnected) return;
         const pts = r.poly ? polyDecode(r.poly) : [], map = L.map(el, { zoomControl: false, scrollWheelZoom: false });
@@ -9183,7 +9185,7 @@ function routeEditor(e, from = null) {
             box.querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === sel)));
         };
         const draw = async () => {
-            box.innerHTML = `<div class="rt-rmap" aria-hidden="true"></div><div class="rt-rlist" role="radiogroup" aria-label="Routes">${routes.map((r, i) => `<button type="button" class="rt-route" role="radio" aria-pressed="${i === sel}" data-i="${i}"><span class="rt-rdot"></span><span class="rt-tx"><b>${durTxt(r.s * 1000)} <span class="rt-km">· ${distTxt(r.m)}</span></b><small>${esc([r.via ? 'via ' + r.via : 'Route ' + (i + 1), r.label].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`;
+            box.innerHTML = `<div class="rt-rmap" aria-hidden="true"></div><div class="rt-rlist" role="radiogroup" aria-label="Routes">${routes.map((r, i) => `<button type="button" class="rt-route" role="radio" aria-pressed="${i === sel}" data-i="${i}"><span class="rt-rdot"></span><span class="rt-tx"><b>${durTxt(r.s * 1000)} <span class="rt-km">· ${distTxt(r.m)}</span></b><small>${esc([r.via ? 'via ' + r.via : 'Route ' + (i + 1), r.label].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>${RT_BETA}`;
             box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { sel = +b.dataset.i; paint(); });
             save.disabled = false;
             let L; try { L = trk.L || await loadLeaflet(); } catch { box.querySelector('.rt-rmap').remove(); return; }

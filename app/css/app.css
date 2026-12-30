@@ -3637,3 +3637,5 @@ dialog#sheet.rs-on #sheet-body{padding:0 0 calc(40px + max(env(safe-area-inset-b
 .split-seg.seg.scroll button{padding:8px 7px;font-size:.8rem;flex:1 1 auto}
 .split-row[hidden]{display:none}
 .exp-away{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:.92rem}.exp-away span{flex:1;min-width:0}.exp-away .btn{flex:none}
+/* Google's beta note under motorcycle routes */
+.rt-beta{margin:8px 2px 0}

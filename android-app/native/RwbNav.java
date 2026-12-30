@@ -52,6 +52,7 @@ final class RwbNav {
     static boolean locked = false;      /* the rider chose another route than the best one, or the team's route: not switched for small savings */
     static boolean picked = false;      /* locked because the rider picked that route himself (a route token), not the team's route */
     private static JSONArray stopsNow;  /* the team's route points / stops of this trip */
+    static final String BETA = "Motorcycle routes are in beta. Follow road signs";
     private static boolean carRoads = false;   /* no motorcycle routing here (outside Google's two-wheeler countries): car routing */
 
     /* ---------- test drive (Google's car rule NF-7, rejected 15 Dec 2026): Android Auto asks for it (onAutoDriveEnabled) and
@@ -342,6 +343,9 @@ final class RwbNav {
                     } catch (Throwable ignored) { }
                     navigator.startGuidance();
                     startWatch(c);
+                    /* Google's rule for motorcycle routes (developers.google.com/maps/documentation/routes/route_two_wheel): they are
+                       in beta and every app showing one must say so. Once per trip, on the screen that started it. */
+                    if (!carRoads) toast(c, BETA);
                 }
                 drive();
                 changed();

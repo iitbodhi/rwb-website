@@ -4,7 +4,7 @@
 name: Android Auto check
 on:
   push:
-    branches: [aa-79, aa-78, aa-77, android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean, aa-stable, aa-consent, aa-consent2, aa-76]
+    branches: [aa-80, aa-79, aa-78, aa-77, android-auto, aa-part1, aa-part1-fix, aa-part2, aa-part3, aa-fix, aa-part4, aa-polish, aa-voice, aa-sync, aa-clean, aa-stable, aa-consent, aa-consent2, aa-76]
     paths: ['android-app/**', '.github/workflows/android-auto-check.yml', 'tools/android/**']
   workflow_dispatch:
 permissions:
@@ -52,6 +52,7 @@ jobs:
           N=com.google.android.libraries.navigation; T=com.google.android.libraries.mapsplatform.turnbyturn.model; G=com.google.android.gms.maps; K=androidx.car.app
           for x in $N.NavigationViewForAuto $N.Simulator $N.SimulationOptions $N.Navigator '$N.Navigator$RouteChangedListener' $N.RoutingOptions $N.RouteSegment $N.ForceNightMode $N.NavigationUpdatesOptions '$N.NavigationUpdatesOptions$Builder' $T.StepInfo $T.Lane $T.LaneDirection $T.LaneDirection\$LaneShape $T.NavInfo $G.GoogleMap $G.GoogleMapOptions $G.model.MapColorScheme $K.SurfaceCallback $K.notification.CarAppExtender\$Builder $K.notification.CarNotificationManager $K.navigation.model.Trip\$Builder $K.navigation.model.Step\$Builder $K.navigation.model.LaneDirection $K.navigation.NavigationManager; do
             y=$(eval echo "$x"); echo "## $y"; javap -constants -cp nav.jar:car.jar "$y"; done > api.txt 2>&1
+          echo '## route preview rows' >> api.txt; for y in RowListConstraints RowConstraints; do javap -c -p -constants -cp car.jar androidx.car.app.model.constraints.$y | sed -n '/static {}/,$p' >> api.txt; done
           unzip -l nav.jar | grep -i -E 'LaneShape|RouteChanged|MapColor' >> api.txt
           cat api.txt >> "$GITHUB_WORKSPACE/build.log"
       - name: Play Console checks (edge-to-edge APIs, R8, 16 KB)

@@ -2251,6 +2251,7 @@ public class CarService extends CarAppService {
                 if (x.m > 0) r.setTitle(spanned(x.s, x.m, x.m > 0 ? NavRoutes.km(x.m) : "Route " + (i + 1)));
                 else r.setTitle(spanned(x.s, -1, p.rtText != null ? p.rtText : x.via != null ? "via " + x.via : "Your route"));
                 r.addText(x.m > 0 ? (line.isEmpty() ? "Route " + (i + 1) : line) : p.event > 0 && p.hasStops() ? "Route set by the RWB team" : "Picked on your phone");
+                r.addText(RwbNav.BETA);   /* Google requires this wherever a motorcycle route is shown */
                 l.addItem(r.build());
             }
             int n = Math.max(1, routes.size());
