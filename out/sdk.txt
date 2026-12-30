@@ -1,0 +1,41 @@
+686:  public void setForceNightMode(int);
+687-    Code:
+688-       0: goto          8
+689-       3: dup
+690-       4: invokestatic  #233                // Method com/google/android/libraries/navigation/internal/abm/b.a:(Ljava/lang/Throwable;)V
+691-       7: athrow
+692-       8: invokestatic  #212                // Method com/google/android/libraries/navigation/internal/abl/e.a:()V
+693-      11: aload_0
+694-      12: getstatic     #445                // Field com/google/android/libraries/navigation/internal/aes/n.tt:Lcom/google/android/libraries/navigation/internal/aes/n;
+695-      15: invokespecial #221                // Method L:(Lcom/google/android/libraries/navigation/internal/aes/n;)V
+696-      18: aload_0
+697-      19: getfield      #447                // Field B:Lcom/google/android/libraries/navigation/internal/yw/u;
+698-      22: iload_1
+699-      23: invokestatic  #452                // Method com/google/android/libraries/navigation/internal/abh/e.b:(I)Lcom/google/android/libraries/navigation/internal/ft/a;
+700-      26: invokevirtual #455                // Method com/google/android/libraries/navigation/internal/yw/u.b:(Lcom/google/android/libraries/navigation/internal/ft/a;)V
+701-      29: return
+702-    Exception table:
+703-       from    to  target type
+704-           8    30     3   any
+705-
+706-  public void addOnNightModeChangedListener(com.google.android.libraries.navigation.NavigationView$OnNightModeChangedListener);
+707-    Code:
+708-       0: invokestatic  #212                // Method com/google/android/libraries/navigation/internal/abl/e.a:()V
+709-       3: aload_0
+710-       4: getstatic     #461                // Field com/google/android/libraries/navigation/internal/aes/n.sJ:Lcom/google/android/libraries/navigation/internal/aes/n;
+711-       7: invokespecial #221                // Method L:(Lcom/google/android/libraries/navigation/internal/aes/n;)V
+712-      10: aload_0
+713-      11: getfield      #463                // Field s:Ljava/util/List;
+714-      14: astore_2
+715-      15: aload_2
+716-      16: invokeinterface #468,  1          // InterfaceMethod java/util/List.isEmpty:()Z
+717-      21: istore_3
+718-      22: iload_3
+719-      23: ifeq          67
+720-      26: aload_1
+721-      27: ifnull        67
+722-      30: aload_0
+723-      31: getfield      #447                // Field B:Lcom/google/android/libraries/navigation/internal/yw/u;
+724-      34: astore_3
+725-      35: new           #470                // class com/google/android/libraries/navigation/internal/abh/d
+726-      38: astore        4

@@ -1,0 +1,70 @@
+--------- beginning of main
+12-30 12:00:11.177  3649  3649 I RwbNight: terms true
+12-30 12:00:11.280  3649  3649 I RwbNight: navigator ready
+12-30 12:00:11.281  3649  3649 I RwbNight: == noon-build77
+12-30 12:00:11.889  3649  3649 I RwbNight: map ready
+12-30 12:00:31.538  3649  3649 I RwbNight: noon-build77-1-day-a brightness 225 scheme 0
+12-30 12:00:37.658  3649  3649 I RwbNight: noon-build77-2-night-a brightness 38 scheme 1
+12-30 12:00:38.206  3649  3649 I RwbNight: route OK
+12-30 12:00:57.702  3649  3649 I RwbNight: noon-build77-3-trip-night-a brightness 54 scheme 1
+12-30 12:01:05.759  3649  3649 I RwbNight: noon-build77-4-trip-day-a brightness 207 scheme 0
+12-30 12:01:13.939  3649  3649 I RwbNight: noon-build77-5-trip-night-a brightness 62 scheme 1
+12-30 12:01:22.131  3649  3649 I RwbNight: noon-build77-6-ended-day-a brightness 230 scheme 0
+12-30 12:01:22.593  3649  3649 I RwbNight: map ready
+12-30 12:01:37.509  3649  3649 I RwbNight: noon-build77-7-reopened-night-a brightness 49 scheme 1
+12-30 12:01:39.565  3649  3649 I RwbNight: == noon-build78
+12-30 12:01:39.591  3649  3649 I RwbNight:   switch set: true
+12-30 12:01:39.672  3649  3649 I RwbNight:   switch set: true
+12-30 12:01:39.673  3649  3649 I RwbNight: map ready
+12-30 12:01:59.705  3649  3649 I RwbNight: noon-build78-1-day-a brightness 224 scheme 0
+12-30 12:01:59.720  3649  3649 I RwbNight:   switch set: true
+12-30 12:02:05.782  3649  3649 I RwbNight: noon-build78-2-night-a brightness 45 scheme 1
+12-30 12:02:06.375  3649  3649 I RwbNight: route NO_ROUTE_FOUND
+12-30 12:02:25.866  3649  3649 I RwbNight: noon-build78-3-trip-night-a brightness 50 scheme 1
+12-30 12:02:25.892  3649  3649 I RwbNight:   switch set: true
+12-30 12:02:33.965  3649  3649 I RwbNight: noon-build78-4-trip-day-a brightness 218 scheme 0
+12-30 12:02:33.974  3649  3649 I RwbNight:   switch set: true
+12-30 12:02:42.046  3649  3649 I RwbNight: noon-build78-5-trip-night-a brightness 48 scheme 1
+12-30 12:02:42.061  3649  3649 I RwbNight:   switch set: true
+12-30 12:02:50.078  3649  3649 I RwbNight: noon-build78-6-ended-day-a brightness 219 scheme 0
+12-30 12:02:50.246  3649  3649 I RwbNight:   switch set: true
+12-30 12:02:50.321  3649  3649 I RwbNight:   switch set: true
+12-30 12:02:50.324  3649  3649 I RwbNight: map ready
+12-30 12:03:05.302  3649  3649 I RwbNight: noon-build78-7-reopened-night-a brightness 47 scheme 1
+12-30 12:03:11.349  3649  3649 I RwbNight: noon-build78-8-night-without-our-colours-a brightness 77 scheme 1
+12-30 12:03:13.411  3649  3649 I RwbNight: ALL DONE
+--------- beginning of main
+12-30 22:00:02.357  6946  6946 I RwbNight: terms true
+12-30 22:00:02.635  6946  6946 I RwbNight: navigator ready
+12-30 22:00:02.638  6946  6946 I RwbNight: == 10pm-build77
+12-30 22:00:02.952  6946  6946 I RwbNight: map ready
+12-30 22:00:22.870  6946  6946 I RwbNight: 10pm-build77-1-day-a brightness 58 scheme 0
+12-30 22:00:28.925  6946  6946 I RwbNight: 10pm-build77-2-night-a brightness 36 scheme 1
+12-30 22:00:29.355  6946  6946 I RwbNight: route OK
+12-30 22:00:48.992  6946  6946 I RwbNight: 10pm-build77-3-trip-night-a brightness 51 scheme 1
+12-30 22:00:57.097  6946  6946 I RwbNight: 10pm-build77-4-trip-day-a brightness 66 scheme 0
+12-30 22:01:05.225  6946  6946 I RwbNight: 10pm-build77-5-trip-night-a brightness 50 scheme 1
+12-30 22:01:13.340  6946  6946 I RwbNight: 10pm-build77-6-ended-day-a brightness 67 scheme 0
+12-30 22:01:13.525  6946  6946 I RwbNight: map ready
+12-30 22:01:28.513  6946  6946 I RwbNight: 10pm-build77-7-reopened-night-a brightness 50 scheme 1
+12-30 22:01:30.572  6946  6946 I RwbNight: == 10pm-build78
+12-30 22:01:30.608  6946  6946 I RwbNight:   switch set: true
+12-30 22:01:30.697  6946  6946 I RwbNight:   switch set: true
+12-30 22:01:30.709  6946  6946 I RwbNight: map ready
+12-30 22:01:50.660  6946  6946 I RwbNight: 10pm-build78-1-day-a brightness 223 scheme 0
+12-30 22:01:50.668  6946  6946 I RwbNight:   switch set: true
+12-30 22:01:56.710  6946  6946 I RwbNight: 10pm-build78-2-night-a brightness 46 scheme 1
+12-30 22:01:57.124  6946  6946 I RwbNight: route OK
+12-30 22:02:16.747  6946  6946 I RwbNight: 10pm-build78-3-trip-night-a brightness 51 scheme 1
+12-30 22:02:16.755  6946  6946 I RwbNight:   switch set: true
+12-30 22:02:24.763  6946  6946 I RwbNight: 10pm-build78-4-trip-day-a brightness 214 scheme 0
+12-30 22:02:24.780  6946  6946 I RwbNight:   switch set: true
+12-30 22:02:32.813  6946  6946 I RwbNight: 10pm-build78-5-trip-night-a brightness 48 scheme 1
+12-30 22:02:32.822  6946  6946 I RwbNight:   switch set: true
+12-30 22:02:41.004  6946  6946 I RwbNight: 10pm-build78-6-ended-day-a brightness 216 scheme 0
+12-30 22:02:41.131  6946  6946 I RwbNight:   switch set: true
+12-30 22:02:41.245  6946  6946 I RwbNight:   switch set: true
+12-30 22:02:41.247  6946  6946 I RwbNight: map ready
+12-30 22:02:56.202  6946  6946 I RwbNight: 10pm-build78-7-reopened-night-a brightness 48 scheme 1
+12-30 22:03:02.256  6946  6946 I RwbNight: 10pm-build78-8-night-without-our-colours-a brightness 76 scheme 1
+12-30 22:03:04.310  6946  6946 I RwbNight: ALL DONE
