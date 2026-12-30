@@ -21,7 +21,7 @@ for t in ('I accept','Accept','ACCEPT','OK','Got it','GOT IT','I agree','Wait','
 PY
 done
 adb exec-out screencap -p > $O/phone.png
-for i in $(seq 1 100); do sleep 4; adb logcat -d -s RwbNight | grep -q "ALL DONE" && break; done
+for i in $(seq 1 150); do sleep 4; adb logcat -d -s RwbNight | grep -q "ALL DONE" && break; done
 adb logcat -d -s RwbNight RwbCar | tee $O/result.txt
 adb logcat -d | grep -i -E "Authorization failure|Google Maps Android API|FATAL|AndroidRuntime|API key" | sed -E 's/AIza[0-9A-Za-z_-]+/<key>/g' | head -40 >> $O/result.txt
 adb pull /sdcard/Android/data/$P/files $O/pics; rm -f $O/u.xml

@@ -410,28 +410,37 @@ final class RwbNav {
 
     /* Night mode on the car and phone maps (Google's car quality rule NF-1): the map's night style when the screen is dark,
        day style otherwise, instead of the SDK's clock-based guess. Direct calls (not reflection), so R8 can't rename them away. */
-    private static com.google.android.libraries.navigation.NavigationView nightHelper;
-    static void forceNight(Object navView, boolean dark) {
-        int v = dark ? com.google.android.libraries.navigation.ForceNightMode.FORCE_NIGHT
-                     : com.google.android.libraries.navigation.ForceNightMode.FORCE_DAY;
+    /** Build 78 (rejected again 28 Dec 2026, "No night mode"): the car view is only a wrapper round a private NavigationView,
+        and every NavigationView has its OWN day/night switch (seen in the SDK's code, whatever its docs say about "global").
+        Until build 77 we flipped the switch on a separate helper view, so the real map never heard it and followed the CLOCK at
+        the phone's position: by day our night map kept white road labels, and in the evening the "day" map stayed dark. Kolkata
+        and Google's testers therefore saw different things. Now the switch of the map inside the car view itself is set.
+        Proved by .github/workflows/night-test.yml (pictures on branch night-test-log): run it after every change here. */
+    static com.google.android.libraries.navigation.NavigationView innerView(android.view.View v) {
+        if (v instanceof com.google.android.libraries.navigation.NavigationView) return (com.google.android.libraries.navigation.NavigationView) v;
+        if (v instanceof com.google.android.libraries.navigation.NavigationViewForAuto)
+            for (java.lang.reflect.Field f : com.google.android.libraries.navigation.NavigationViewForAuto.class.getDeclaredFields())
+                if (f.getType() == com.google.android.libraries.navigation.NavigationView.class)
+                    try { f.setAccessible(true); Object o = f.get(v); if (o != null) return (com.google.android.libraries.navigation.NavigationView) o; }
+                    catch (Throwable e) { android.util.Log.w("RwbCar", "inner map: " + e); }
+        if (v instanceof android.view.ViewGroup)
+            for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+                com.google.android.libraries.navigation.NavigationView n = innerView(((android.view.ViewGroup) v).getChildAt(i));
+                if (n != null) return n;
+            }
+        return null;
+    }
+    static boolean forceNight(android.view.View navView, boolean dark) {
+        if (navView == null) return false;
         try {
-            if (navView instanceof com.google.android.libraries.navigation.NavigationViewForAuto) {
-                /* NavigationViewForAuto has no setForceNightMode in SDK 7.9; Google's docs say night mode is one setting for
-                   the whole app, shared by every NavigationView and NavigationViewForAuto, so a hidden helper view sets it. */
-                if (nightHelper == null) nightHelper = new com.google.android.libraries.navigation.NavigationView(((android.view.View) navView).getContext());
-                nightHelper.setForceNightMode(v);
-                /* and on the car view itself when this SDK has the switch (newer SDKs; kept by name in patch-android.mjs) */
-                for (java.lang.reflect.Method m : navView.getClass().getMethods())
-                    if ("setForceNightMode".equals(m.getName()) && m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == int.class) {
-                        try { m.invoke(navView, v); } catch (Throwable ignored) { }
-                        break;
-                    }
-            } else if (navView instanceof com.google.android.libraries.navigation.NavigationView)
-                ((com.google.android.libraries.navigation.NavigationView) navView).setForceNightMode(v);
-        } catch (Throwable e) { android.util.Log.w("RwbCar", "night mode: " + e); }
+            com.google.android.libraries.navigation.NavigationView n = innerView(navView);
+            if (n == null) { android.util.Log.w("RwbCar", "night mode: no map inside the car view"); return false; }
+            n.setForceNightMode(dark ? com.google.android.libraries.navigation.ForceNightMode.FORCE_NIGHT : com.google.android.libraries.navigation.ForceNightMode.FORCE_DAY);
+            return true;
+        } catch (Throwable e) { android.util.Log.w("RwbCar", "night mode: " + e); return false; }
     }
 
-    /* The car view (NavigationViewForAuto) has no working night switch in SDK 7.9: on the DHU `night` turned our buttons
+    /* setMapColorScheme does nothing on the car map in SDK 7.9.1 (night test, 30 Dec 2026), the colours below do: on the DHU `night` turned our buttons
        dark but the map stayed light (Bodhi, 9 Dec 2026). So the car map gets Google's own night colours as a map style
        at night, and no style (Google's normal day map) by day. */
     static void mapNight(com.google.android.gms.maps.GoogleMap m, boolean dark) {

@@ -48,11 +48,12 @@ public class NightTestActivity extends Activity {
     void getNav() {
         NavigationApi.getNavigator(getApplication(), new NavigationApi.NavigatorListener() {
             @Override public void onNavigatorReady(Navigator n) { nav = n; log("navigator ready"); try { n.setAudioGuidance(Navigator.AudioGuidance.SILENT); } catch (Throwable ignored) { }
-                n.getSimulator().setUserLocation(new LatLng(22.5448, 88.3426)); plan(); next(0); }
+                plan(); next(0); }
             @Override public void onError(int code) { log("navigator error " + code); done(); }
         });
     }
     void close() {
+        last = null;
         try { view.onPause(); view.onStop(); view.onDestroy(); } catch (Throwable ignored) { }
         try { pres.dismiss(); vd.release(); reader.close(); } catch (Throwable ignored) { }
         view = null; gm = null;
@@ -64,10 +65,10 @@ public class NightTestActivity extends Activity {
         pres = new Presentation(this, vd.getDisplay());
         view = new NavigationViewForAuto(this, new GoogleMapOptions().mapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT));
         view.onCreate(null); view.onStart(); view.onResume();
-        RwbNav.forceNight(view, dark);
+        force(dark);
         FrameLayout box = new FrameLayout(this); box.addView(view, new FrameLayout.LayoutParams(-1, -1));
         pres.setContentView(box); pres.show();
-        view.getMapAsync(m -> { gm = m; RwbNav.forceNight(view, dark); RwbNav.mapNight(m, dark);
+        view.getMapAsync(m -> { gm = m; force(dark); RwbNav.mapNight(m, dark);
             try { m.setMyLocationEnabled(true); } catch (Throwable t) { log("loc " + t); }
             m.setTrafficEnabled(true); m.followMyLocation(GoogleMap.CameraPerspective.TILTED); log("map ready"); });
     }
@@ -76,30 +77,35 @@ public class NightTestActivity extends Activity {
         Configuration c = new Configuration(getResources().getConfiguration());
         c.uiMode = (c.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
         view.onConfigurationChanged(c);
-        RwbNav.forceNight(view, dark); RwbNav.mapNight(gm, dark);
+        force(dark); RwbNav.mapNight(gm, dark);
     }
     void go() {
-        Waypoint w = Waypoint.builder().setLatLng(22.6420, 88.4312).setTitle("Test").build();
+        Waypoint w = Waypoint.builder().setLatLng(dlat, dlng).setTitle("Test").build();
         nav.setDestination(w).setOnResultListener(r -> { log("route " + r); if (r == Navigator.RouteStatus.OK) { nav.startGuidance();
             nav.getSimulator().simulateLocationsAlongExistingRoute(new SimulationOptions().speedMultiplier(2f)); gm.followMyLocation(GoogleMap.CameraPerspective.TILTED); } });
     }
     void add(String name, Step s, int... wait) { steps.add(new Object[] { name, s, wait }); }
+    boolean old; com.google.android.libraries.navigation.NavigationView helper; double lat, lng, dlat, dlng;
+    /* old = how build 77 did it (a separate helper view) */
+    void force(boolean dark) {
+        if (!old) { log("  switch set: " + RwbNav.forceNight(view, dark)); return; }
+        if (helper == null) helper = new com.google.android.libraries.navigation.NavigationView(this);
+        helper.setForceNightMode(dark ? com.google.android.libraries.navigation.ForceNightMode.FORCE_NIGHT : com.google.android.libraries.navigation.ForceNightMode.FORCE_DAY);
+    }
+    void place(String n, boolean o, double a, double b, double c, double d) { old = o; lat = a; lng = b; dlat = c; dlng = d; nav.getSimulator().setUserLocation(new LatLng(a, b)); log("== " + n); }
     void plan() {
-        add("01-idle-day", () -> open(false), 25, 5);
-        add("02-idle-night", () -> night(true), 3, 6);
-        add("03-trip-started-at-night", this::go, 6, 15, 20);
-        add("04-trip-day", () -> night(false), 3, 10);
-        add("05-trip-night-again", () -> night(true), 3, 10);
-        add("06-trip-style-removed-only", () -> gm.setMapStyle(null), 5);
-        add("07-trip-only-scheme-light", () -> gm.setMapColorScheme(MapColorScheme.LIGHT), 5);
-        add("08-trip-only-force-day", () -> { RwbNav.forceNight(view, false); gm.setMapColorScheme(MapColorScheme.DARK); }, 5);
-        add("09-trip-only-style", () -> { gm.setMapColorScheme(MapColorScheme.LIGHT); RwbNav.forceNight(view, false); RwbNav.mapNight(gm, true); gm.setMapColorScheme(MapColorScheme.LIGHT); }, 5);
-        add("10-screen-reopened-night-in-trip", () -> { close(); open(true); }, 15, 10);
-        add("11-day-again", () -> night(false), 5);
-        add("12-trip-ended-day", () -> { nav.stopGuidance(); nav.clearDestinations(); }, 5);
-        add("13-idle-night", () -> night(true), 5);
-        add("14-trip-from-day-to-night-start", () -> { night(false); go(); }, 10);
-        add("15-then-night", () -> night(true), 3, 10);
+        for (int k = 0; k < 4; k++) {
+            final boolean o = k < 2, ca = k % 2 == 1; final String n = (k + 1) + (o ? "-build77" : "-build78") + (ca ? "-california" : "-kolkata");
+            add(n + "-1-day", () -> { if (ca) place(n, o, 37.4220, -122.0841, 37.3861, -122.0839); else place(n, o, 22.5448, 88.3426, 22.6420, 88.4312); open(false); }, 20);
+            add(n + "-2-night", () -> night(true), 6);
+            add(n + "-3-trip-night", this::go, 20);
+            add(n + "-4-trip-day", () -> night(false), 8);
+            add(n + "-5-trip-night", () -> night(true), 8);
+            add(n + "-6-ended-day", () -> { nav.stopGuidance(); nav.clearDestinations(); night(false); }, 8);
+            add(n + "-7-reopened-night", () -> { close(); open(true); }, 15);
+            if (!o) add(n + "-8-night-without-our-colours", () -> gm.setMapStyle(null), 6);
+            add(n + "-9-closed", this::close, 2);
+        }
     }
     void next(int i) {
         if (i >= steps.size()) { done(); return; }
@@ -114,6 +120,7 @@ public class NightTestActivity extends Activity {
     }
     Bitmap last;
     void shot(String name) {
+        if (view == null) return;
         try {
             Image im = reader.acquireLatestImage();
             if (im != null) {

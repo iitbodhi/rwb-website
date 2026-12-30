@@ -209,6 +209,8 @@ g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true').replace(/getDefault
 # Google Navigation SDK methods RWB calls by name (reflection: newer SDK switches, skipped when missing)
 -keepclassmembers class com.google.android.libraries.navigation.NavigationView { public *; }
 -keepclassmembers class com.google.android.libraries.navigation.NavigationViewForAuto { public *; }
+# the map inside the car view, found by its type (RwbNav.innerView: day/night)
+-keepclassmembers class com.google.android.libraries.navigation.NavigationViewForAuto { com.google.android.libraries.navigation.NavigationView *; }
 -keepclassmembers class com.google.android.libraries.navigation.StylingOptions { public *; }
 -keepclassmembers class com.google.android.libraries.navigation.Waypoint$Builder { public *; }
 -keepclassmembers class com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo { public *; }

@@ -811,7 +811,7 @@ public class CarService extends CarAppService {
 
         /* Night mode: the map's own night style when the car is dark (not Google's clock-based guess), light by day.
            Reflection keeps the build safe if the SDK renames it; every redraw of our overlays reads isDarkMode() too. */
-        static void forceNight(Object navView, boolean dark) { RwbNav.forceNight(navView, dark); }
+        static void forceNight(android.view.View navView, boolean dark) { RwbNav.forceNight(navView, dark); }
         /** Google's view must hear about every car configuration change itself (its reference says so; build 76) */
         void carConfig(android.content.res.Configuration c) { try { if (view != null) view.onConfigurationChanged(c); } catch (Throwable ignored) { } }
         private void paintNight() {
