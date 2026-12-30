@@ -413,3 +413,8 @@ k: voice, navigation voice, music stops, music pauses, spotify pauses, mute dire
 b: app
 When RWB is open on the bike screen, directions show only there, to save the phone's battery (app 2.0.77 or newer): tap Start ride on the phone and they start on the bike screen. If RWB isn't open on the bike screen yet, open it there and the directions move over. To see them on the phone as well, tap "On your bike screen" at the bottom of the RWB app → Show here too. If the bike screen is unplugged, the phone carries on.
 RWB speaks directions itself (phone directions and the Android Auto screen): music keeps playing and just gets quieter while a direction is spoken, like Google Maps. To turn the voice off or on, tap the speaker button: on the phone it's at the bottom left of the directions screen, on the bike screen it's with the map buttons. Needs the latest RWB app from Google Play.
+
+## The RWB map on my bike screen stays bright at night
+k: dark mode night mode android auto bike screen map white bright sunset
+b: app
+RWB follows your bike screen's own day/night, and many bike screens never say it's night. Go to Me → Appearance and turn on "Dark bike screen map after sunset" (RWB app build 82 or newer). Or on your phone: Settings → search Android Auto → Day/Night mode for maps → Night.

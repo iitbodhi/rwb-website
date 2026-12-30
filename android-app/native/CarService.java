@@ -390,6 +390,24 @@ public class CarService extends CarAppService {
     }
 
     /* ---------- helpers ---------- */
+    /** Is the map dark now? Android Auto's own day/night decides (Google's rule MR-1). Many bike screens never say "night"
+        (Bodhi's, 30 Dec 2026: Automatic stayed on day at 8:56 pm, the Night setting worked), so riders can switch on
+        "Dark bike screen map after sunset" on the phone. Off unless they do, and never during Google's test drive. */
+    static boolean night(CarContext c) {
+        if (c.isDarkMode()) return true;
+        if (RwbNav.autoDrive || !c.getSharedPreferences("rwb_nav", 0).getBoolean("sunset_dark", false)) return false;
+        Location l = here(c);
+        return sunHeight(l != null ? l.getLatitude() : 22.57, l != null ? l.getLongitude() : 88.36, System.currentTimeMillis()) < -0.83;
+    }
+    /** How high the sun stands (degrees; below about -0.83 it has set). Usual sunrise formula, good to a minute or two. */
+    static double sunHeight(double lat, double lng, long ms) {
+        double d = ms / 86400000.0 + 2440587.5 - 2451545.0, rad = Math.PI / 180;
+        double g = (357.529 + 0.98560028 * d) * rad, q = 280.459 + 0.98564736 * d;
+        double L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad, e = 23.439 * rad;
+        double ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+        double ha = (280.46061837 + 360.98564736629 * d + lng) * rad - ra;
+        return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+    }
     static volatile Location lastKnown;
     static Location here(Context c) {
         try {
@@ -556,7 +574,7 @@ public class CarService extends CarAppService {
             });
             RwbNav.listener = () -> { syncNavState(); pushTrip(); maybeInvalidate(); };
             RouteWatch.moved = l -> {   /* a test drive has no real GPS: the speed circle shows the simulated speed */
-                if (RwbNav.autoDrive && speed != null) { int k = l.hasSpeed() ? Math.round(l.getSpeed() * 3.6f) : 0; speed.show(k, getCarContext().isDarkMode()); }
+                if (RwbNav.autoDrive && speed != null) { int k = l.hasSpeed() ? Math.round(l.getSpeed() * 3.6f) : 0; speed.show(k, night(getCarContext())); }
             };
         }
 
@@ -903,13 +921,15 @@ public class CarService extends CarAppService {
         static void forceNight(android.view.View navView, boolean dark) { RwbNav.forceNight(navView, dark); }
         /** Google's view must hear about every car configuration change itself (its reference says so; build 76) */
         void carConfig(android.content.res.Configuration c) { try { if (view != null) view.onConfigurationChanged(c); } catch (Throwable ignored) { } }
+        private boolean wasDark = false;
         private void paintNight() {
-            boolean dark = getCarContext().isDarkMode();
+            boolean dark = night(getCarContext());
+            wasDark = dark;
             forceNight(view, dark);
             RwbNav.mapNight(gmap, dark);
         }
         void applyNight() {
-            boolean dark = getCarContext().isDarkMode();
+            boolean dark = night(getCarContext());
             paintNight();
             if (presentation != null) try { presentation.getWindow().getDecorView().setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             if (speed != null) speed.show(speed.kmhNow(), dark);
@@ -934,10 +954,10 @@ public class CarService extends CarAppService {
             display = getCarContext().getSystemService(DisplayManager.class).createVirtualDisplay("rwb-track",
                 sc.getWidth(), sc.getHeight(), sc.getDpi(), sc.getSurface(), DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
             presentation = new Presentation(getCarContext(), display.getDisplay());
-            view = new NavigationViewForAuto(getCarContext(), new com.google.android.gms.maps.GoogleMapOptions().mapColorScheme(getCarContext().isDarkMode()
+            view = new NavigationViewForAuto(getCarContext(), new com.google.android.gms.maps.GoogleMapOptions().mapColorScheme(night(getCarContext())
                 ? com.google.android.gms.maps.model.MapColorScheme.DARK : com.google.android.gms.maps.model.MapColorScheme.LIGHT));   /* dark from the first picture */
             view.onCreate(null); view.onStart(); view.onResume();
-            forceNight(view, getCarContext().isDarkMode());
+            forceNight(view, night(getCarContext()));
             /* the map + a small speed circle over it, like Google Maps (Bodhi, 5 Dec 2026) */
             FrameLayout box = new FrameLayout(getCarContext());
             /* Dec 9 2026 (Bodhi's video, Google's "stable user interface" rejection): the map used to appear grey, then jump
@@ -947,7 +967,7 @@ public class CarService extends CarAppService {
             backH.postDelayed(revealRun, 3500L);
             box.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             speed = new SpeedBubble(getCarContext(), density);
-            speed.show(0, getCarContext().isDarkMode());   /* the right day/night look from the start (it stayed white on a dark map) */
+            speed.show(0, night(getCarContext()));   /* the right day/night look from the start (it stayed white on a dark map) */
             int sz = Math.round(SpeedBubble.SIZE * density);
             box.addView(speed, new FrameLayout.LayoutParams(sz, sz, Gravity.TOP | Gravity.START));
             chip = new android.widget.TextView(getCarContext());
@@ -959,15 +979,14 @@ public class CarService extends CarAppService {
             presentation.setContentView(box);
             presentation.show();
             /* while the map is still hidden, the screen shows the plain day/night colour (never a white flash at night) */
-            try { presentation.getWindow().getDecorView().setBackgroundColor(getCarContext().isDarkMode() ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
+            try { presentation.getWindow().getDecorView().setBackgroundColor(night(getCarContext()) ? 0xFF000000 : 0xFFF2F1EE); } catch (Throwable ignored) { }
             placeSpeed();
             speedOn();
             view.getMapAsync(m -> {
                 gmap = m;
                 try { m.setOnMapLoadedCallback(() -> { mapLoaded = true; revealSoon(); }); } catch (Throwable t) { mapLoaded = true; }
                 try { m.setOnCameraMoveListener(() -> camMovedAt = System.currentTimeMillis()); } catch (Throwable ignored) { }
-                forceNight(view, getCarContext().isDarkMode());
-                RwbNav.mapNight(m, getCarContext().isDarkMode());
+                paintNight();
                 try { m.setTrafficEnabled(true); } catch (Throwable ignored) { }   /* live traffic colours on the roads, like Google Maps */
                 try { if (hasLocation(getCarContext())) m.setMyLocationEnabled(true); } catch (Throwable ignored) { }
                 RouteWatch.show(this, m, density);   /* slow and jammed stretches on the route */
@@ -1117,6 +1136,7 @@ public class CarService extends CarAppService {
             backH.removeCallbacks(calRun);
             if (gmap == null || surfH == 0) return;
             backH.postDelayed(calRun, shown ? 1500L : 600L);   /* keeps checking while the map shows */
+            if (view != null && wasDark != night(getCarContext())) applyNight();   /* the sun set or rose, or the phone switch changed */
             if (!checkGps()) return;
             if (!following) return;
             if (fNav != RwbNav.active()) { loadFrac(); applyPad(); camFixAt = System.currentTimeMillis(); return; }   /* trip started/ended */
@@ -1339,7 +1359,7 @@ public class CarService extends CarAppService {
             chipText(l.size() + (l.size() == 1 ? " rider" : " riders") + " · " + n.name + (m < 0 ? "" : " " + kmTxt(m)), n.sos ? 0xFFE53935 : 0xFFF0712F);
         }
         private void chipText(String t, int dot) {
-            boolean dark = getCarContext().isDarkMode();
+            boolean dark = night(getCarContext());
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("● " + t);
             sb.setSpan(new android.text.style.ForegroundColorSpan(dot), 0, 1, 0);
             chip.setText(sb);
@@ -1391,16 +1411,22 @@ public class CarService extends CarAppService {
             boolean bare = !listUp && !gpsWasOff && (shownRoutes == null || RwbNav.active());   /* not in the middle of the route preview */
             speed.setVisibility(bare ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
         }
+        private int goodSpeeds = 0;
         @SuppressLint("MissingPermission")
         private void speedOn() {
+            goodSpeeds = 0;
             if (speedCb != null || !hasLocation(getCarContext())) return;
             speedCb = new LocationCallback() {
                 @Override public void onLocationResult(@NonNull LocationResult r) {
                     Location l = r.getLastLocation();
                     if (l == null || speed == null || (RwbNav.autoDrive && RwbNav.active())) return;   /* a test drive shows its own speed */
                     lastKnown = l;
-                    float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0f;
-                    speed.show(kmh < 3 ? 0 : Math.round(kmh), getCarContext().isDarkMode());
+                    /* parked near buildings GPS wobbles and makes up a speed (13 km/h on Bodhi's parked bike, 30 Dec 2026):
+                       a slow speed counts only from a good position, above its own error, twice in a row */
+                    float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0f, err = l.hasSpeedAccuracy() ? l.getSpeedAccuracyMetersPerSecond() * 3.6f : 0f;
+                    boolean real = kmh >= 3 && kmh > err && (kmh >= 20 || !l.hasAccuracy() || l.getAccuracy() <= 25f);
+                    goodSpeeds = real ? goodSpeeds + 1 : 0;
+                    speed.show(goodSpeeds >= 2 ? Math.round(kmh) : 0, night(getCarContext()));
                 }
             };
             try {
@@ -1540,7 +1566,7 @@ public class CarService extends CarAppService {
                 boolean on = i == sel;
                 try {
                     routeLines.add(gmap.addPolyline(new PolylineOptions().addAll(pts).width((on ? 9 : 6) * density)
-                        .color(getCarContext().isDarkMode() ? (on ? 0xFFF57D43 : 0xFF9AA0A6) : (on ? 0xFFC2410C : 0xFF5F6368)).zIndex(on ? 5 : 4).geodesic(false)));
+                        .color(night(getCarContext()) ? (on ? 0xFFF57D43 : 0xFF9AA0A6) : (on ? 0xFFC2410C : 0xFF5F6368)).zIndex(on ? 5 : 4).geodesic(false)));
                 } catch (Throwable ignored) { }
                 for (LatLng p : pts) { b.include(p); n++; }
             }
@@ -1566,7 +1592,7 @@ public class CarService extends CarAppService {
                 keep.add(r.id);
                 /* every pair of colours is at least 4.5 to 1 (VD-1): white letters on the deep ones, dark letters on amber */
                 int colour = r.sos ? 0xFFC62828 : r.mine ? 0xFF1565C0 : r.moving() ? 0xFF1E7E34 : 0xFFF0A020;
-                boolean dark = getCarContext().isDarkMode();
+                boolean dark = night(getCarContext());
                 String look = initials(r.name) + colour + dark;
                 LatLng at = new LatLng(r.lat, r.lng);
                 Marker mk = pins.get(r.id);
