@@ -142,13 +142,20 @@ public class CarService extends CarAppService {
         public Screen onCreateScreen(@NonNull Intent intent) {
             getCarContext().getSharedPreferences(CarApi.PREFS, 0).edit().putLong("used", System.currentTimeMillis()).apply();
             map = new MapScreen(getCarContext());
+            sayNight("RWB opened on the bike screen, which says ");
             pending = intent;
             return map;
+        }
+
+        /** In the Track report (build 82): what the screen itself told us, so "no dark map at night" can be traced */
+        private void sayNight(String what) {
+            try { TrackService.log(getCarContext(), what + (getCarContext().isDarkMode() ? "NIGHT" : "DAY")); } catch (Throwable ignored) { }
         }
 
         /* Day/night (Google's car quality rule NF-1, rejected 9 Dec 2026 "No night mode"): the car tells us when it switches,
            the map and our own drawings follow. */
         @Override public void onCarConfigurationChanged(@NonNull android.content.res.Configuration c) {
+            sayNight("The bike screen now says ");
             if (map != null) { map.carConfig(c); map.applyNight(); }
         }
 
@@ -703,21 +710,21 @@ public class CarService extends CarAppService {
             CarContext c = getCarContext();
             shownSig = sig();
             if (!CarApi.signedIn(c)) {
-                return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App there and sign in. Then come back here.")
-                    .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
+                return new MessageTemplate.Builder("When it's safe, sign in to the RWB App on your phone.")   /* Android Auto shows 2 lines and cuts the rest: 70 letters at most */
+                    .setTitle("Sign in to RWB").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             if (!RwbNav.termsOk(c)) {
-                return new MessageTemplate.Builder("When you're parked and it's safe to look at your phone, open the RWB App and accept Google's terms once.")
-                    .setTitle("RWB Track").setHeaderAction(Action.APP_ICON)
+                return new MessageTemplate.Builder("When it's safe, open RWB on your phone and accept Google's terms.")
+                    .setTitle("One step left").setHeaderAction(Action.APP_ICON)
                     .addAction(new Action.Builder().setTitle("Riders").setOnClickListener(() -> getScreenManager().push(new RidersScreen(c))).build())
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             if (gpsOff(c)) {
                 backH.removeCallbacks(gpsRun); backH.postDelayed(gpsRun, 2000L);
-                return new MessageTemplate.Builder(hasLocation(c) ? "RWB Track needs your GPS location. When you're parked and it's safe, turn on Location (GPS) on your phone."
-                        : "RWB Track needs your location. When you're parked and it's safe, open the RWB App on your phone and allow location.")
-                    .setTitle("RWB Track").setHeaderAction(Action.APP_ICON).setIcon(icon(c, R.drawable.rwb_car_share, ORANGE))
+                return new MessageTemplate.Builder(hasLocation(c) ? "When it's safe, turn on Location (GPS) on your phone."
+                        : "When it's safe, allow location for RWB on your phone.")
+                    .setTitle(hasLocation(c) ? "Location is off" : "RWB needs your location").setHeaderAction(Action.APP_ICON).setIcon(icon(c, R.drawable.rwb_car_share, ORANGE))
                     .addAction(new Action.Builder().setTitle("Try again").setOnClickListener(this::invalidate).build()).build();
             }
             CarApi.View v = CarApi.cache;
@@ -1879,7 +1886,7 @@ public class CarService extends CarAppService {
         public Template onGetTemplate() {
             CarContext c = getCarContext();
             if (sending) return new MessageTemplate.Builder("Sending SOS…").setTitle("SOS").setHeaderAction(Action.BACK).setLoading(true).build();
-            return new MessageTemplate.Builder("Every RWB admin and coordinator gets an urgent alert with your location. Use it only in a real emergency.")
+            return new MessageTemplate.Builder("Real emergencies only. Sends your location to the RWB team.")
                 .setTitle("Send SOS?").setHeaderAction(Action.BACK)
                 .addAction(new Action.Builder().setTitle("Send SOS").setBackgroundColor(CarColor.RED).setOnClickListener(this::send).build())
                 .addAction(new Action.Builder().setTitle("Cancel").setOnClickListener(() -> getScreenManager().pop()).build())
@@ -2228,7 +2235,7 @@ public class CarService extends CarAppService {
         public Template onGetTemplate() {
             try { return template(); }
             catch (Exception e) {   /* never crash the car screen: a plain card with Start */
-                return new MessageTemplate.Builder(p.name + (p.addr != null ? "\n" + p.addr : ""))
+                return new MessageTemplate.Builder(p.name + (p.addr != null && p.name.length() < 40 && p.addr.length() < 40 ? "\n" + p.addr : ""))
                     .setTitle(p.heading()).setHeaderAction(Action.BACK)
                     .addAction(new Action.Builder().setTitle("Start").setOnClickListener(this::go).build())
                     .addAction(new Action.Builder().setTitle("Close").setOnClickListener(this::dismiss).build()).build();
